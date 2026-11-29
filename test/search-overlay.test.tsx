@@ -1,5 +1,14 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { useRef, useState } from "react";
 import { SearchOverlay } from "@/components/layout/search-overlay";
 import * as mediaApi from "@/lib/media-api";
 import type { MediaItem } from "@/lib/media-api";
@@ -27,6 +36,32 @@ function renderOverlay() {
 	return render(<SearchOverlay session={session} onClose={() => undefined} />);
 }
 
+// jsdom does not implement modal dialogs. Real browser checks cover native tab
+// movement, Escape, and background inertness; these shims expose open state.
+const dialogMethods = {
+	showModal(this: HTMLDialogElement) {
+		this.open = true;
+	},
+	close(this: HTMLDialogElement) {
+		this.open = false;
+	},
+};
+const stubbedDialogMethods: string[] = [];
+beforeAll(() => {
+	for (const [name, value] of Object.entries(dialogMethods)) {
+		if (name in HTMLDialogElement.prototype) continue;
+		Object.defineProperty(HTMLDialogElement.prototype, name, {
+			configurable: true,
+			value,
+		});
+		stubbedDialogMethods.push(name);
+	}
+});
+afterAll(() => {
+	for (const name of stubbedDialogMethods)
+		Reflect.deleteProperty(HTMLDialogElement.prototype, name);
+});
+
 afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
@@ -34,6 +69,63 @@ afterEach(() => {
 });
 
 describe("SearchOverlay", () => {
+	it("names the modal and restores focus to its trigger when dismissed", () => {
+		function HeaderSearch() {
+			const [open, setOpen] = useState(false);
+			const trigger = useRef<HTMLButtonElement>(null);
+			return (
+				<>
+					<button ref={trigger} type="button" onClick={() => setOpen(true)}>
+						Open search
+					</button>
+					{open && (
+						<SearchOverlay
+							session={session}
+							onClose={() => setOpen(false)}
+							returnFocusRef={trigger}
+						/>
+					)}
+				</>
+			);
+		}
+		render(<HeaderSearch />);
+		const trigger = screen.getByRole("button", { name: "Open search" });
+
+		fireEvent.click(trigger);
+		const dialog = screen.getByRole("dialog", { name: "Search" });
+		expect(dialog).toHaveAttribute("open");
+		expect(screen.getByRole("textbox", { name: "Search" })).toHaveFocus();
+		fireEvent(dialog, new Event("cancel", { cancelable: true }));
+		expect(dialog).not.toBeInTheDocument();
+		expect(trigger).toHaveFocus();
+
+		fireEvent.click(trigger);
+		fireEvent.click(screen.getByRole("button", { name: "Close" }));
+		expect(trigger).toHaveFocus();
+	});
+
+	it("wraps Tab at the current first and last controls as results arrive", async () => {
+		vi
+			.spyOn(mediaApi, "getSearchItems")
+			.mockResolvedValue([item("one", "Alpha")]);
+		renderOverlay();
+		const input = screen.getByRole("textbox", { name: "Search" });
+		const close = screen.getByRole("button", { name: "Close" });
+
+		fireEvent.keyDown(input, { key: "Tab", shiftKey: true });
+		expect(close).toHaveFocus();
+		fireEvent.keyDown(close, { key: "Tab" });
+		expect(input).toHaveFocus();
+
+		fireEvent.change(input, { target: { value: "alpha" } });
+		const result = await screen.findByRole("button", { name: /Alpha/ });
+		input.focus();
+		fireEvent.keyDown(input, { key: "Tab", shiftKey: true });
+		expect(result).toHaveFocus();
+		fireEvent.keyDown(result, { key: "Tab" });
+		expect(input).toHaveFocus();
+	});
+
 	it("starts a one-character search immediately", async () => {
 		const search = vi.spyOn(mediaApi, "getSearchItems").mockResolvedValue([]);
 		renderOverlay();

@@ -39,6 +39,7 @@ export function Navbar({
 			: "/";
 	const lumiHref = `/lumi?returnTo=${encodeURIComponent(lumiReturnTo)}`;
 	const [searchOpen, setSearchOpen] = useState(false);
+	const searchTriggerRef = useRef<HTMLButtonElement>(null);
 	const [profileOpen, setProfileOpen] = useState(false);
 	const [lumiAvailability, setLumiAvailability] = useState<{
 		token: string;
@@ -199,7 +200,10 @@ export function Navbar({
 						<SyncplayGroupMenu userId={userId} avatarVersion={avatarVersion} />
 						<NotificationMenu displayPath={pathname} session={session} />
 						<button
+							ref={searchTriggerRef}
+							type="button"
 							aria-label={t("search")}
+							aria-haspopup="dialog"
 							onClick={() => setSearchOpen(true)}
 							className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
 						>
@@ -296,7 +300,11 @@ export function Navbar({
 				</div>
 			</nav>
 			{searchOpen && session && (
-				<SearchOverlay session={session} onClose={() => setSearchOpen(false)} />
+				<SearchOverlay
+					session={session}
+					onClose={() => setSearchOpen(false)}
+					returnFocusRef={searchTriggerRef}
+				/>
 			)}
 		</>
 	);

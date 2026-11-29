@@ -1,5 +1,12 @@
 "use client";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import {
+	type FormEvent,
+	type KeyboardEvent,
+	type RefObject,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -20,9 +27,11 @@ type ActiveSearch = PendingSearch & {
 export function SearchOverlay({
 	session,
 	onClose,
+	returnFocusRef,
 }: {
 	session: AuthSession;
 	onClose: () => void;
+	returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
 	const { t } = useI18n();
 	const router = useRouter();
@@ -30,6 +39,7 @@ export function SearchOverlay({
 	const [suggestions, setSuggestions] = useState<MediaItem[]>([]);
 	const [resultQuery, setResultQuery] = useState("");
 	const [error, setError] = useState(false);
+	const dialogRef = useRef<HTMLDialogElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const requestVersionRef = useRef(0);
 	const activeSearchRef = useRef<ActiveSearch | null>(null);
@@ -46,8 +56,15 @@ export function SearchOverlay({
 	};
 
 	useEffect(() => {
+		const dialog = dialogRef.current;
+		if (!dialog) return;
+		dialog.showModal();
 		inputRef.current?.focus();
-	}, []);
+		return () => {
+			dialog.close();
+			returnFocusRef?.current?.focus();
+		};
+	}, [returnFocusRef]);
 	useEffect(() => {
 		mountedRef.current = true;
 		return () => {
@@ -108,6 +125,22 @@ export function SearchOverlay({
 		};
 	}, [query, session]);
 
+	const wrapTab = (event: KeyboardEvent<HTMLDialogElement>) => {
+		if (event.key !== "Tab") return;
+		const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+			"input:not([disabled]), button:not([disabled])",
+		);
+		const first = controls[0];
+		const last = controls[controls.length - 1];
+		if (event.shiftKey && document.activeElement === first) {
+			event.preventDefault();
+			last?.focus();
+		} else if (!event.shiftKey && document.activeElement === last) {
+			event.preventDefault();
+			first?.focus();
+		}
+	};
+
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		if (!query.trim()) return;
@@ -133,14 +166,20 @@ export function SearchOverlay({
 		router.push(`/show/${encodeURIComponent(item.Id)}`);
 	};
 	return (
-		<div
-			className="fixed inset-0 z-[100] flex flex-col items-center overflow-y-auto overscroll-contain bg-black/80 px-4 pb-4 pt-24 backdrop-blur-xl"
-			onClick={onClose}
+		<dialog
+			ref={dialogRef}
+			aria-label={t("search")}
+			className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none flex-col items-center overflow-y-auto overscroll-contain bg-black/80 px-4 pb-4 pt-24 text-inherit backdrop-blur-xl open:flex backdrop:bg-transparent"
+			onCancel={(event) => {
+				event.preventDefault();
+				onClose();
+			}}
+			onKeyDown={wrapTab}
+			onClick={(event) => {
+				if (event.target === event.currentTarget) onClose();
+			}}
 		>
-			<div
-				className="w-full max-w-xl"
-				onClick={(event) => event.stopPropagation()}
-			>
+			<div className="w-full max-w-xl">
 				<form onSubmit={submit} className="relative">
 					<div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/25 px-5 py-3.5 backdrop-blur-xl focus-within:border-violet-400/40">
 						<Search className="h-[18px] w-[18px] shrink-0 text-neutral-500" />
@@ -211,7 +250,7 @@ export function SearchOverlay({
 					)}
 				</form>
 			</div>
-		</div>
+		</dialog>
 	);
 }
 

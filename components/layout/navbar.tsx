@@ -204,7 +204,10 @@ export function Navbar({
 							type="button"
 							aria-label={t("search")}
 							aria-haspopup="dialog"
-							onClick={() => setSearchOpen(true)}
+							onClick={() => {
+								setProfileOpen(false);
+								setSearchOpen(true);
+							}}
 							className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
 						>
 							<Search className="h-[22px] w-[22px] text-neutral-500" />

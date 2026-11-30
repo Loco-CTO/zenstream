@@ -9,12 +9,18 @@ import {
 	vi,
 } from "vitest";
 import { useRef, useState } from "react";
+import { Navbar } from "@/components/layout/navbar";
 import { SearchOverlay } from "@/components/layout/search-overlay";
+import * as lumi from "@/lib/lumi";
 import * as mediaApi from "@/lib/media-api";
 import type { MediaItem } from "@/lib/media-api";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({
+	usePathname: () => "/library",
+	useRouter: () => router,
+	useSearchParams: () => new URLSearchParams(),
+}));
 
 const session = { token: "token", userId: "user-1", username: "Alex" };
 
@@ -69,6 +75,43 @@ afterEach(() => {
 });
 
 describe("SearchOverlay", () => {
+	it("dismisses Search with one Escape after opening it from the Profile menu", () => {
+		vi.spyOn(lumi, "getLumiModels").mockResolvedValue({
+			models: [],
+			defaultModel: "",
+			defaultThinking: false,
+		});
+		render(
+			<Navbar
+				displayName={session.username}
+				userId={session.userId}
+				onLogout={() => undefined}
+				session={session}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+		expect(screen.getByTestId("profile-popup")).toBeInTheDocument();
+
+		// Keyboard activation does not send the outside pointer event that
+		// would otherwise dismiss Profile before Search opens.
+		const search = screen.getByRole("button", { name: "Search" });
+		search.focus();
+		fireEvent.click(search);
+		const dialog = screen.getByRole("dialog", { name: "Search" });
+		expect(screen.queryByTestId("profile-popup")).not.toBeInTheDocument();
+
+		const escape = new KeyboardEvent("keydown", {
+			key: "Escape",
+			bubbles: true,
+			cancelable: true,
+		});
+		fireEvent(screen.getByRole("textbox", { name: "Search" }), escape);
+		expect(escape.defaultPrevented).toBe(false);
+		fireEvent(dialog, new Event("cancel", { cancelable: true }));
+		expect(dialog).not.toBeInTheDocument();
+		expect(search).toHaveFocus();
+	});
+
 	it("names the modal and restores focus to its trigger when dismissed", () => {
 		function HeaderSearch() {
 			const [open, setOpen] = useState(false);

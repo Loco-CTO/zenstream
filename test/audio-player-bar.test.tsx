@@ -63,7 +63,9 @@ const tracks: MediaItem[] = [
 	},
 ];
 
-function SeededBar() {
+function SeededBar({
+	enablePagePlayPause,
+}: { enablePagePlayPause?: boolean } = {}) {
 	const player = useAudioPlayer();
 	const seeded = useRef(false);
 
@@ -73,7 +75,7 @@ function SeededBar() {
 		player.playAlbum(album, tracks);
 	}, [player]);
 
-	return <AudioPlayerBar />;
+	return <AudioPlayerBar enablePagePlayPause={enablePagePlayPause} />;
 }
 
 function StopHarness() {
@@ -107,11 +109,11 @@ function PlayerStateProbe() {
 	);
 }
 
-function renderBarWithStateProbe() {
+function renderBarWithStateProbe(enablePagePlayPause?: boolean) {
 	return render(
 		<I18nProvider locale="en">
 			<AudioPlayerProvider session={session}>
-				<SeededBar />
+				<SeededBar enablePagePlayPause={enablePagePlayPause} />
 				<PlayerStateProbe />
 			</AudioPlayerProvider>
 		</I18nProvider>,
@@ -169,6 +171,98 @@ describe("AudioPlayerBar", () => {
 		cleanup();
 		vi.useRealTimers();
 		vi.restoreAllMocks();
+	});
+
+	it("toggles audio from the page and consumes repeated Space without toggling again", async () => {
+		renderBarWithStateProbe();
+		await waitFor(() =>
+			expect(screen.getByTestId("player-state")).toHaveAttribute(
+				"data-playing",
+				"true",
+			),
+		);
+		const audio = document.querySelector("audio")!;
+		const isPaused = vi.spyOn(audio, "paused", "get").mockReturnValue(false);
+		const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+		const play = vi.mocked(HTMLMediaElement.prototype.play);
+		const pauseCount = pause.mock.calls.length;
+		const playCount = play.mock.calls.length;
+
+		expect(fireEvent.keyDown(document.body, { key: " " })).toBe(false);
+		expect(pause).toHaveBeenCalledTimes(pauseCount + 1);
+		isPaused.mockReturnValue(true);
+		expect(fireEvent.keyDown(document.body, { key: " ", repeat: true })).toBe(
+			false,
+		);
+		expect(play).toHaveBeenCalledTimes(playCount);
+		expect(fireEvent.keyDown(document.body, { key: "k" })).toBe(true);
+		expect(play).toHaveBeenCalledTimes(playCount);
+		expect(fireEvent.keyDown(document.body, { key: " " })).toBe(false);
+		expect(play).toHaveBeenCalledTimes(playCount + 1);
+	});
+
+	it("leaves Space to native controls, dialogs, and the video frame", async () => {
+		renderBarWithStateProbe();
+		await waitFor(() =>
+			expect(screen.getByTestId("player-state")).toHaveAttribute(
+				"data-playing",
+				"true",
+			),
+		);
+		const audio = document.querySelector("audio")!;
+		vi.spyOn(audio, "paused", "get").mockReturnValue(false);
+		const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+		const pauseCount = pause.mock.calls.length;
+		render(
+			<>
+				<button type="button">Another action</button>
+				<input aria-label="Search titles" />
+				<input aria-label="Other volume" type="range" />
+				<div data-testid="editor" contentEditable="plaintext-only" />
+				<div data-testid="video-frame" data-video-playback-frame />
+			</>,
+		);
+
+		const ignored = [
+			screen.getByRole("button", { name: "Another action" }),
+			screen.getByRole("textbox", { name: "Search titles" }),
+			screen.getByRole("slider", { name: "Other volume" }),
+			screen.getByTestId("editor"),
+			screen.getByTestId("video-frame"),
+			screen.getAllByRole("button", { name: "Pause" })[0],
+		];
+		for (const element of ignored) {
+			expect(fireEvent.keyDown(element, { key: " " })).toBe(true);
+		}
+		expect(
+			fireEvent.keyDown(document.body, { key: " ", isComposing: true }),
+		).toBe(true);
+		expect(fireEvent.keyDown(document.body, { key: " ", shiftKey: true })).toBe(
+			true,
+		);
+
+		const nativeDialog = render(<dialog open aria-label="Search" />);
+		expect(fireEvent.keyDown(document.body, { key: " " })).toBe(true);
+		nativeDialog.unmount();
+		render(<div role="dialog" aria-modal="true" aria-label="Settings" />);
+		expect(fireEvent.keyDown(document.body, { key: " " })).toBe(true);
+		expect(pause).toHaveBeenCalledTimes(pauseCount);
+	});
+
+	it("does not install the page shortcut when the full video route owns it", async () => {
+		renderBarWithStateProbe(false);
+		await waitFor(() =>
+			expect(screen.getByTestId("player-state")).toHaveAttribute(
+				"data-playing",
+				"true",
+			),
+		);
+		const audio = document.querySelector("audio")!;
+		vi.spyOn(audio, "paused", "get").mockReturnValue(false);
+		const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+		const pauseCount = pause.mock.calls.length;
+		expect(fireEvent.keyDown(document.body, { key: " " })).toBe(true);
+		expect(pause).toHaveBeenCalledTimes(pauseCount);
 	});
 
 	it("renders primary artwork, track metadata, and only supported controls", async () => {

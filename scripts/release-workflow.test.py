@@ -1,5 +1,8 @@
+import os
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 import unittest
 
 
@@ -118,6 +121,61 @@ class CandidateFirstWorkflowTest(unittest.TestCase):
                 self.assertRegex(workflow, r"workflow_call:")
                 self.assertRegex(workflow, r"candidate_sha:")
                 self.assertRegex(workflow, r"ref:.*inputs\.candidate_sha")
+
+
+class DockerSmokeScriptTest(unittest.TestCase):
+    def run_smoke(self, expected_url, *args, orchestrator_url=None):
+        with tempfile.TemporaryDirectory() as temporary:
+            tools = Path(temporary)
+            docker = tools / "docker"
+            docker.write_text(
+                "#!/bin/sh\n"
+                'case " $* " in\n'
+                '  *" up "*)\n'
+                '    test "${ZENSTREAM_ORCHESTRATOR_URL:-}" = "$EXPECTED_URL" || exit 41\n'
+                '    test "$ZENSTREAM_PORT" = 19086 || exit 42\n'
+                '    printf "%s\\n" "$*" > "$DOCKER_ARGS";;\n'
+                'esac\n',
+                encoding="utf-8",
+            )
+            docker.chmod(0o755)
+            curl = tools / "curl"
+            curl.write_text('#!/bin/sh\nprintf 200\n', encoding="utf-8")
+            curl.chmod(0o755)
+            docker_args = tools / "docker-args"
+            env = {
+                "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+                "EXPECTED_URL": expected_url,
+                "DOCKER_ARGS": str(docker_args),
+                "NEXT_PUBLIC_ZSO_URL": "http://legacy.example.test:9090",
+                "ZENSTREAM_IMAGE": "zenstream:test",
+            }
+            if orchestrator_url is not None:
+                env["ZENSTREAM_ORCHESTRATOR_URL"] = orchestrator_url
+            result = subprocess.run(
+                ["bash", "scripts/smoke-docker.sh", *args],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("served / with HTTP 200", result.stdout)
+            return docker_args.read_text(encoding="utf-8")
+
+    def test_local_smoke_exports_the_compose_default_url(self):
+        for value in (None, ""):
+            with self.subTest(orchestrator_url=value):
+                args = self.run_smoke(
+                    "http://127.0.0.1:9088", orchestrator_url=value
+                )
+                self.assertIn("up --build --detach zenstream", args)
+
+    def test_prebuilt_smoke_preserves_the_configured_url(self):
+        url = "https://orchestrator.example.test:9443/zenstream"
+        args = self.run_smoke(url, "--prebuilt", orchestrator_url=url)
+        self.assertIn("up --no-build --pull never --detach zenstream", args)
 
 
 if __name__ == "__main__":

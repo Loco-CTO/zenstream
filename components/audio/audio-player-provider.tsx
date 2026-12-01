@@ -868,7 +868,7 @@ export function AudioPlayerProvider({
 			pendingStartPositionRef.current = next[nextIndex]
 				? { entryId: next[nextIndex].id, positionSeconds: 0 }
 				: null;
-			shouldPlayRef.current = nextIndex >= 0;
+			if (nextIndex < 0) shouldPlayRef.current = false;
 		}
 		setQueue(next);
 		setCurrentIndex(nextIndex);

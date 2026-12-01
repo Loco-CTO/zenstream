@@ -11,6 +11,7 @@ Video playback is owned by the video player components and `lib/` playback helpe
 - Keep audio out of the video hero, SyncPlay, and full-screen video player.
 - Audio sound preferences are browser-local and stored separately from video sound preferences. They do not belong in Orchestrator account preferences.
 - Music artwork colors and artist/release credits use the shared helpers in `lib/music.ts` and the existing authenticated artwork routes.
+- Removing the current entry selects its replacement without changing whether playback is playing or paused.
 
 ## Video behavior
 

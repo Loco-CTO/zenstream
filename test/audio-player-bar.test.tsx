@@ -701,6 +701,82 @@ describe("AudioPlayerBar", () => {
 		);
 	});
 
+	it.each([true, false])(
+		"preserves playback (playing=%s) when removing the current queue item",
+		async (playing) => {
+			const view = renderBarWithStateProbe();
+			const audio = view.container.querySelector("audio")!;
+			const state = screen.getByTestId("player-state");
+			const playMock = vi.mocked(HTMLMediaElement.prototype.play);
+			const pauseMock = vi.mocked(HTMLMediaElement.prototype.pause);
+			let paused = true;
+			vi.spyOn(audio, "paused", "get").mockImplementation(() => paused);
+			playMock.mockImplementation(async () => {
+				paused = false;
+			});
+			pauseMock.mockImplementation(() => {
+				paused = true;
+				fireEvent.pause(audio);
+			});
+			await waitFor(() => expect(state).toHaveAttribute("data-playing", "true"));
+			if (!playing) {
+				fireEvent.click(screen.getAllByRole("button", { name: "Pause" })[0]);
+				expect(state).toHaveAttribute("data-playing", "false");
+			}
+			fireEvent.click(screen.getAllByRole("button", { name: "Queue" })[0]);
+			fireEvent.click(
+				within(screen.getByTestId("audio-queue-list")).getByRole("button", {
+					name: "Remove from queue Track One",
+				}),
+			);
+			await waitFor(() =>
+				expect(mediaApi.getPlaybackInfo).toHaveBeenCalledWith(
+					session,
+					"track-2",
+					expect.objectContaining({ startPositionSeconds: 0 }),
+				),
+			);
+			expect(state).toHaveAttribute("data-track-id", "track-2");
+			expect(state).toHaveAttribute("data-playing", String(playing));
+			expect(playMock).toHaveBeenCalledTimes(playing ? 2 : 1);
+
+			if (!playing) {
+				fireEvent.click(
+					within(screen.getByTestId("audio-queue-list")).getByRole("button", {
+						name: "Play Track Two",
+					}),
+				);
+				await waitFor(() => expect(state).toHaveAttribute("data-playing", "true"));
+				expect(playMock).toHaveBeenCalledTimes(2);
+			}
+
+			fireEvent.click(
+				within(screen.getByTestId("audio-queue-list")).getByRole("button", {
+					name: "Remove from queue Track Two",
+				}),
+			);
+			expect(state).toHaveAttribute("data-track-id", "");
+			expect(state).toHaveAttribute("data-playing", "false");
+			expect(playMock).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it("leaves playback alone when removing a non-current queue item", async () => {
+		renderBarWithStateProbe();
+		const state = screen.getByTestId("player-state");
+		await waitFor(() => expect(state).toHaveAttribute("data-playing", "true"));
+		fireEvent.click(screen.getAllByRole("button", { name: "Queue" })[0]);
+		const queue = screen.getByTestId("audio-queue-list");
+		fireEvent.click(
+			within(queue).getByRole("button", { name: "Remove from queue Track Two" }),
+		);
+
+		expect(state).toHaveAttribute("data-track-id", "track-1");
+		expect(state).toHaveAttribute("data-playing", "true");
+		expect(mediaApi.getPlaybackInfo).toHaveBeenCalledOnce();
+		expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
+	});
+
 	it("starts a different queue entry at zero after the previous entry was paused", async () => {
 		renderBar();
 		await screen.findByTestId("audio-player-bar");

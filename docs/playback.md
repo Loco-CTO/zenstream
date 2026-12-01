@@ -9,6 +9,7 @@ Video playback is owned by the video player components and `lib/` playback helpe
 - Audio routes are `/album/:albumId` and `/artist/:artistId`. The provider owns the selected queue, current entry, and shuffle/repeat pass. The Lyrics tab requests lyrics from the Orchestrator when visible, with NetEase available as a fallback for tracks without embedded or sidecar lyrics.
 - Starting a specifically selected queue entry starts it at zero; selecting the current entry resumes it. Preserve the stable queue entry identity when reordering or changing routes.
 - Keep audio out of the video hero, SyncPlay, and full-screen video player.
+- A play request starts audio when its source is assigned, including native HLS on supported browsers. When using hls.js, the player instead waits for the manifest. Adding to the queue alone does not start audio.
 - Audio sound preferences are browser-local and stored separately from video sound preferences. They do not belong in Orchestrator account preferences.
 - Music artwork colors and artist/release credits use the shared helpers in `lib/music.ts` and the existing authenticated artwork routes.
 

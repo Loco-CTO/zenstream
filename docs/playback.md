@@ -6,6 +6,8 @@ Video playback is owned by the video player components and `lib/` playback helpe
 
 ## Audio behavior
 
+The Watch History account preference controls playback reporting, not the active audio stream. Changing it should preserve the current track, position, and playback state.
+
 - Audio routes are `/album/:albumId` and `/artist/:artistId`. The provider owns the selected queue, current entry, and shuffle/repeat pass. The Lyrics tab requests lyrics from the Orchestrator when visible, with NetEase available as a fallback for tracks without embedded or sidecar lyrics.
 - Starting a specifically selected queue entry starts it at zero; selecting the current entry resumes it. Preserve the stable queue entry identity when reordering or changing routes.
 - Keep audio out of the video hero, SyncPlay, and full-screen video player.

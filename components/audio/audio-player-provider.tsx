@@ -206,6 +206,7 @@ export function AudioPlayerProvider({
 
 	const currentEntry = queue[currentIndex] ?? null;
 	const currentTrack = currentEntry?.track ?? null;
+	const currentEntryId = currentEntry?.id;
 
 	const sendPlayStart = useCallback(
 		(entry: AudioQueueEntry) => {
@@ -228,7 +229,7 @@ export function AudioPlayerProvider({
 				}) as Promise<void>;
 			playStartPromises.current.set(entry.id, request);
 			void request.catch((requestError) => {
-				if (currentEntry?.id === entry.id)
+				if (currentEntryId === entry.id)
 					setError(
 						requestError instanceof Error
 							? requestError.message
@@ -236,7 +237,7 @@ export function AudioPlayerProvider({
 					);
 			});
 		},
-		[currentEntry?.id, session, watchHistoryEnabled],
+		[currentEntryId, session, watchHistoryEnabled],
 	);
 
 	const reportPosition = useCallback(
@@ -419,13 +420,14 @@ export function AudioPlayerProvider({
 
 	useEffect(() => {
 		const audio = audioRef.current;
-		const entry = currentEntry;
+		// Favorite updates replace the entry object, not the selected playback.
+		const entry = queueRef.current[currentIndexRef.current];
 		const generation = ++loadGeneration.current;
 		let active = true;
 		let accessRefreshTimer: number | undefined;
 		hlsRef.current?.destroy();
 		hlsRef.current = null;
-		if (!audio || !entry) {
+		if (!audio || !entry || entry.id !== currentEntryId) {
 			if (audio) {
 				audio.pause();
 				audio.removeAttribute("src");
@@ -477,7 +479,7 @@ export function AudioPlayerProvider({
 			if (
 				!active ||
 				generation !== loadGeneration.current ||
-				currentEntry?.id !== entry.id
+				queueRef.current[currentIndexRef.current]?.id !== entry.id
 			)
 				return;
 			try {
@@ -492,7 +494,7 @@ export function AudioPlayerProvider({
 				if (
 					!active ||
 					generation !== loadGeneration.current ||
-					currentEntry?.id !== entry.id
+					queueRef.current[currentIndexRef.current]?.id !== entry.id
 				)
 					return;
 				if (
@@ -618,7 +620,7 @@ export function AudioPlayerProvider({
 			audio.removeAttribute("src");
 			audio.load();
 		};
-	}, [attemptPlay, currentEntry, invalidatePlayAttempt, session]);
+	}, [attemptPlay, currentEntryId, invalidatePlayAttempt, session]);
 
 	const makeEntries = useCallback((tracks: MediaItem[]) => {
 		return uniqueTracks(tracks).map((track) => {

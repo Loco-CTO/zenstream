@@ -1,0 +1,72 @@
+name: Native Safari 1.12 validation
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  native-safari:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'validation/1.12-safari'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      WEB_SHA: 5386990a7eb13ba8522c3e9f626f76ffdec82600
+      ORCHESTRATOR_SHA: f6f3fbc1781516d0817bad6a2f147427e1d315de
+    steps:
+      - name: Check out the QA harness
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: harness
+          persist-credentials: false
+      - name: Verify native desktop Safari automation
+        run: |
+          test "$(uname -m)" = arm64
+          sudo -n /usr/bin/safaridriver --enable
+          python3.12 harness/scripts/validation/native-safari.py --preflight
+      - name: Check out exact Web candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.WEB_SHA }}
+          path: candidate-web
+          persist-credentials: false
+      - name: Check out exact Orchestrator candidate
+        uses: actions/checkout@v7
+        with:
+          repository: Loco-CTO/zenstream-orchestrator
+          ref: ${{ env.ORCHESTRATOR_SHA }}
+          path: candidate-orchestrator
+          persist-credentials: false
+      - name: Verify candidate pair
+        run: |
+          test "$(git -C candidate-web rev-parse HEAD)" = "$WEB_SHA"
+          test "$(git -C candidate-orchestrator rev-parse HEAD)" = "$ORCHESTRATOR_SHA"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.10.0
+          cache: false
+      - name: Build production Web
+        working-directory: candidate-web
+        env:
+          ZENSTREAM_ORCHESTRATOR_URL: http://127.0.0.1:49711
+          NEXT_PUBLIC_ZSO_URL: http://127.0.0.1:49711
+          NEXT_TELEMETRY_DISABLED: 1
+        run: |
+          pnpm install --frozen-lockfile
+          node scripts/generate-service-worker.mjs
+          pnpm exec next build --webpack
+      - name: Install synthetic-fixture prerequisites
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            brew install ffmpeg
+          fi
+          python3.12 -m venv "${RUNNER_TEMP}/zenstream-safari-venv"
+          "${RUNNER_TEMP}/zenstream-safari-venv/bin/python" -m pip install -r candidate-orchestrator/requirements.txt
+      - name: Verify authenticated playback in native Safari
+        run: bash harness/scripts/validation/native-safari.sh

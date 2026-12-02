@@ -26,6 +26,10 @@ import {
 import type { AuthSession } from "@/lib/session";
 import { useSyncplay } from "@/lib/syncplay";
 import { getLastNonPlayerPath } from "@/lib/player-navigation";
+import {
+	createVideoStartupDiagnostics,
+	type VideoStartupAttempt,
+} from "@/lib/initial-video-diagnostics";
 
 type TrackChoice = { audio?: number; subtitle?: number | null };
 
@@ -45,6 +49,7 @@ type StartupOutcome =
 			streams: ReturnType<typeof playbackStreams>;
 			tracks: TrackChoice;
 			acceptViewer: () => void;
+			startupAttempt?: VideoStartupAttempt;
 	  };
 
 const DEFAULT_PLAYBACK_PREFERENCE: PlaybackPreference = {
@@ -113,6 +118,7 @@ export function PlayerPage({
 	const [item, setItem] = useState(initialData.item);
 	const [outcome, setOutcome] = useState<StartupOutcome>();
 	const [retry, setRetry] = useState<StartupRetry>();
+	const [startupDiagnostics] = useState(createVideoStartupDiagnostics);
 	const playerItem =
 		item.Type === "Episode" &&
 		!item.SeriesName &&
@@ -165,6 +171,7 @@ export function PlayerPage({
 		const { tracks: retryTracks } = request.retry ?? {};
 		const controller = new AbortController();
 		const { signal } = controller;
+		const attempt = startupDiagnostics.begin();
 		let attemptedTracks: TrackChoice | undefined;
 		let unclaimedViewer: string | undefined;
 		const retireUnclaimedViewer = () => {
@@ -201,6 +208,7 @@ export function PlayerPage({
 				// A negotiation POST may already have allocated a viewer even if its
 				// request becomes obsolete. Let the response identify what to retire.
 				// A failed or ambiguous POST is replayed only by an explicit Retry.
+				attempt?.negotiating();
 				const playback = await getPlaybackInfo(session, itemId, {
 					startPositionSeconds,
 					audioStreamId: attemptedTracks.audio,
@@ -211,12 +219,14 @@ export function PlayerPage({
 					retireUnclaimedViewer();
 					return;
 				}
+				attempt?.negotiated();
 				playbackUrl(playback.source);
 				const streams = playbackStreams(playback);
 				setOutcome({
 					request,
 					status: "ready",
 					streams,
+					startupAttempt: attempt,
 					tracks: retryTracks ?? {
 						audio:
 							requested.audio ??
@@ -236,15 +246,20 @@ export function PlayerPage({
 			})
 			.catch(() => {
 				retireUnclaimedViewer();
-				if (!signal.aborted)
+				if (!signal.aborted) {
+					attempt?.finish(
+						attemptedTracks ? "negotiation failed" : "source lookup failed",
+					);
 					setOutcome({ request, status: "failed", tracks: attemptedTracks });
+				}
 			});
 
 		return () => {
 			controller.abort();
+			attempt?.finish("replaced");
 			retireUnclaimedViewer();
 		};
-	}, [request]);
+	}, [request, startupDiagnostics]);
 
 	const player = (
 		<VideoPlayer
@@ -272,6 +287,8 @@ export function PlayerPage({
 			// another request while the route-level streams are still arriving.
 			deferPlaybackNegotiation
 			initialStreams={ready?.streams}
+			startupDiagnostics={startupDiagnostics}
+			initialStartupAttempt={ready?.startupAttempt}
 			onAcceptInitialViewer={ready?.acceptViewer}
 			onRetryInitialPlayback={
 				current?.status === "failed" ? retryPlayback : undefined

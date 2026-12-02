@@ -285,6 +285,8 @@ metadataLanguageSaveFailed: メタデータ言語設定を保存できません�
 playback: 再生
 subtitles: 字幕
 mediaPlaybackFailed: このメディアを再生できませんでした。
+initialVideoAutoUnavailable: 推奨画質で動画を開始できませんでした。
+retryWithDefaultQuality: 標準画質で再試行
 showElapsedTime: 経過時間を表示
 showRemainingTime: 残り時間を表示
 pictureInPicture: ピクチャー イン ピクチャー
@@ -320,6 +322,11 @@ spanish: スペイン語
 french: フランス語
 off: オフ
 autoplayNextEpisode: 次のエピソードを自動再生
+musicDataSaver: 音楽のデータセーバー
+musicDataSaverDescription: 対応サーバーで次に開始する音楽の通信量を抑えます。現在の曲には影響しません。
+musicDataSaverUnsupported: このサーバーは音楽のデータセーバーに対応していません。再生設定でオフにするか、サーバーを更新してから再試行してください。
+musicDataSaverUnconfirmed: サーバーが音楽のデータセーバーを確認できなかったため、再生を開始しませんでした。再試行するか、再生設定でオフにしてください。
+musicDataSaverFailed: 音楽のデータセーバーで再生を開始できませんでした。再試行するか、元の音質で再生するには再生設定でオフにしてください。
 autoplayBrowse: 閲覧中に自動再生
 autoplayBrowseDescription: 閲覧中にプレビューを再生します
 heroUseTrailer: ヒーローで予告編を再生
@@ -535,6 +542,8 @@ lumiSend: メッセージを送信
 lumiSendFailed: Lumiが回答できませんでした。入力した文章は入力欄に残っています。
 
 leavingVideoPlayer: 動画プレーヤーを離れるとき
+initialVideoAutoQuality: 回線に合わせた動画の自動画質
+initialVideoAutoQualityDescription: ブラウザーが低速な回線を検知したとき、自動画質では画質を下げて再生を開始します。再生中の画質や手動で選んだ画質は変更されません。
 continueInMiniPlayer: ミニプレーヤーで再生を続ける
 stopPlayback: 再生を停止
 expandPlayer: 拡大

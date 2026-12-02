@@ -10,26 +10,32 @@ import {
 } from "react";
 
 export type PlaybackBehaviorPreferences = {
+	initialVideoAutoQuality: boolean;
 	continueVideoInMiniPlayer: boolean;
 	autoplayNextEpisode: boolean;
 	autoplayBrowse: boolean;
 	useHeroTrailer: boolean;
+	musicDataSaver: boolean;
 };
 
 type PlaybackBehaviorPreferencesContext = PlaybackBehaviorPreferences & {
 	heroPreferenceRevision: number;
+	setInitialVideoAutoQuality: (value: boolean) => void;
 	setContinueVideoInMiniPlayer: (value: boolean) => void;
 	setAutoplayNextEpisode: (value: boolean) => void;
 	setAutoplayBrowse: (value: boolean) => void;
 	setUseHeroTrailer: (value: boolean) => void;
+	setMusicDataSaver: (value: boolean) => void;
 };
 
 export const DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES: PlaybackBehaviorPreferences =
 	{
+		initialVideoAutoQuality: false,
 		continueVideoInMiniPlayer: true,
 		autoplayNextEpisode: true,
 		autoplayBrowse: true,
 		useHeroTrailer: true,
+		musicDataSaver: false,
 	};
 
 export function playbackBehaviorStorageKey(userId: string) {
@@ -44,6 +50,7 @@ function parsePreferences(value: string | null) {
 			return DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES;
 		const candidate = parsed as Partial<PlaybackBehaviorPreferences>;
 		return {
+			initialVideoAutoQuality: candidate.initialVideoAutoQuality === true,
 			continueVideoInMiniPlayer:
 				typeof candidate.continueVideoInMiniPlayer === "boolean"
 					? candidate.continueVideoInMiniPlayer
@@ -56,6 +63,7 @@ function parsePreferences(value: string | null) {
 				typeof candidate.autoplayBrowse === "boolean"
 					? candidate.autoplayBrowse
 					: DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES.autoplayBrowse,
+			musicDataSaver: candidate.musicDataSaver === true,
 			useHeroTrailer:
 				typeof candidate.useHeroTrailer === "boolean"
 					? candidate.useHeroTrailer
@@ -83,9 +91,14 @@ function writePreferences(
 	preferences: PlaybackBehaviorPreferences,
 ) {
 	try {
+		const { musicDataSaver, initialVideoAutoQuality, ...existing } = preferences;
 		window.localStorage.setItem(
 			playbackBehaviorStorageKey(userId),
-			JSON.stringify(preferences),
+			JSON.stringify({
+				...existing,
+				...(musicDataSaver ? { musicDataSaver } : {}),
+				...(initialVideoAutoQuality ? { initialVideoAutoQuality } : {}),
+			}),
 		);
 	} catch {
 		// The in-memory preference remains usable when browser storage is unavailable.
@@ -95,10 +108,12 @@ function writePreferences(
 const Context = createContext<PlaybackBehaviorPreferencesContext>({
 	...DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES,
 	heroPreferenceRevision: 0,
+	setInitialVideoAutoQuality: () => undefined,
 	setContinueVideoInMiniPlayer: () => undefined,
 	setAutoplayNextEpisode: () => undefined,
 	setAutoplayBrowse: () => undefined,
 	setUseHeroTrailer: () => undefined,
+	setMusicDataSaver: () => undefined,
 });
 
 export function PlaybackBehaviorPreferencesProvider({
@@ -135,6 +150,10 @@ export function PlaybackBehaviorPreferencesProvider({
 		},
 		[userId],
 	);
+	const setInitialVideoAutoQuality = useCallback(
+		(value: boolean) => update("initialVideoAutoQuality", value),
+		[update],
+	);
 	const setContinueVideoInMiniPlayer = useCallback(
 		(value: boolean) => update("continueVideoInMiniPlayer", value),
 		[update],
@@ -155,15 +174,22 @@ export function PlaybackBehaviorPreferencesProvider({
 		[update],
 	);
 
+	const setMusicDataSaver = useCallback(
+		(value: boolean) => update("musicDataSaver", value),
+		[update],
+	);
+
 	return (
 		<Context.Provider
 			value={{
 				...preferences,
 				heroPreferenceRevision,
+				setInitialVideoAutoQuality,
 				setContinueVideoInMiniPlayer,
 				setAutoplayNextEpisode,
 				setAutoplayBrowse,
 				setUseHeroTrailer,
+				setMusicDataSaver,
 			}}
 		>
 			{children}

@@ -100,11 +100,15 @@ export function SettingsPage({
 		error: subtitleError,
 	} = useSubtitlePreferences();
 	const {
+		initialVideoAutoQuality,
+		setInitialVideoAutoQuality,
 		continueVideoInMiniPlayer,
 		setContinueVideoInMiniPlayer,
 		autoplayNextEpisode,
 		autoplayBrowse,
 		useHeroTrailer,
+		musicDataSaver,
+		setMusicDataSaver,
 		setAutoplayNextEpisode,
 		setAutoplayBrowse,
 		setUseHeroTrailer,
@@ -387,6 +391,17 @@ export function SettingsPage({
 								}
 							/>
 							<SettingsRow
+								label={t("initialVideoAutoQuality")}
+								sub={t("initialVideoAutoQualityDescription")}
+								right={
+									<Toggle
+										label={t("initialVideoAutoQuality")}
+										checked={initialVideoAutoQuality}
+										onChange={setInitialVideoAutoQuality}
+									/>
+								}
+							/>
+							<SettingsRow
 								label={t("leavingVideoPlayer")}
 								right={
 									<SettingsSelect
@@ -407,6 +422,17 @@ export function SettingsPage({
 										label={t("autoplayNextEpisode")}
 										checked={autoplayNextEpisode}
 										onChange={setAutoplayNextEpisode}
+									/>
+								}
+							/>
+							<SettingsRow
+								label={t("musicDataSaver")}
+								sub={t("musicDataSaverDescription")}
+								right={
+									<Toggle
+										label={t("musicDataSaver")}
+										checked={musicDataSaver}
+										onChange={setMusicDataSaver}
 									/>
 								}
 							/>

@@ -55,6 +55,7 @@ import {
 	type MediaSource,
 	type PlaybackInfo,
 	type PlaybackMarker,
+	type TrickplayInfo,
 	type ViewerCommandAck,
 } from "@/lib/media-api";
 import { shouldUseHlsJs } from "@/lib/browser-device-profile";
@@ -78,6 +79,17 @@ import {
 	type VideoPlayerPreferences,
 } from "@/lib/player-preferences";
 
+import {
+	readVideoDiagnosticsEnabled,
+	subscribeVideoDiagnosticsEnabled,
+	writeVideoDiagnosticsEnabled,
+	type VideoStartupAttempt,
+	type VideoStartupDiagnostics,
+} from "@/lib/initial-video-diagnostics";
+import { VideoStartupDiagnosticsPanel } from "@/components/player/video-startup-diagnostics";
+
+const videoDiagnosticsServerSnapshot = () => false;
+
 type Props = {
 	item: MediaItem;
 	session: AuthSession;
@@ -85,12 +97,17 @@ type Props = {
 	initialAudioStreamId?: number;
 	initialSubtitleStreamIndex?: number | null;
 	initialStreams?: ReturnType<typeof playbackStreams>;
+	startupDiagnostics?: VideoStartupDiagnostics;
+	initialStartupAttempt?: VideoStartupAttempt;
 	/**
 	 * The route-level player owns the initial negotiation. Waiting for those
 	 * streams avoids a second request that can race the parent's result and
 	 * replace a source while it is becoming playable.
 	 */
 	deferPlaybackNegotiation?: boolean;
+	onAcceptInitialViewer?: () => void;
+	onRetryInitialPlayback?: () => void;
+	initialVideoProfileFailed?: boolean;
 	watchHistoryEnabled?: boolean;
 	watchHistoryLoaded?: boolean;
 	onClose: () => void;
@@ -152,6 +169,15 @@ function storeTimeDisplayMode(next: TimeDisplayMode) {
 	}
 	for (const listener of timeDisplayListeners) listener();
 }
+
+type ItemPlaybackInfo = ReturnType<typeof playbackStreams> & { itemId: string };
+type SourceMetadata = {
+	session: AuthSession;
+	itemId: string;
+	sourceId: string;
+	markers?: Awaited<ReturnType<typeof getPlaybackMarkers>>;
+	trickplay?: TrickplayInfo;
+};
 
 export const HLS_TEXT_TRACK_CONFIG = {
 	enableWebVTT: false,
@@ -549,7 +575,12 @@ export function VideoPlayer({
 	initialAudioStreamId,
 	initialSubtitleStreamIndex,
 	initialStreams,
+	startupDiagnostics,
+	initialStartupAttempt,
 	deferPlaybackNegotiation = false,
+	onAcceptInitialViewer,
+	onRetryInitialPlayback,
+	initialVideoProfileFailed = false,
 	fullscreenHostRef,
 	watchHistoryEnabled = true,
 	watchHistoryLoaded = false,
@@ -598,6 +629,11 @@ export function VideoPlayer({
 	const qualityRequestRef = useRef(0);
 	const sourceRef = useRef<MediaSource | undefined>(initialStreams?.source);
 	const initialStreamsRef = useRef(initialStreams);
+	const initialStartupSourceRef = useRef<{
+		source: MediaSource;
+		attempt: VideoStartupAttempt;
+	} | null>(null);
+	const mediaStartupRef = useRef<VideoStartupAttempt | undefined>(undefined);
 	const fallbackUsedRef = useRef(false);
 	const resumeTimeRef = useRef<number | null>(null);
 	const resumePlayingRef = useRef<boolean | null>(null);
@@ -631,19 +667,30 @@ export function VideoPlayer({
 	const [url, setUrl] = useState<string | undefined>(() =>
 		initialStreams?.source ? playbackUrl(initialStreams.source) : undefined,
 	);
-	const [info, setInfo] = useState<
-		ReturnType<typeof playbackStreams> | undefined
-	>(initialStreams);
-	const [markers, setMarkers] = useState<{
-		intro?: PlaybackMarker;
-		outro?: PlaybackMarker;
-	} | null>(null);
+	const [info, setInfo] = useState<ItemPlaybackInfo | undefined>(() =>
+		initialStreams ? { ...initialStreams, itemId: item.Id } : undefined,
+	);
+	const [sourceMetadata, setSourceMetadata] = useState<SourceMetadata>();
+	const activeSource = info?.itemId === item.Id ? info.source : undefined;
+	const metadataSourceId =
+		activeSource?.sessionState === "starting" ? undefined : activeSource?.Id;
+	const currentMetadata =
+		sourceMetadata?.session === session &&
+		sourceMetadata.itemId === item.Id &&
+		sourceMetadata.sourceId === metadataSourceId
+			? sourceMetadata
+			: undefined;
+	const markers = currentMetadata?.markers ?? null;
 	const [settingsSection, setSettingsSection] = useState<
 		"root" | "quality" | "speed" | "offset"
 	>("root");
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false);
-	const [debugOpen, setDebugOpen] = useState(false);
+	const debugOpen = useSyncExternalStore(
+		subscribeVideoDiagnosticsEnabled,
+		readVideoDiagnosticsEnabled,
+		videoDiagnosticsServerSnapshot,
+	);
 	const [debugStats, setDebugStats] = useState({
 		manifestParsed: false,
 		fragmentsRequested: 0,
@@ -694,13 +741,26 @@ export function VideoPlayer({
 		ranges: Array<[number, number]>;
 	}>({ itemId: item.Id, loadId: 0, ranges: [] });
 	const [error, setError] = useState("");
+	const playbackError = onRetryInitialPlayback
+		? initialVideoProfileFailed
+			? t("initialVideoAutoUnavailable")
+			: mediaPlaybackFailedMessage
+		: error;
+	const initialRetryLabel = t(
+		initialVideoProfileFailed ? "retryWithDefaultQuality" : "retry",
+	);
 	const [buffering, setBuffering] = useState(true);
 	const [controlsVisible, setControlsVisible] = useState(true);
 	const [isFullscreen, setIsFullscreen] = useState(false);
 	const [pipSupported, setPipSupported] = useState(false);
 	const [isPictureInPicture, setIsPictureInPicture] = useState(false);
 	const [timelinePreview, setTimelinePreview] = useState<
-		ReturnType<typeof trickplayPreview> & { time: number; left: number }
+		NonNullable<ReturnType<typeof trickplayPreview>> & {
+			time: number;
+			left: number;
+			itemId: string;
+			sourceId?: string;
+		}
 	>();
 	const [seekPreview, setSeekPreview] = useState<{
 		itemId: string;
@@ -1025,6 +1085,18 @@ export function VideoPlayer({
 			endViewer();
 		};
 	}, [session, viewerSessionId]);
+	useEffect(() => {
+		if (
+			viewerSessionId &&
+			viewerSessionId === initialStreams?.source?.viewerSessionId
+		)
+			onAcceptInitialViewer?.();
+	}, [
+		initialStreams?.source?.viewerSessionId,
+		onAcceptInitialViewer,
+		viewerSessionId,
+	]);
+
 	const reportCurrentProgress = useCallback(
 		(video: HTMLVideoElement | null) => {
 			if (!watchHistoryEnabled) return;
@@ -1104,6 +1176,8 @@ export function VideoPlayer({
 	}, []);
 	const invalidateMediaLoad = useCallback(
 		(reason: string) => {
+			mediaStartupRef.current?.finish("replaced");
+			mediaStartupRef.current = undefined;
 			mediaLoadActiveRef.current = false;
 			mediaLoadIdRef.current += 1;
 			setBufferedRanges({
@@ -1230,8 +1304,14 @@ export function VideoPlayer({
 		},
 		[cancelPendingBufferingReport, item.Id],
 	);
+	useEffect(() => {
+		if (onRetryInitialPlayback)
+			releaseSyncplayPresence("initial playback negotiation failed");
+	}, [onRetryInitialPlayback, releaseSyncplayPresence]);
+
 	const failPlayback = useCallback(
 		(reason: string, diagnostics?: Record<string, unknown>) => {
+			mediaStartupRef.current?.finish("media failed");
 			clearMediaWaitTimers();
 			cancelPendingBufferingReport(`terminal playback: ${reason}`);
 			hlsRef.current?.stopLoad();
@@ -1344,6 +1424,7 @@ export function VideoPlayer({
 					sourceRef.current = next.source;
 					setInfo((previous) => ({
 						...next,
+						itemId: item.Id,
 						qualities: previous?.qualities ?? next.qualities,
 					}));
 					setQuality("1");
@@ -1369,7 +1450,13 @@ export function VideoPlayer({
 					transcodedFallbackRef.current = null;
 			}
 		},
-		[fetchTranscodedPlayback, failPlayback, invalidateMediaLoad, session],
+		[
+			fetchTranscodedPlayback,
+			failPlayback,
+			invalidateMediaLoad,
+			item.Id,
+			session,
+		],
 	);
 	const handlePlaybackFailure = useCallback(
 		(reason: string, diagnostics?: Record<string, unknown>) => {
@@ -1732,12 +1819,14 @@ export function VideoPlayer({
 					playlistReady: status.playlistReady,
 					segmentCount: status.segmentCount,
 				});
+				if (active) initialStartupAttempt?.ready();
 				return {
 					...playback,
 					sessionId,
 					source: { ...playback.source, sessionState: "ready" },
 				};
 			}
+			if (active) initialStartupAttempt?.ready();
 			return playback;
 		};
 		const streams = (
@@ -1753,31 +1842,8 @@ export function VideoPlayer({
 			.then(resolvePlaybackReady)
 			.then(playbackStreams);
 		streams
-			.then(async (parsed) => {
-				const markerData = parsed.source?.Id
-					? await getPlaybackMarkers(session, item.Id, parsed.source.Id).catch(
-							() => null,
-						)
-					: null;
-				const trickplay = parsed.source?.Id
-					? await getTrickplayInfo(session, item.Id, parsed.source.Id).catch(
-							() => undefined,
-						)
-					: undefined;
-				return { parsed, markerData, trickplay };
-			})
-			.then(({ parsed, markerData, trickplay }) => {
+			.then((next) => {
 				if (!active) return;
-				const source =
-					parsed.source && !parsed.source.Trickplay && trickplay
-						? {
-								...parsed.source,
-								Trickplay: {
-									[String(trickplay.frameWidth ?? 0)]: trickplay,
-								},
-							}
-						: parsed.source;
-				const next = { ...parsed, source };
 				const nextUrl = playbackUrl(next.source);
 				const previousSource = sourceRef.current;
 				const sourceChanged =
@@ -1793,12 +1859,17 @@ export function VideoPlayer({
 				});
 				if (sourceChanged) invalidateMediaLoad("playback source changed");
 				sourceRef.current = next.source;
+				if (next.source && initialStartupAttempt) {
+					initialStartupSourceRef.current = {
+						source: next.source,
+						attempt: initialStartupAttempt,
+					};
+				}
 				// The first negotiation is automatic. A fallback is allowed exactly
 				// once for this source.
 				fallbackUsedRef.current = next.source?.mode === "video-transcode";
-				setInfo(next);
+				setInfo({ ...next, itemId: item.Id });
 				setUrl(nextUrl);
-				setMarkers(markerData);
 				const initialAudio =
 					initialAudioStreamId == null
 						? (next.audio.find((track) => track.IsDefault) ?? next.audio[0])
@@ -1813,6 +1884,7 @@ export function VideoPlayer({
 			})
 			.catch((error) => {
 				if (!active) return;
+				initialStartupAttempt?.finish("source readiness failed");
 				playerDebug("playback negotiation or readiness failed", {
 					error: error instanceof Error ? error.message : String(error),
 				});
@@ -1829,6 +1901,7 @@ export function VideoPlayer({
 		initialAudioStreamId,
 		initialSubtitleStreamIndex,
 		initialStreams,
+		initialStartupAttempt,
 		deferPlaybackNegotiation,
 		savedPositionSeconds,
 		invalidateMediaLoad,
@@ -1988,13 +2061,7 @@ export function VideoPlayer({
 					sourceRef.current = nextSource;
 					setInfo((previous) => {
 						if (!previous || previous.source?.Id !== sourceId) return previous;
-						return {
-							source: nextSource,
-							audio: previous.audio,
-							subtitles: previous.subtitles,
-							lyrics: previous.lyrics,
-							qualities: previous.qualities,
-						};
+						return { ...previous, source: nextSource };
 					});
 					return;
 				}
@@ -2015,13 +2082,7 @@ export function VideoPlayer({
 				sourceRef.current = nextSource;
 				setInfo((previous) => {
 					if (!previous || previous.source?.Id !== sourceId) return previous;
-					return {
-						source: nextSource,
-						audio: previous.audio,
-						subtitles: previous.subtitles,
-						lyrics: previous.lyrics,
-						qualities: previous.qualities,
-					};
+					return { ...previous, source: nextSource };
 				});
 				setUrl(nextSource.url);
 			} catch {
@@ -2076,6 +2137,19 @@ export function VideoPlayer({
 		mediaLoadActiveRef.current = true;
 		const isCurrentLoad = () =>
 			active && mediaLoadActiveRef.current && mediaLoadIdRef.current === loadId;
+		const boundStartup = initialStartupSourceRef.current;
+		const startup =
+			boundStartup?.source === sourceRef.current
+				? boundStartup?.attempt
+				: undefined;
+		if (startup) mediaStartupRef.current = startup;
+		const isHls = /\.m3u8(?:\?|$)/i.test(url);
+		const useHlsJs = isHls && shouldUseHlsJs() && Hls.isSupported();
+		startup?.observe(
+			video,
+			useHlsJs ? "hls.js" : isHls ? "native HLS" : "native media",
+			isCurrentLoad,
+		);
 		// Native HLS and hls.js can add a second subtitle track asynchronously.
 		// Install the suppression listener before assigning src so the browser
 		// cannot briefly select the stream's original captions.
@@ -2211,8 +2285,27 @@ export function VideoPlayer({
 		video.addEventListener("timeupdate", onTextTrackAdded);
 		if (typeof textTracks.addEventListener === "function")
 			textTracks.addEventListener("addtrack", onTextTrackAdded);
-		if (/\.m3u8(?:\?|$)/i.test(url) && shouldUseHlsJs() && Hls.isSupported()) {
-			const hls = new Hls(HLS_TEXT_TRACK_CONFIG);
+		if (useHlsJs) {
+			const source = sourceRef.current;
+			const requestedStart = source?.startPositionSeconds ?? 0;
+			const workerStart = source?.actualStartPositionSeconds ?? 0;
+			const sourceDuration = source?.durationSeconds ?? knownDuration;
+			// The seekable playlist begins at zero even when the worker starts later.
+			// Fetch its first segment, then let loadedmetadata seek to the exact resume
+			// point. Room timelines and a newer local seek still own their starts.
+			const useWorkerStart =
+				!groupState &&
+				!!source?.sessionId &&
+				Number.isFinite(workerStart) &&
+				workerStart > 0 &&
+				workerStart <= requestedStart &&
+				requestedStart < sourceDuration &&
+				(resumeTimeRef.current === null ||
+					resumeTimeRef.current === requestedStart);
+			const hls = new Hls({
+				...HLS_TEXT_TRACK_CONFIG,
+				...(useWorkerStart ? { startPosition: workerStart } : {}),
+			});
 			hlsRef.current = hls;
 			suppressHlsSubtitles();
 			hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, suppressHlsSubtitles);
@@ -2272,6 +2365,8 @@ export function VideoPlayer({
 		}
 		return () => {
 			active = false;
+			startup?.finish("replaced");
+			if (mediaStartupRef.current === startup) mediaStartupRef.current = undefined;
 			if (mediaLoadIdRef.current === loadId) mediaLoadActiveRef.current = false;
 			clearMediaWaitTimers();
 			video.removeEventListener("loadedmetadata", onMetadata);
@@ -2306,6 +2401,36 @@ export function VideoPlayer({
 		info?.source?.sessionId,
 		info?.source?.mode,
 	]);
+
+	useEffect(() => {
+		if (!metadataSourceId) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		const scope = { session, itemId: item.Id, sourceId: metadataSourceId };
+		const publish = (metadata: Pick<SourceMetadata, "markers" | "trickplay">) => {
+			if (signal.aborted || sourceRef.current?.Id !== metadataSourceId) return;
+			setSourceMetadata((previous) => ({
+				...(previous?.session === session &&
+				previous.itemId === scope.itemId &&
+				previous.sourceId === metadataSourceId
+					? previous
+					: scope),
+				...metadata,
+			}));
+		};
+
+		// These are display metadata, not prerequisites for attaching media.
+		// Keeping them outside the transport state avoids a reload on arrival.
+		void getPlaybackMarkers(session, item.Id, metadataSourceId, signal)
+			.then((markers) => publish({ markers }))
+			.catch(() => undefined);
+		void getTrickplayInfo(session, item.Id, metadataSourceId, signal)
+			.then((trickplay) => {
+				if (trickplay) publish({ trickplay });
+			})
+			.catch(() => undefined);
+		return () => controller.abort();
+	}, [item.Id, metadataSourceId, session]);
 
 	useEffect(() => {
 		return () => releaseSyncplayPresence("item exit");
@@ -2813,6 +2938,9 @@ export function VideoPlayer({
 		commitPendingSeek();
 	}
 	function chooseQuality(value: string) {
+		// The route owns startup until a source is ready. Do not race the
+		// initial negotiation (or its explicit Retry) from the quality menu.
+		if (deferPlaybackNegotiation && !info?.source) return;
 		const video = videoRef.current;
 		resumeTimeRef.current =
 			video && Number.isFinite(video.currentTime)
@@ -2861,6 +2989,7 @@ export function VideoPlayer({
 				setInfo((previous) => ({
 					...parsed,
 					source,
+					itemId: item.Id,
 					qualities: previous?.qualities ?? parsed.qualities,
 				}));
 				setUrl(playbackUrl(source));
@@ -2933,6 +3062,7 @@ export function VideoPlayer({
 				setInfo((previous) => ({
 					...parsed,
 					source,
+					itemId: item.Id,
 					qualities: previous?.qualities ?? parsed.qualities,
 				}));
 				setUrl(playbackUrl(source));
@@ -3152,10 +3282,24 @@ export function VideoPlayer({
 			Math.min(1, (event.clientX - rect.left) / rect.width),
 		);
 		const time = left * duration;
-		const preview = trickplayPreview(session, item.Id, info?.source, time);
+		const trickplay = currentMetadata?.trickplay;
+		const source =
+			activeSource && !activeSource.Trickplay && trickplay
+				? {
+						...activeSource,
+						Trickplay: { [String(trickplay.frameWidth ?? 0)]: trickplay },
+					}
+				: activeSource;
+		const preview = trickplayPreview(session, item.Id, source, time);
 		if (preview) {
 			setPreviewUnavailable(false);
-			setTimelinePreview({ time, left, ...preview });
+			setTimelinePreview({
+				time,
+				left,
+				...preview,
+				itemId: item.Id,
+				sourceId: source?.Id,
+			});
 		} else {
 			setTimelinePreview(undefined);
 			setPreviewUnavailable(false);
@@ -3232,16 +3376,17 @@ export function VideoPlayer({
 				onInput={(event) => stageSeek(Number(event.currentTarget.value))}
 				onChange={(event) => stageSeek(Number(event.target.value))}
 			/>
-			{timelinePreview && (
-				<TrickplayBubble
-					preview={timelinePreview}
-					compact={minimized}
-					onError={() => {
-						setTimelinePreview(undefined);
-						setPreviewUnavailable(true);
-					}}
-				/>
-			)}
+			{timelinePreview?.itemId === item.Id &&
+				timelinePreview.sourceId === activeSource?.Id && (
+					<TrickplayBubble
+						preview={timelinePreview}
+						compact={minimized}
+						onError={() => {
+							setTimelinePreview(undefined);
+							setPreviewUnavailable(true);
+						}}
+					/>
+				)}
 			{previewUnavailable && (
 				<div className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded bg-black/90 px-3 py-2 text-xs text-white/65">
 					Preview unavailable
@@ -3683,6 +3828,9 @@ export function VideoPlayer({
 							<div className="mb-1 text-[11px] font-semibold text-white">
 								Playback diagnostics
 							</div>
+							{startupDiagnostics && (
+								<VideoStartupDiagnosticsPanel diagnostics={startupDiagnostics} />
+							)}
 							<div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
 								<span className="text-white/50">Mode</span>
 								<span>{debugSource?.mode ?? "negotiating"}</span>
@@ -3751,22 +3899,32 @@ export function VideoPlayer({
 							</div>
 						</div>
 					)}
-					{(buffering || syncplayWaitingForMembers(syncplay.active, item.Id)) && (
-						<div
-							data-testid="player-loading"
-							className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 p-4 shadow-xl backdrop-blur-md"
-							role="status"
-							aria-label="Loading"
-						>
-							<LoaderCircle className="h-8 w-8 animate-spin text-white/85 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
-						</div>
-					)}
-					{error && (
+					{!onRetryInitialPlayback &&
+						(buffering || syncplayWaitingForMembers(syncplay.active, item.Id)) && (
+							<div
+								data-testid="player-loading"
+								className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 p-4 shadow-xl backdrop-blur-md"
+								role="status"
+								aria-label="Loading"
+							>
+								<LoaderCircle className="h-8 w-8 animate-spin text-white/85 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
+							</div>
+						)}
+					{playbackError && (
 						<div
 							role="alert"
-							className="absolute left-1/2 top-1/2 flex -translate-x-1/2 flex-col items-center gap-3 rounded bg-black/70 px-4 py-3 text-sm text-red-200"
+							className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded bg-black/70 px-4 py-3 text-center text-sm text-red-200"
 						>
-							<p>{error}</p>
+							<p>{playbackError}</p>
+							{onRetryInitialPlayback && (
+								<button
+									type="button"
+									className="rounded-full bg-white px-4 py-2 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+									onClick={onRetryInitialPlayback}
+								>
+									{initialRetryLabel}
+								</button>
+							)}
 						</div>
 					)}
 					<SkipMarkerActions
@@ -4014,7 +4172,8 @@ export function VideoPlayer({
 											<MenuRow
 												label={debugOpen ? "Hide diagnostics" : "Show diagnostics"}
 												onClick={() => {
-													setDebugOpen(!debugOpen);
+													writeVideoDiagnosticsEnabled(!debugOpen);
+													if (debugOpen) startupDiagnostics?.clear();
 													setSettingsOpen(false);
 												}}
 											/>
@@ -4130,12 +4289,21 @@ export function VideoPlayer({
 						</button>
 						{timeline}
 					</div>
-					{error && (
+					{playbackError && (
 						<div
 							role="alert"
-							className="pointer-events-none absolute inset-x-2 top-14 text-center text-xs text-red-200"
+							className="pointer-events-none absolute inset-x-2 top-14 z-20 grid justify-items-center gap-1 bg-black/70 text-center text-xs text-red-200"
 						>
-							{error}
+							<p>{playbackError}</p>
+							{onRetryInitialPlayback && (
+								<button
+									type="button"
+									className="pointer-events-auto rounded-full bg-white px-3 py-1 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+									onClick={onRetryInitialPlayback}
+								>
+									{initialRetryLabel}
+								</button>
+							)}
 						</div>
 					)}
 				</>

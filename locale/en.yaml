@@ -294,6 +294,8 @@ metadataLanguageSaveFailed: Could not save your metadata language setting.
 playback: Playback
 subtitles: Subtitles
 mediaPlaybackFailed: This media could not be played.
+initialVideoAutoUnavailable: The suggested video quality could not be started.
+retryWithDefaultQuality: Retry with default quality
 showElapsedTime: Show elapsed time
 showRemainingTime: Show remaining time
 pictureInPicture: Picture in Picture
@@ -329,6 +331,11 @@ spanish: Spanish
 french: French
 off: "Off"
 autoplayNextEpisode: Autoplay Next Episode
+musicDataSaver: Music Data Saver
+musicDataSaverDescription: Use less data for new music streams on compatible servers. The current track is unchanged.
+musicDataSaverUnsupported: This server does not support Music Data Saver. Turn it off in Playback settings or try again after updating the server.
+musicDataSaverUnconfirmed: The server did not confirm Music Data Saver. No stream was started. Try again or turn it off in Playback settings.
+musicDataSaverFailed: Music Data Saver could not start. Try again, or turn it off in Playback settings to allow Original quality.
 autoplayBrowse: Autoplay on Browse
 autoplayBrowseDescription: Play previews while browsing
 heroUseTrailer: Use trailers in hero
@@ -535,6 +542,8 @@ lumiSend: Send message
 lumiSendFailed: Lumi could not answer. Your text is still in the composer.
 
 leavingVideoPlayer: When leaving the video player
+initialVideoAutoQuality: Network-aware Video Auto
+initialVideoAutoQualityDescription: Let Auto start video at a lower quality when your browser reports a slow connection. Does not change quality during playback or override manual choices.
 continueInMiniPlayer: Continue in mini-player
 stopPlayback: Stop playback
 expandPlayer: Expand

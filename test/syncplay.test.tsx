@@ -254,6 +254,73 @@ function SyncplayTestProvider({ children }: { children: ReactNode }) {
 	);
 }
 
+function latestClockProbe(socket: TestSocket): number {
+	const message = JSON.parse(String(socket.send.mock.calls.at(-1)?.[0]));
+	expect(message.type).toBe("clock");
+	return message.clientSentAt;
+}
+
+function mountClockLab() {
+	vi.useFakeTimers({
+		toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+	});
+	let monotonicMs = 0;
+	let wallSkew = 0;
+	const initialEpoch = 1_800_000_000;
+	vi.spyOn(performance, "now").mockImplementation(() => monotonicMs);
+	vi
+		.spyOn(Date, "now")
+		.mockImplementation(() => initialEpoch * 1000 + monotonicMs + wallSkew);
+	vi
+		.spyOn(globalThis, "fetch")
+		.mockImplementation(
+			async () => new Response(JSON.stringify({ groups: [joinedGroup(7)] })),
+		);
+	const received = vi.fn<(time: number) => void>();
+	function ReadClock() {
+		const { serverNow } = useSyncplay();
+		return <button onClick={() => received(serverNow())}>Read clock</button>;
+	}
+	const view = render(
+		<SyncplayTestProvider>
+			<Controls />
+			<ReadClock />
+		</SyncplayTestProvider>,
+	);
+	const serverTime = (offset: number) =>
+		initialEpoch + monotonicMs / 1000 + offset;
+	return {
+		view,
+		serverTime,
+		jumpWall: (milliseconds: number) => {
+			wallSkew += milliseconds;
+		},
+		tick: async (milliseconds: number) => {
+			monotonicMs += milliseconds;
+			await act(async () => vi.advanceTimersByTimeAsync(milliseconds));
+		},
+		reply: (
+			socket: TestSocket,
+			sent: number,
+			elapsedMs: number,
+			offset: number,
+		) => {
+			const serverSentAt = serverTime(offset) - (elapsedMs - 2) / 2000;
+			act(() =>
+				socket.receive("clock", {
+					clientSentAt: sent,
+					serverReceivedAt: serverSentAt - 0.002,
+					serverSentAt,
+				}),
+			);
+		},
+		read: () => {
+			fireEvent.click(screen.getByRole("button", { name: "Read clock" }));
+			return received.mock.calls.at(-1)![0];
+		},
+	};
+}
+
 describe("syncplayPresenceReportIsCurrent", () => {
 	const active = {
 		...joinedGroup(4),
@@ -591,6 +658,71 @@ describe("SyncplayProvider", () => {
 		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
 		view.unmount();
 	});
+	it("keeps the server clock and socket liveness independent of a local wall-clock jump", async () => {
+		const lab = mountClockLab();
+		await lab.tick(1);
+		const socket = TestSocket.latest!;
+		const sent = latestClockProbe(socket);
+		await lab.tick(10);
+		lab.reply(socket, sent, 10, 0.125);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+
+		lab.jumpWall(60 * 60_000);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+		await lab.tick(30_000);
+		expect(socket.close).not.toHaveBeenCalled();
+
+		const next = latestClockProbe(socket);
+		await lab.tick(8);
+		lab.jumpWall(-2 * 60 * 60_000);
+		await lab.tick(2);
+		lab.reply(socket, next, 10, 0.125);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+		lab.view.unmount();
+	});
+
+	it("uses a new socket's sample even on a slower network and ignores an old socket's reply", async () => {
+		const lab = mountClockLab();
+		await lab.tick(1);
+		const firstSocket = TestSocket.latest!;
+		const first = latestClockProbe(firstSocket);
+		await lab.tick(10);
+		lab.reply(firstSocket, first, 10, 0.125);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
+
+		act(() => firstSocket.drop());
+		await lab.tick(501);
+		const replacement = TestSocket.latest!;
+		expect(replacement).not.toBe(firstSocket);
+		const next = latestClockProbe(replacement);
+		await lab.tick(1000);
+		lab.reply(replacement, next, 1000, 0.75);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.75), 5);
+		lab.reply(firstSocket, first, 1, 600);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.75), 5);
+		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
+		expect(screen.getByTestId("active-revision")).toHaveTextContent("7");
+		lab.view.unmount();
+	});
+
+	it("stops preferring an expired fast sample on a continuously connected socket", async () => {
+		const lab = mountClockLab();
+		await lab.tick(1);
+		const socket = TestSocket.latest!;
+		await lab.tick(10);
+		lab.reply(socket, latestClockProbe(socket), 10, 0.125);
+		for (let index = 1; index <= 5; index += 1) {
+			await lab.tick(index === 1 ? 30_000 : 29_000);
+			const sent = latestClockProbe(socket);
+			await lab.tick(1000);
+			lab.reply(socket, sent, 1000, 0.75);
+			expect(lab.read()).toBeCloseTo(lab.serverTime(index >= 4 ? 0.75 : 0.125), 5);
+		}
+		expect(socket.close).not.toHaveBeenCalled();
+		lab.view.unmount();
+	});
+
 	it("reconnects after 90 seconds without a valid clock reply and ignores late socket frames", async () => {
 		vi.useFakeTimers();
 		vi

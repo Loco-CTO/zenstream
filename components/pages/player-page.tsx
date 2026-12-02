@@ -1,18 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
 	VideoPlayer,
 	exitFullscreenSafely,
 } from "@/components/player/video-player";
 import {
-	playbackStreams,
-	savedPlaybackPositionSeconds,
+	endPlaybackViewer,
+	getPlaybackInfo,
 	getPlaybackSource,
+	playbackStreams,
+	playbackUrl,
+	savedPlaybackPositionSeconds,
+	waitForPlaybackReady,
 	type DetailData,
 } from "@/lib/media-api";
-import { getPlaybackInfo } from "@/lib/media-api";
 import {
 	getPlaybackPreference,
 	type PlaybackPreference,
@@ -24,8 +34,48 @@ import {
 import type { AuthSession } from "@/lib/session";
 import { useSyncplay } from "@/lib/syncplay";
 import { getLastNonPlayerPath } from "@/lib/player-navigation";
+import { usePlaybackBehaviorPreferences } from "@/components/playback-behavior-preferences-provider";
+import {
+	browserInitialVideoProfile,
+	confirmsInitialVideoProfile,
+	supportsInitialVideoProfile,
+	type InitialVideoProfile,
+} from "@/lib/initial-video-quality";
+import {
+	createVideoStartupDiagnostics,
+	type VideoStartupAttempt,
+} from "@/lib/initial-video-diagnostics";
 
 type TrackChoice = { audio?: number; subtitle?: number | null };
+
+type StartupTarget = {
+	itemId: string;
+	requested: TrackChoice;
+	session: AuthSession;
+	startPositionSeconds: number;
+};
+type StartupRetry = {
+	target: StartupTarget;
+	tracks?: TrackChoice;
+	sourceId?: string;
+};
+type StartupRequest = { target: StartupTarget; retry?: StartupRetry };
+type StartupOutcome =
+	| {
+			request: StartupRequest;
+			status: "failed";
+			tracks?: TrackChoice;
+			profileFailed: boolean;
+			sourceId?: string;
+	  }
+	| {
+			request: StartupRequest;
+			status: "ready";
+			streams: ReturnType<typeof playbackStreams>;
+			tracks: TrackChoice;
+			acceptViewer: () => void;
+			startupAttempt?: VideoStartupAttempt;
+	  };
 
 const DEFAULT_PLAYBACK_PREFERENCE: PlaybackPreference = {
 	audioLanguage: null,
@@ -90,13 +140,15 @@ export function PlayerPage({
 	const localFullscreenHostRef = useRef<HTMLDivElement>(null);
 	const fullscreenHostRef = suppliedFullscreenHostRef ?? localFullscreenHostRef;
 	const { active, setWatchingTogether } = useSyncplay();
+	const { initialVideoAutoQuality } = usePlaybackBehaviorPreferences();
+	const startupVideoProfile = useEffectEvent(() =>
+		initialVideoAutoQuality && !active ? browserInitialVideoProfile() : undefined,
+	);
+	const joinedSyncplay = useEffectEvent(() => Boolean(active));
 	const [item, setItem] = useState(initialData.item);
-	const [streams, setStreams] = useState<ReturnType<typeof playbackStreams>>();
-	const [streamsRequestKey, setStreamsRequestKey] = useState<string>();
-	const [selected, setSelected] = useState<{
-		audio?: number;
-		subtitle?: number | null;
-	}>({});
+	const [outcome, setOutcome] = useState<StartupOutcome>();
+	const [retry, setRetry] = useState<StartupRetry>();
+	const [startupDiagnostics] = useState(createVideoStartupDiagnostics);
 	const playerItem =
 		item.Type === "Episode" &&
 		!item.SeriesName &&
@@ -113,11 +165,27 @@ export function PlayerPage({
 			),
 		[initialSearch, searchParams],
 	);
-	const playbackRequestKey = `${item.Id}:${requestedTracks.audio ?? "auto"}:${
-		requestedTracks.subtitle === null
-			? "off"
-			: (requestedTracks.subtitle ?? "auto")
-	}`;
+	const { audio, subtitle } = requestedTracks;
+	const target = useMemo<StartupTarget>(
+		() => ({
+			itemId: item.Id,
+			requested: { audio, subtitle },
+			session,
+			startPositionSeconds,
+		}),
+		[item.Id, audio, subtitle, session, startPositionSeconds],
+	);
+	const currentRetry = retry?.target === target ? retry : undefined;
+	const request = useMemo<StartupRequest>(
+		() => ({ target, retry: currentRetry }),
+		[target, currentRetry],
+	);
+	const current = outcome?.request === request ? outcome : undefined;
+	const ready = current?.status === "ready" ? current : undefined;
+	const retryPlayback = useCallback(() => {
+		if (current?.status === "failed")
+			setRetry({ target, tracks: current.tracks, sourceId: current.sourceId });
+	}, [current, target]);
 
 	useEffect(() => {
 		if (suppliedFullscreenHostRef) return;
@@ -129,62 +197,157 @@ export function PlayerPage({
 	}, [suppliedFullscreenHostRef]);
 
 	useEffect(() => {
-		let active = true;
-		const playbackPreference = getPlaybackPreference(session).catch((error) => {
-			if (active) logPlaybackPreferenceFallback(item.Id, error);
+		const { itemId, requested, session, startPositionSeconds } = request.target;
+		const { tracks: retryTracks, sourceId: retrySourceId } = request.retry ?? {};
+		const controller = new AbortController();
+		const { signal } = controller;
+		const attempt = startupDiagnostics.begin();
+		let waitingForProfile = false;
+		let attemptedTracks: TrackChoice | undefined;
+		let attemptedProfile: InitialVideoProfile | undefined;
+		let attemptedSourceId: string | undefined;
+		// Read connection hints at the start only. A later setting or network
+		// change does not restart an active or in-flight negotiation.
+		const suggestedProfile = request.retry ? undefined : startupVideoProfile();
+		const profileRequest = suggestedProfile
+			? supportsInitialVideoProfile(suggestedProfile, signal)
+			: Promise.resolve(false);
+		let unclaimedViewer: string | undefined;
+		const retireUnclaimedViewer = () => {
+			const viewerId = unclaimedViewer;
+			unclaimedViewer = undefined;
+			if (viewerId)
+				void endPlaybackViewer(session, viewerId).catch(() => undefined);
+		};
+
+		const preferenceRequest = getPlaybackPreference(session).catch((error) => {
+			if (!signal.aborted) logPlaybackPreferenceFallback(itemId, error);
 			return DEFAULT_PLAYBACK_PREFERENCE;
 		});
-		void Promise.all([getPlaybackSource(session, item.Id), playbackPreference])
-			.then(([source, preference]) => {
+		void Promise.all([
+			getPlaybackSource(session, itemId, signal),
+			preferenceRequest,
+			profileRequest,
+		])
+			.then(async ([source, preference, profileSupported]) => {
+				if (signal.aborted) return;
 				const sourceStreams = playbackStreams({ source });
-				const preferredAudio =
-					requestedTracks.audio ??
-					preferredTrackIndex(sourceStreams.audio, preference.audioLanguage);
-				const preferredSubtitle =
-					requestedTracks.subtitle !== undefined
-						? requestedTracks.subtitle
-						: preferredSubtitleIndex(
-								sourceStreams.subtitles,
-								preference.subtitleLanguage,
-							);
-				if (active)
-					setSelected({ audio: preferredAudio, subtitle: preferredSubtitle });
-				return getPlaybackInfo(session, item.Id, {
-					startPositionSeconds,
-					audioStreamId: preferredAudio,
-				}).then((playback) => ({ playback, preference }));
-			})
-			.then(({ playback, preference }) => {
-				if (!active) return;
-				const parsed = playbackStreams(playback);
-				setStreams(parsed);
-				setStreamsRequestKey(playbackRequestKey);
-				setSelected({
+				const selectedStreams = (
+					tracks: ReturnType<typeof playbackStreams>,
+				): TrackChoice => ({
 					audio:
-						requestedTracks.audio ??
-						preferredTrackIndex(parsed.audio, preference.audioLanguage),
+						requested.audio ??
+						preferredTrackIndex(tracks.audio, preference.audioLanguage),
 					subtitle:
-						requestedTracks.subtitle !== undefined
-							? requestedTracks.subtitle
-							: preferredSubtitleIndex(parsed.subtitles, preference.subtitleLanguage),
+						requested.subtitle !== undefined
+							? requested.subtitle
+							: preferredSubtitleIndex(tracks.subtitles, preference.subtitleLanguage),
+				});
+				attemptedTracks = retryTracks ?? selectedStreams(sourceStreams);
+
+				const videoProfile =
+					profileSupported && suggestedProfile && source.Id && !joinedSyncplay()
+						? { id: suggestedProfile, sourceId: source.Id }
+						: undefined;
+				attemptedProfile = videoProfile?.id;
+				attemptedSourceId = videoProfile?.sourceId ?? retrySourceId;
+
+				// A negotiation POST may already have allocated a viewer even if its
+				// request becomes obsolete. Let the response identify what to retire.
+				// A failed or ambiguous POST is replayed only by an explicit Retry.
+				attempt?.negotiating();
+				const playback = await getPlaybackInfo(session, itemId, {
+					startPositionSeconds,
+					audioStreamId: attemptedTracks.audio,
+					...(attemptedSourceId ? { sourceId: attemptedSourceId } : {}),
+					...(attemptedProfile ? { videoStreamingProfile: attemptedProfile } : {}),
+				});
+				unclaimedViewer =
+					playback.source?.viewerSessionId ?? playback.viewerSessionId;
+				if (signal.aborted) {
+					retireUnclaimedViewer();
+					return;
+				}
+				attempt?.negotiated();
+				const playbackSourceUrl = playbackUrl(playback.source);
+				if (
+					videoProfile &&
+					!confirmsInitialVideoProfile(
+						playback,
+						videoProfile.id,
+						videoProfile.sourceId,
+						attemptedTracks.audio,
+						playbackSourceUrl,
+					)
+				) {
+					throw new Error("The server did not confirm the suggested video quality.");
+				}
+				let streams = playbackStreams(playback);
+				if (videoProfile && streams.source?.sessionState === "starting") {
+					// Do not hand off the viewer until the profiled worker is usable.
+					// The route can then offer the same explicit fallback on a worker
+					// startup failure as on a rejected profile.
+					if (!streams.source.sessionId)
+						throw new Error(
+							"The suggested video quality did not start a playback session.",
+						);
+					waitingForProfile = true;
+					await waitForPlaybackReady(session, streams.source.sessionId, { signal });
+					if (signal.aborted) return;
+					attempt?.ready();
+					streams = {
+						...streams,
+						source: { ...streams.source, sessionState: "ready" },
+					};
+				}
+				setOutcome({
+					request,
+					status: "ready",
+					streams,
+					startupAttempt: attempt,
+					tracks:
+						retryTracks ??
+						(videoProfile ? attemptedTracks : selectedStreams(streams)),
+					acceptViewer: () => {
+						unclaimedViewer = undefined;
+					},
 				});
 			})
-			.catch(() => undefined);
+			.catch(() => {
+				retireUnclaimedViewer();
+				if (!signal.aborted) {
+					attempt?.finish(
+						waitingForProfile
+							? "source readiness failed"
+							: attemptedTracks
+								? "negotiation failed"
+								: "source lookup failed",
+					);
+					setOutcome({
+						request,
+						status: "failed",
+						tracks: attemptedTracks,
+						profileFailed: attemptedProfile !== undefined,
+						sourceId: attemptedSourceId ?? retrySourceId,
+					});
+				}
+			});
+
 		return () => {
-			active = false;
+			controller.abort();
+			attempt?.finish("replaced");
+			retireUnclaimedViewer();
 		};
-	}, [
-		item.Id,
-		playbackRequestKey,
-		requestedTracks.audio,
-		requestedTracks.subtitle,
-		session,
-		startPositionSeconds,
-	]);
+	}, [request, startupDiagnostics]);
 
 	const player = (
 		<VideoPlayer
-			key={item.Id}
+			key={JSON.stringify([
+				item.Id,
+				audio,
+				subtitle === null ? "off" : subtitle,
+				startPositionSeconds,
+			])}
 			fullscreenHostRef={fullscreenHostRef}
 			item={playerItem}
 			session={session}
@@ -193,24 +356,24 @@ export function PlayerPage({
 			// These are available as soon as the player mounts. Passing them here as
 			// well as through the initial negotiation prevents the player's fallback
 			// negotiation from briefly restoring the default tracks.
-			initialAudioStreamId={
-				requestedTracks.audio ??
-				(streamsRequestKey === playbackRequestKey ? selected.audio : undefined)
-			}
+			initialAudioStreamId={requestedTracks.audio ?? ready?.tracks.audio}
 			initialSubtitleStreamIndex={
 				requestedTracks.subtitle !== undefined
 					? requestedTracks.subtitle
-					: streamsRequestKey === playbackRequestKey
-						? selected.subtitle
-						: undefined
+					: ready?.tracks.subtitle
 			}
 			// PlayerPage owns the initial negotiation. Do not let VideoPlayer start
 			// another request while the route-level streams are still arriving.
 			deferPlaybackNegotiation
-			// VideoPlayer treats initialStreams as authoritative. Ignore the previous
-			// item's result until playback info for this item has arrived.
-			initialStreams={
-				streamsRequestKey === playbackRequestKey ? streams : undefined
+			initialStreams={ready?.streams}
+			startupDiagnostics={startupDiagnostics}
+			initialStartupAttempt={ready?.startupAttempt}
+			onAcceptInitialViewer={ready?.acceptViewer}
+			initialVideoProfileFailed={
+				current?.status === "failed" && current.profileFailed
+			}
+			onRetryInitialPlayback={
+				current?.status === "failed" ? retryPlayback : undefined
 			}
 			minimized={minimized}
 			onExpand={onExpand}

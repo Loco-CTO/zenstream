@@ -16,13 +16,55 @@ ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def wait_for(predicate, label, timeout=25):
+# These controls are native buttons. The icon-only playback buttons have an
+# aria-label but no text node; navigation/menu buttons can have visible text.
+FIND_BUTTONS = r"""
+    const scope = arguments[0];
+    const normalize = value => (value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    return [...document.querySelectorAll(scope + ' button')].filter(button => {
+        const name = button.getAttribute('aria-label') || button.innerText;
+        const style = getComputedStyle(button);
+        return normalize(name) === normalize(arguments[1]) &&
+            !button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
+            button.getAttribute('aria-busy') !== 'true' &&
+            !button.closest('[inert], [aria-hidden="true"]') &&
+            style.visibility === 'visible' && button.getClientRects().length > 0;
+    });
+"""
+
+# Return only fixed booleans/counts, never page text, the route ID, cookies,
+# session values, or media URLs. This distinguishes a route/auth/scan problem
+# from an enabled-control locator problem on the hosted Safari runner.
+ALBUM_STATE = r"""
+    const buttons = [...document.querySelectorAll('section button')];
+    const actions = buttons.filter(button => button.getAttribute('aria-label') === 'Play all');
+    const trackLabels = ['Play 01 Direct', 'Play 02 Transcoded'];
+    return {
+        routeMatched: location.pathname === arguments[0],
+        loginForm: Boolean(document.querySelector('input[autocomplete="current-password"]')),
+        albumHeading: [...document.querySelectorAll('h1')].some(heading =>
+            heading.textContent.trim() === 'Fixture Album'),
+        tracks: trackLabels.filter(label =>
+            document.querySelector('button[aria-label="' + label + '"]')).length,
+        playAllControls: actions.length,
+        enabledPlayAllControls: actions.filter(button => !button.disabled).length,
+    };
+"""
+
+
+def wait_for(predicate, label, timeout=25, diagnostics=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = predicate()
         if result:
             return result
         time.sleep(0.15)
+    if diagnostics is not None:
+        try:
+            state = diagnostics()
+        except (DriverError, urllib.error.URLError):
+            state = {"probe": "unavailable"}
+        label += "; " + json.dumps(state, sort_keys=True, separators=(",", ":"))
     raise RuntimeError(label)
 
 
@@ -72,15 +114,20 @@ class Safari:
     def click(self, element):
         self.command("POST", "/element/" + element + "/click", {})
 
-    def click_text(self, label):
-        check = """
-            return [...document.querySelectorAll('button')].find(button =>
-                button.textContent.trim().toLowerCase() === arguments[0] &&
-                !button.disabled && button.getClientRects().length
-            );
-        """
-        target = wait_for(lambda: self.js(check, label.lower()), "Missing button: " + label)
-        self.click(target[ELEMENT])
+    def click_button(self, label, scope="body", diagnostics=None):
+        def click_if_unique():
+            matches = self.js(FIND_BUTTONS, scope, label)
+            if len(matches) != 1:
+                return False
+            try:
+                self.click(matches[0][ELEMENT])
+            except DriverError as error:
+                if str(error) != "stale element reference":
+                    raise
+                return False
+            return True
+
+        wait_for(click_if_unique, "Missing unique enabled button: " + label, diagnostics=diagnostics)
 
     def type(self, selector, value):
         self.command("POST", "/element/" + self.element(selector) + "/value", {"text": value})
@@ -158,14 +205,26 @@ def test_player(browser):
     browser.type('input[autocomplete="username"]', "safari-fixture-user")
     browser.type('input[autocomplete="current-password"]', os.environ["ZEN_SAFARI_PASSWORD"])
     browser.click(browser.element('form button[type="submit"]'))
-    browser.click_text("Playback")
+    browser.click_button("Playback", 'nav[aria-label="Settings"]')
     browser.click(browser.element('[role="switch"][aria-label="Music Data Saver"]'))
     browser.element('[role="switch"][aria-label="Music Data Saver"][aria-checked="true"]')
 
-    browser.navigate("/album/" + ids["album"])
-    wait_for(lambda: browser.js("return document.body.textContent.includes('Fixture Album')"), "Synthetic album did not load")
+    album_path = "/album/" + ids["album"]
+    browser.navigate(album_path)
+
+    def album_state():
+        return browser.js(ALBUM_STATE, album_path)
+
+    def playable_album():
+        state = album_state()
+        return (
+            state["routeMatched"] and not state["loginForm"] and state["albumHeading"]
+            and state["tracks"] == 2 and state["enabledPlayAllControls"] == 1
+        )
+
+    wait_for(playable_album, "Authenticated synthetic album was not ready", diagnostics=album_state)
     force_native_hls(browser)
-    browser.click_text("Play all")
+    browser.click_button("Play all", "section", diagnostics=album_state)
     audio_started = wait_for(
         lambda: running(browser, "audio", "direct") or browser.find('[aria-label="Resume audio"]'),
         "The first direct MP3 did not play or expose Safari's autoplay recovery control",
@@ -188,8 +247,8 @@ def test_player(browser):
     force_native_hls(browser)
     browser.js("document.querySelector('video').dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));")
     browser.click(browser.element('[data-video-playback-frame] button[aria-label="Settings"]'))
-    browser.click_text("Quality")
-    browser.click_text("1 Mbps")
+    browser.click_button("Quality", "[data-video-playback-frame]")
+    browser.click_button("1 Mbps", "[data-video-playback-frame]")
     wait_for(lambda: (media(browser, "video") or {}).get("hls"), "Lower quality did not attach a native HLS manifest", timeout=35)
     if not running(browser, "video", "hls"):
         browser.js("document.querySelector('video').dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));")

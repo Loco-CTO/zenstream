@@ -5,6 +5,7 @@ import {
 	fetchArtistData,
 	fetchHomeData,
 	getAudioLyrics,
+	getPlaybackInfo,
 	getSearchItems,
 	getSearchPage,
 	refreshPlaybackAccess,
@@ -78,6 +79,43 @@ describe("Home recommendations", () => {
 		).toBe(true);
 		expect(result.recommendations).toEqual([]);
 		expect(fetchMock).toHaveBeenCalled();
+	});
+});
+
+describe("video quality negotiation wire", () => {
+	it("serializes a chosen profile only when supplied and exposes its acknowledgement", async () => {
+		const fetch = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async (_input, init) => {
+				const request = JSON.parse(String(init?.body));
+				return Response.json({
+					mode: "video-transcode",
+					source: { id: "source-7", streams: [] },
+					url: "/playlist.m3u8",
+					audioStreamId: 0,
+					transport: "hls",
+					videoStreamingProfile: request.videoStreamingProfile,
+				});
+			});
+		const result = await getPlaybackInfo(session, "movie", {
+			sourceId: "source-7",
+			audioStreamId: 0,
+			videoStreamingProfile: "video-480p-v1",
+		});
+		expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
+			sourceId: "source-7",
+			audioStreamId: 0,
+			videoStreamingProfile: "video-480p-v1",
+		});
+		expect(result).toMatchObject({
+			videoStreamingProfile: "video-480p-v1",
+			audioStreamId: 0,
+			transport: "hls",
+		});
+		await getPlaybackInfo(session, "movie", { maxStreamingBitrate: 4_000_000 });
+		expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).not.toHaveProperty(
+			"videoStreamingProfile",
+		);
 	});
 });
 

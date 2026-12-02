@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 	getPlaybackMarkers: vi.fn(),
 	getPlaybackSource: vi.fn(),
 	getTrickplayInfo: vi.fn(),
+	waitForPlaybackReady: vi.fn(),
 	getPlaybackPreference: vi.fn(),
 	getEpisodes: vi.fn(),
 	getSeasons: vi.fn(),
@@ -59,6 +60,7 @@ vi.mock("@/lib/media-api", async () => {
 		getPlaybackSource: mocks.getPlaybackSource,
 		getSeasons: mocks.getSeasons,
 		getTrickplayInfo: mocks.getTrickplayInfo,
+		waitForPlaybackReady: mocks.waitForPlaybackReady,
 	};
 });
 
@@ -151,6 +153,9 @@ describe("PlayerPage playback startup", () => {
 			.mockRejectedValue(new DOMException("request aborted", "AbortError"));
 		mocks.getPlaybackMarkers.mockReset().mockResolvedValue(null);
 		mocks.getTrickplayInfo.mockReset().mockResolvedValue(undefined);
+		mocks.waitForPlaybackReady
+			.mockReset()
+			.mockResolvedValue({ sessionState: "ready" });
 		mocks.getEpisodes.mockReset().mockResolvedValue([]);
 		mocks.getSeasons.mockReset().mockResolvedValue([]);
 		mocks.presence.mockReset().mockResolvedValue(undefined);
@@ -172,6 +177,8 @@ describe("PlayerPage playback startup", () => {
 		restoreFullscreenApi?.();
 		restoreFullscreenApi = undefined;
 		window.localStorage.removeItem(playbackBehaviorStorageKey(session.userId));
+		Reflect.deleteProperty(window, "__ZENSTREAM_RUNTIME_CONFIG__");
+		Reflect.deleteProperty(navigator, "connection");
 		vi.restoreAllMocks();
 	});
 
@@ -275,6 +282,280 @@ describe("PlayerPage playback startup", () => {
 			</I18nProvider>
 		);
 	}
+
+	let profileFixtureId = 0;
+
+	function mockConnection(downlink: number) {
+		Object.defineProperty(navigator, "connection", {
+			configurable: true,
+			value: { downlink, effectiveType: "4g" },
+		});
+	}
+
+	function mockVideoAuto(
+		downlink: number,
+		payload: unknown = {
+			videoStreamingProfiles: ["video-480p-v1", "video-720p-v1"],
+		},
+		optedIn = true,
+	) {
+		mocks.active = null;
+		mocks.searchParams = new URLSearchParams("audio=3&subtitle=off");
+		window.localStorage.setItem(
+			playbackBehaviorStorageKey(session.userId),
+			JSON.stringify({ initialVideoAutoQuality: optedIn }),
+		);
+		window.__ZENSTREAM_RUNTIME_CONFIG__ = {
+			orchestratorUrl: `http://fixture-${++profileFixtureId}.invalid`,
+		};
+		mockConnection(downlink);
+		return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			if (String(input).endsWith("/api/config")) return Response.json(payload);
+			return new Response(null, { status: 404 });
+		});
+	}
+
+	function profiledPlayback(profile = "video-480p-v1"): PlaybackInfo {
+		return {
+			videoStreamingProfile: profile,
+			transport: "hls",
+			audioStreamId: 3,
+			source: {
+				...negotiatedSource,
+				MediaStreams: [
+					...negotiatedSource.MediaStreams,
+					{ Index: 3, Type: "Audio", Language: "ja" },
+				],
+				mode: "video-transcode",
+				url: "/media/suggested.m3u8",
+				sessionState: "starting",
+				sessionId: "profile-worker",
+				viewerSessionId: "profile-viewer",
+			},
+		};
+	}
+
+	it.each([
+		{
+			label: "opt-in is off",
+			downlink: 1.8,
+			on: false,
+			requests: 0,
+			payload: {},
+		},
+		{ label: "link is fast", downlink: 8, on: true, requests: 0, payload: {} },
+		{ label: "link is unknown", downlink: 0, on: true, requests: 0, payload: {} },
+		{
+			label: "a server has the old response",
+			downlink: 1.8,
+			on: true,
+			requests: 1,
+			payload: { apiVersion: 2 },
+		},
+		{
+			label: "a server only supports a different profile",
+			downlink: 1.8,
+			on: true,
+			requests: 1,
+			payload: { videoStreamingProfiles: ["video-720p-v1"] },
+		},
+	])(
+		"keeps the original decision when $label",
+		async ({ downlink, on, requests, payload }) => {
+			const fetch = mockVideoAuto(downlink, payload, on);
+			const view = render(playbackPage());
+			await waitFor(() =>
+				expect(view.container.querySelector("video")?.src).toContain(
+					"/media/item-1.mp4",
+				),
+			);
+			expect(mocks.getPlaybackInfo).toHaveBeenCalledExactlyOnceWith(
+				session,
+				retryMovie.Id,
+				{
+					audioStreamId: 3,
+					startPositionSeconds: 12,
+				},
+			);
+			expect(
+				fetch.mock.calls.filter(([url]) => String(url).endsWith("/api/config")),
+			).toHaveLength(requests);
+		},
+	);
+
+	it.each([
+		{ downlink: 2.2, profile: "video-480p-v1" },
+		{ downlink: 4.2, profile: "video-720p-v1" },
+	])(
+		"starts only the acknowledged $profile, without restarting on changed hints or settings",
+		async ({ downlink, profile }) => {
+			mockVideoAuto(downlink);
+			mocks.getPlaybackInfo.mockResolvedValueOnce(profiledPlayback(profile));
+			const view = render(playbackPage());
+			await waitFor(() =>
+				expect(view.container.querySelector("video")?.src).toContain(
+					"/media/suggested.m3u8",
+				),
+			);
+			expect(mocks.getPlaybackInfo).toHaveBeenCalledExactlyOnceWith(
+				session,
+				retryMovie.Id,
+				{
+					audioStreamId: 3,
+					startPositionSeconds: 12,
+					sourceId: "source-1",
+					videoStreamingProfile: profile,
+				},
+			);
+			expect(mocks.waitForPlaybackReady).toHaveBeenCalledExactlyOnceWith(
+				session,
+				"profile-worker",
+				{ signal: expect.any(AbortSignal) },
+			);
+			const key = playbackBehaviorStorageKey(session.userId);
+			window.localStorage.setItem(
+				key,
+				JSON.stringify({ initialVideoAutoQuality: false }),
+			);
+			mockConnection(10);
+			await act(async () => {
+				window.dispatchEvent(
+					new StorageEvent("storage", {
+						key,
+						newValue: window.localStorage.getItem(key),
+					}),
+				);
+			});
+			expect(mocks.getPlaybackInfo).toHaveBeenCalledOnce();
+			expect(view.container.querySelector("video")?.src).toContain(
+				"/media/suggested.m3u8",
+			);
+
+			// A fixed choice stays on the existing manual request, even after a profiled start.
+			fireEvent.click(view.getByRole("button", { name: "Settings" }));
+			fireEvent.click(view.getByRole("button", { name: "Quality" }));
+			fireEvent.click(await view.findByRole("button", { name: "4 Mbps" }));
+			await waitFor(() => expect(mocks.getPlaybackInfo).toHaveBeenCalledTimes(2));
+			expect(mocks.getPlaybackInfo).toHaveBeenLastCalledWith(
+				session,
+				retryMovie.Id,
+				{
+					maxStreamingBitrate: 4_000_000,
+					sourceId: "source-1",
+					audioStreamId: 3,
+				},
+			);
+		},
+	);
+
+	it.each([
+		"negotiation",
+		"acknowledgement",
+		"missing acknowledgement",
+		"worker readiness",
+	] as const)(
+		"waits for an explicit unprofiled retry after a failed %s",
+		async (failure) => {
+			mockVideoAuto(2.2);
+			const response = profiledPlayback();
+			if (failure === "negotiation") {
+				mocks.getPlaybackInfo.mockRejectedValueOnce(
+					new Error("Request failed with 429."),
+				);
+			} else {
+				if (failure === "acknowledgement") response.audioStreamId = 7;
+				if (failure === "missing acknowledgement")
+					delete response.videoStreamingProfile;
+				mocks.getPlaybackInfo.mockResolvedValueOnce(response);
+			}
+			if (failure === "worker readiness")
+				mocks.waitForPlaybackReady.mockRejectedValueOnce(
+					new Error("Worker failed."),
+				);
+			const view = render(playbackPage());
+			const retry = await view.findByRole("button", {
+				name: "Retry with default quality",
+			});
+			expect(view.getByRole("alert")).toHaveTextContent(
+				"The suggested video quality could not be started.",
+			);
+			expect(view.container.querySelector("video")).not.toHaveAttribute("src");
+			expect(mocks.getPlaybackInfo).toHaveBeenCalledOnce();
+			if (failure !== "negotiation")
+				expect(mocks.endPlaybackViewer).toHaveBeenCalledExactlyOnceWith(
+					session,
+					"profile-viewer",
+				);
+			expect(mocks.startupWorkerCancel).not.toHaveBeenCalled();
+			fireEvent.click(retry);
+			await waitFor(() =>
+				expect(view.container.querySelector("video")?.src).toContain(
+					"/media/item-1.mp4",
+				),
+			);
+			expect(mocks.getPlaybackInfo).toHaveBeenCalledTimes(2);
+			expect(mocks.getPlaybackInfo).toHaveBeenLastCalledWith(
+				session,
+				retryMovie.Id,
+				{
+					audioStreamId: 3,
+					startPositionSeconds: 12,
+					sourceId: "source-1",
+				},
+			);
+			expect(view.queryByRole("alert")).toBeNull();
+		},
+	);
+
+	it("retires the route-owned viewer when navigation aborts profiled HLS readiness", async () => {
+		mockVideoAuto(2);
+		mocks.getPlaybackInfo.mockResolvedValueOnce(profiledPlayback());
+		const readiness = Promise.withResolvers<{ sessionState: string }>();
+		mocks.waitForPlaybackReady.mockReturnValueOnce(readiness.promise);
+		const view = render(playbackPage());
+		await waitFor(() =>
+			expect(mocks.waitForPlaybackReady).toHaveBeenCalledOnce(),
+		);
+		const signal = mocks.waitForPlaybackReady.mock.calls[0]?.[2]?.signal;
+		view.unmount();
+		expect(signal?.aborted).toBe(true);
+		expect(mocks.endPlaybackViewer).toHaveBeenCalledExactlyOnceWith(
+			session,
+			"profile-viewer",
+		);
+		await act(async () => readiness.resolve({ sessionState: "ready" }));
+		expect(mocks.endPlaybackViewer).toHaveBeenCalledOnce();
+		expect(mocks.startupWorkerCancel).not.toHaveBeenCalled();
+	});
+
+	it("does not apply a suggested quality if SyncPlay starts while capability is pending", async () => {
+		const room = mocks.active;
+		const fetch = mockVideoAuto(2);
+		const capability = Promise.withResolvers<Response>();
+		fetch.mockReturnValueOnce(capability.promise);
+		const view = render(playbackPage());
+		expect(fetch).toHaveBeenCalled();
+		mocks.active = room;
+		view.rerender(playbackPage());
+		await act(async () =>
+			capability.resolve(
+				Response.json({ videoStreamingProfiles: ["video-480p-v1"] }),
+			),
+		);
+		await waitFor(() =>
+			expect(view.container.querySelector("video")?.src).toContain(
+				"/media/item-1.mp4",
+			),
+		);
+		expect(mocks.getPlaybackInfo).toHaveBeenCalledExactlyOnceWith(
+			session,
+			retryMovie.Id,
+			{
+				audioStreamId: 3,
+				startPositionSeconds: 12,
+			},
+		);
+	});
 
 	it.each(["source lookup", "negotiation"])(
 		"lets Retry recover the same saved position and explicit track after failed %s",

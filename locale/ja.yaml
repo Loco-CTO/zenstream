@@ -285,6 +285,8 @@ metadataLanguageSaveFailed: メタデータ言語設定を保存できません�
 playback: 再生
 subtitles: 字幕
 mediaPlaybackFailed: このメディアを再生できませんでした。
+initialVideoAutoUnavailable: 推奨画質で動画を開始できませんでした。
+retryWithDefaultQuality: 標準画質で再試行
 showElapsedTime: 経過時間を表示
 showRemainingTime: 残り時間を表示
 pictureInPicture: ピクチャー イン ピクチャー
@@ -535,6 +537,8 @@ lumiSend: メッセージを送信
 lumiSendFailed: Lumiが回答できませんでした。入力した文章は入力欄に残っています。
 
 leavingVideoPlayer: 動画プレーヤーを離れるとき
+initialVideoAutoQuality: 回線に合わせた動画の自動画質
+initialVideoAutoQualityDescription: ブラウザーが低速な回線を検知したとき、自動画質では画質を下げて再生を開始します。再生中の画質や手動で選んだ画質は変更されません。
 continueInMiniPlayer: ミニプレーヤーで再生を続ける
 stopPlayback: 再生を停止
 expandPlayer: 拡大

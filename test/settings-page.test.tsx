@@ -103,6 +103,38 @@ describe("SettingsPage", () => {
 		await waitFor(() => expect(onLocaleChange).toHaveBeenCalledWith("ja"));
 	});
 
+	it("stores the default-off network-aware video preference only for this browser account", () => {
+		render(
+			<PlaybackBehaviorPreferencesProvider userId={session.userId}>
+				<SettingsPage
+					displayName={session.username}
+					userId={session.userId}
+					locale="en"
+					onLocaleChange={vi.fn()}
+					onLogout={() => undefined}
+				/>
+			</PlaybackBehaviorPreferencesProvider>,
+		);
+		openSection("Playback");
+		const auto = screen.getByRole("switch", { name: "Network-aware Video Auto" });
+		expect(auto).toHaveAttribute("aria-checked", "false");
+		fireEvent.click(auto);
+		expect(auto).toHaveAttribute("aria-checked", "true");
+		const value = window.localStorage.getItem(
+			playbackBehaviorStorageKey(session.userId),
+		);
+		expect(JSON.parse(value ?? "{}")).toMatchObject({
+			initialVideoAutoQuality: true,
+		});
+		expect(
+			window.localStorage.getItem(playbackBehaviorStorageKey("other")),
+		).toBeNull();
+		fireEvent.click(auto);
+		expect(
+			window.localStorage.getItem(playbackBehaviorStorageKey(session.userId)),
+		).not.toContain("initialVideoAutoQuality");
+	});
+
 	it("returns to the index from a category and keeps logout on the index", () => {
 		const onLogout = vi.fn();
 		render(

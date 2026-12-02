@@ -18,6 +18,7 @@ Video playback is owned by the video player components and `lib/` playback helpe
 - Keep autoplay-next-episode separate from autoplay-browse. The browse setting gates hover previews; it does not authorize automatic episode transitions.
 - Preserve the mini-player as a video-only continuation surface. Changes to mini-player persistence or navigation should keep the active source and its negotiated access valid.
 - A failed initial video source request or negotiation exposes Retry without leaving the player. Retrying preserves the item, selected tracks, and resume point; it does not automatically repeat a failed negotiation.
+- **Network-aware Video Auto** is an optional browser-local setting under Settings > Playback. When enabled, a new solo video may start at 480p or 720p if the browser reports a constrained link and Orchestrator advertises the corresponding profile. Unknown or fast estimates keep the normal source decision. This does not measure your connection, infer billing, change quality mid-stream, affect SyncPlay starts, or override manual quality changes. If the suggested profile fails to start, Retry with default quality makes one new start request without the profile.
 - SyncPlay is for video playback. Do not add audio queue state to its protocol.
 
 ## Change and verification route

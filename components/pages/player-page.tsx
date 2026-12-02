@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
 	VideoPlayer,
@@ -13,6 +20,7 @@ import {
 	playbackStreams,
 	playbackUrl,
 	savedPlaybackPositionSeconds,
+	waitForPlaybackReady,
 	type DetailData,
 } from "@/lib/media-api";
 import {
@@ -26,6 +34,13 @@ import {
 import type { AuthSession } from "@/lib/session";
 import { useSyncplay } from "@/lib/syncplay";
 import { getLastNonPlayerPath } from "@/lib/player-navigation";
+import { usePlaybackBehaviorPreferences } from "@/components/playback-behavior-preferences-provider";
+import {
+	browserInitialVideoProfile,
+	confirmsInitialVideoProfile,
+	supportsInitialVideoProfile,
+	type InitialVideoProfile,
+} from "@/lib/initial-video-quality";
 
 type TrackChoice = { audio?: number; subtitle?: number | null };
 
@@ -35,10 +50,20 @@ type StartupTarget = {
 	session: AuthSession;
 	startPositionSeconds: number;
 };
-type StartupRetry = { target: StartupTarget; tracks?: TrackChoice };
+type StartupRetry = {
+	target: StartupTarget;
+	tracks?: TrackChoice;
+	sourceId?: string;
+};
 type StartupRequest = { target: StartupTarget; retry?: StartupRetry };
 type StartupOutcome =
-	| { request: StartupRequest; status: "failed"; tracks?: TrackChoice }
+	| {
+			request: StartupRequest;
+			status: "failed";
+			tracks?: TrackChoice;
+			profileFailed: boolean;
+			sourceId?: string;
+	  }
 	| {
 			request: StartupRequest;
 			status: "ready";
@@ -110,6 +135,11 @@ export function PlayerPage({
 	const localFullscreenHostRef = useRef<HTMLDivElement>(null);
 	const fullscreenHostRef = suppliedFullscreenHostRef ?? localFullscreenHostRef;
 	const { active, setWatchingTogether } = useSyncplay();
+	const { initialVideoAutoQuality } = usePlaybackBehaviorPreferences();
+	const startupVideoProfile = useEffectEvent(() =>
+		initialVideoAutoQuality && !active ? browserInitialVideoProfile() : undefined,
+	);
+	const joinedSyncplay = useEffectEvent(() => Boolean(active));
 	const [item, setItem] = useState(initialData.item);
 	const [outcome, setOutcome] = useState<StartupOutcome>();
 	const [retry, setRetry] = useState<StartupRetry>();
@@ -148,7 +178,7 @@ export function PlayerPage({
 	const ready = current?.status === "ready" ? current : undefined;
 	const retryPlayback = useCallback(() => {
 		if (current?.status === "failed")
-			setRetry({ target, tracks: current.tracks });
+			setRetry({ target, tracks: current.tracks, sourceId: current.sourceId });
 	}, [current, target]);
 
 	useEffect(() => {
@@ -162,10 +192,18 @@ export function PlayerPage({
 
 	useEffect(() => {
 		const { itemId, requested, session, startPositionSeconds } = request.target;
-		const { tracks: retryTracks } = request.retry ?? {};
+		const { tracks: retryTracks, sourceId: retrySourceId } = request.retry ?? {};
 		const controller = new AbortController();
 		const { signal } = controller;
 		let attemptedTracks: TrackChoice | undefined;
+		let attemptedProfile: InitialVideoProfile | undefined;
+		let attemptedSourceId: string | undefined;
+		// Read connection hints at the start only. A later setting or network
+		// change does not restart an active or in-flight negotiation.
+		const suggestedProfile = request.retry ? undefined : startupVideoProfile();
+		const profileRequest = suggestedProfile
+			? supportsInitialVideoProfile(suggestedProfile, signal)
+			: Promise.resolve(false);
 		let unclaimedViewer: string | undefined;
 		const retireUnclaimedViewer = () => {
 			const viewerId = unclaimedViewer;
@@ -181,22 +219,30 @@ export function PlayerPage({
 		void Promise.all([
 			getPlaybackSource(session, itemId, signal),
 			preferenceRequest,
+			profileRequest,
 		])
-			.then(async ([source, preference]) => {
+			.then(async ([source, preference, profileSupported]) => {
 				if (signal.aborted) return;
 				const sourceStreams = playbackStreams({ source });
-				attemptedTracks = retryTracks ?? {
+				const selectedStreams = (
+					tracks: ReturnType<typeof playbackStreams>,
+				): TrackChoice => ({
 					audio:
 						requested.audio ??
-						preferredTrackIndex(sourceStreams.audio, preference.audioLanguage),
+						preferredTrackIndex(tracks.audio, preference.audioLanguage),
 					subtitle:
 						requested.subtitle !== undefined
 							? requested.subtitle
-							: preferredSubtitleIndex(
-									sourceStreams.subtitles,
-									preference.subtitleLanguage,
-								),
-				};
+							: preferredSubtitleIndex(tracks.subtitles, preference.subtitleLanguage),
+				});
+				attemptedTracks = retryTracks ?? selectedStreams(sourceStreams);
+
+				const videoProfile =
+					profileSupported && suggestedProfile && source.Id && !joinedSyncplay()
+						? { id: suggestedProfile, sourceId: source.Id }
+						: undefined;
+				attemptedProfile = videoProfile?.id;
+				attemptedSourceId = videoProfile?.sourceId ?? retrySourceId;
 
 				// A negotiation POST may already have allocated a viewer even if its
 				// request becomes obsolete. Let the response identify what to retire.
@@ -204,6 +250,8 @@ export function PlayerPage({
 				const playback = await getPlaybackInfo(session, itemId, {
 					startPositionSeconds,
 					audioStreamId: attemptedTracks.audio,
+					...(attemptedSourceId ? { sourceId: attemptedSourceId } : {}),
+					...(attemptedProfile ? { videoStreamingProfile: attemptedProfile } : {}),
 				});
 				unclaimedViewer =
 					playback.source?.viewerSessionId ?? playback.viewerSessionId;
@@ -211,24 +259,42 @@ export function PlayerPage({
 					retireUnclaimedViewer();
 					return;
 				}
-				playbackUrl(playback.source);
-				const streams = playbackStreams(playback);
+				const playbackSourceUrl = playbackUrl(playback.source);
+				if (
+					videoProfile &&
+					!confirmsInitialVideoProfile(
+						playback,
+						videoProfile.id,
+						videoProfile.sourceId,
+						attemptedTracks.audio,
+						playbackSourceUrl,
+					)
+				) {
+					throw new Error("The server did not confirm the suggested video quality.");
+				}
+				let streams = playbackStreams(playback);
+				if (videoProfile && streams.source?.sessionState === "starting") {
+					// Do not hand off the viewer until the profiled worker is usable.
+					// The route can then offer the same explicit fallback on a worker
+					// startup failure as on a rejected profile.
+					if (!streams.source.sessionId)
+						throw new Error(
+							"The suggested video quality did not start a playback session.",
+						);
+					await waitForPlaybackReady(session, streams.source.sessionId, { signal });
+					if (signal.aborted) return;
+					streams = {
+						...streams,
+						source: { ...streams.source, sessionState: "ready" },
+					};
+				}
 				setOutcome({
 					request,
 					status: "ready",
 					streams,
-					tracks: retryTracks ?? {
-						audio:
-							requested.audio ??
-							preferredTrackIndex(streams.audio, preference.audioLanguage),
-						subtitle:
-							requested.subtitle !== undefined
-								? requested.subtitle
-								: preferredSubtitleIndex(
-										streams.subtitles,
-										preference.subtitleLanguage,
-									),
-					},
+					tracks:
+						retryTracks ??
+						(videoProfile ? attemptedTracks : selectedStreams(streams)),
 					acceptViewer: () => {
 						unclaimedViewer = undefined;
 					},
@@ -237,7 +303,13 @@ export function PlayerPage({
 			.catch(() => {
 				retireUnclaimedViewer();
 				if (!signal.aborted)
-					setOutcome({ request, status: "failed", tracks: attemptedTracks });
+					setOutcome({
+						request,
+						status: "failed",
+						tracks: attemptedTracks,
+						profileFailed: attemptedProfile !== undefined,
+						sourceId: attemptedSourceId ?? retrySourceId,
+					});
 			});
 
 		return () => {
@@ -273,6 +345,9 @@ export function PlayerPage({
 			deferPlaybackNegotiation
 			initialStreams={ready?.streams}
 			onAcceptInitialViewer={ready?.acceptViewer}
+			initialVideoProfileFailed={
+				current?.status === "failed" && current.profileFailed
+			}
 			onRetryInitialPlayback={
 				current?.status === "failed" ? retryPlayback : undefined
 			}

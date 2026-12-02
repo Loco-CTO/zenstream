@@ -17,6 +17,7 @@ import {
 	type CatalogItem,
 } from "@/lib/catalog";
 import { selectRandomHeroItems } from "@/lib/media";
+import type { InitialVideoProfile } from "@/lib/initial-video-quality";
 
 export interface AuthResponse {
 	token?: string;
@@ -271,6 +272,9 @@ export interface TrickplaySheet {
 
 export interface PlaybackInfo {
 	source?: MediaSource;
+	videoStreamingProfile?: unknown;
+	transport?: unknown;
+	audioStreamId?: unknown;
 	sessionId?: string;
 	viewerSessionId?: string;
 	startPositionSeconds?: number;
@@ -1647,11 +1651,15 @@ export async function getPlaybackInfo(
 		forceTranscoding?: boolean;
 		directPlayOnly?: boolean;
 		requestedMode?: "video-transcode";
+		videoStreamingProfile?: InitialVideoProfile;
 	} = {},
 ): Promise<PlaybackInfo> {
 	const profile = browserDeviceProfile();
 	const response = await catalogRequest<{
 		mode: "direct" | "remux" | "audio-transcode" | "video-transcode";
+		videoStreamingProfile?: unknown;
+		transport?: unknown;
+		audioStreamId?: unknown;
 		sessionState?: string;
 		source: Record<string, unknown> & {
 			streams?: Array<Record<string, unknown>>;
@@ -1672,6 +1680,7 @@ export async function getPlaybackInfo(
 			sourceId: options.sourceId,
 			forceTranscoding: options.forceTranscoding === true,
 			requestedMode: options.requestedMode,
+			videoStreamingProfile: options.videoStreamingProfile,
 			directPlayOnly: options.directPlayOnly === true,
 			containers: profile.directPlayProfiles.flatMap((entry) =>
 				String(entry.Container ?? "").split(","),
@@ -1701,6 +1710,13 @@ export async function getPlaybackInfo(
 	});
 	return {
 		source,
+		...(options.videoStreamingProfile
+			? {
+					videoStreamingProfile: response.videoStreamingProfile,
+					transport: response.transport,
+					audioStreamId: response.audioStreamId,
+				}
+			: {}),
 		sessionId: response.sessionId,
 		startPositionSeconds: response.startPositionSeconds ?? 0,
 		viewerSessionId: response.viewerSessionId,
@@ -1904,10 +1920,12 @@ function mediaSourceFromPayload(
 export async function getPlaybackSessionStatus(
 	session: AuthSession,
 	sessionId: string,
+	signal?: AbortSignal,
 ): Promise<PlaybackSessionStatus> {
 	return catalogRequest<PlaybackSessionStatus>(
 		session,
 		`/api/playback/sessions/${encodeURIComponent(sessionId)}`,
+		{ signal },
 	);
 }
 
@@ -1963,13 +1981,18 @@ export async function endPlaybackViewer(
 export async function waitForPlaybackReady(
 	session: AuthSession,
 	sessionId: string,
-	options: { timeoutMs?: number; intervalMs?: number } = {},
+	options: {
+		timeoutMs?: number;
+		intervalMs?: number;
+		signal?: AbortSignal;
+	} = {},
 ): Promise<PlaybackSessionStatus> {
 	const deadline = Date.now() + (options.timeoutMs ?? 30_000);
 	const intervalMs = options.intervalMs ?? 350;
 	let latest: PlaybackSessionStatus | undefined;
 	while (Date.now() <= deadline) {
-		latest = await getPlaybackSessionStatus(session, sessionId);
+		options.signal?.throwIfAborted();
+		latest = await getPlaybackSessionStatus(session, sessionId, options.signal);
 		if (latest.sessionState === "ready" && latest.playlistReady !== false)
 			return latest;
 		if (["failed", "stopping", "expired"].includes(latest.sessionState)) {

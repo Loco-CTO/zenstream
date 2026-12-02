@@ -168,6 +168,7 @@ export interface MediaSource {
 	viewerSessionId?: string;
 	startPositionSeconds?: number;
 	actualStartPositionSeconds?: number;
+	durationSeconds?: number;
 	accessExpiresIn?: number;
 	playbackAccessMode?: "lease-v1";
 	playbackLeaseToken?: string;
@@ -1659,6 +1660,8 @@ export async function getPlaybackInfo(
 		sessionId?: string;
 		viewerSessionId?: string;
 		startPositionSeconds?: number;
+		actualStartPositionSeconds?: number;
+		durationSeconds?: number;
 		accessExpiresIn?: number;
 		playbackAccessMode?: "lease-v1";
 		playbackLeaseToken?: string;
@@ -1695,6 +1698,8 @@ export async function getPlaybackInfo(
 		sessionId: response.sessionId,
 		viewerSessionId: response.viewerSessionId,
 		startPositionSeconds: response.startPositionSeconds ?? 0,
+		actualStartPositionSeconds: response.actualStartPositionSeconds,
+		durationSeconds: response.durationSeconds,
 		accessExpiresIn: response.accessExpiresIn,
 		playbackAccessMode: response.playbackAccessMode,
 		playbackLeaseToken: response.playbackLeaseToken,
@@ -1878,6 +1883,8 @@ function mediaSourceFromPayload(
 		| "sessionState"
 		| "sessionId"
 		| "startPositionSeconds"
+		| "actualStartPositionSeconds"
+		| "durationSeconds"
 		| "viewerSessionId"
 		| "accessExpiresIn"
 		| "playbackAccessMode"

@@ -729,7 +729,10 @@ describe("video player controls", () => {
 		return { active, commandBodies, fetchMock, next, onClose, onNext, view };
 	}
 
-	function renderSyncplaySeekBarrierPlayer(failReadyOnce = false) {
+	function renderSyncplaySeekBarrierPlayer(
+		failReadyOnce = false,
+		streamsOverride?: ReturnType<typeof playbackStreams>,
+	) {
 		const session = { token: "token", userId: "user", username: "Alex" };
 		const active = {
 			id: "group",
@@ -761,12 +764,14 @@ describe("video player controls", () => {
 				},
 			],
 		} satisfies SyncplayGroup;
-		const streams = {
-			source: { Id: "source", mode: "direct", url: "/movie.mp4" },
-			audio: [],
-			subtitles: [],
-			qualities: [],
-		} as ReturnType<typeof playbackStreams>;
+		const streams =
+			streamsOverride ??
+			({
+				source: { Id: "source", mode: "direct", url: "/movie.mp4" },
+				audio: [],
+				subtitles: [],
+				qualities: [],
+			} as ReturnType<typeof playbackStreams>);
 		vi.mocked(playbackStreams).mockReturnValue(streams);
 		vi.mocked(playbackUrl).mockImplementation((source) => source?.url ?? "");
 		const presenceBodies: Array<{ loading?: boolean; viewing?: boolean }> = [];
@@ -1555,6 +1560,116 @@ describe("video player controls", () => {
 		expect(vi.mocked(video.load).mock.calls.length).toBe(initialLoadCalls);
 		expect(video.currentTime).toBe(37);
 		expect(refreshPlaybackAccess).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		[33.375, 32, 32],
+		[31.99, 28, 28],
+		[33.375, 0, -1],
+		[33.375, undefined, -1],
+		[33.375, 36, -1],
+		[120, 120, -1],
+		[33.375, 32, null],
+	])(
+		"selects the negotiated worker start for resume %s and worker %s",
+		async (requested, actual, expected) => {
+			vi.stubGlobal("MediaSource", expected === null ? undefined : {});
+			const supported = vi.spyOn(Hls, "isSupported").mockReturnValue(true);
+			const loadSource = vi
+				.spyOn(Hls.prototype, "loadSource")
+				.mockImplementation(() => undefined);
+			const attachMedia = vi
+				.spyOn(Hls.prototype, "attachMedia")
+				.mockImplementation(() => undefined);
+			try {
+				const streams = {
+					...defaultPlaybackStreams,
+					source: {
+						Id: "video",
+						mode: "video-transcode",
+						sessionId: "worker",
+						url: "/video.m3u8",
+						startPositionSeconds: requested,
+						actualStartPositionSeconds: actual,
+					},
+				} satisfies ReturnType<typeof playbackStreams>;
+				vi.mocked(playbackStreams).mockReturnValue(streams);
+				const { view } = renderEpisodePlayer({
+					withNext: false,
+					initialStreams: streams,
+				});
+				await flushPlayerEffects();
+				if (expected === null) expect(loadSource).not.toHaveBeenCalled();
+				else
+					expect(
+						(loadSource.mock.contexts[0] as Hls | undefined)?.config.startPosition,
+					).toBe(expected);
+
+				const video = view.container.querySelector("video")!;
+				if (expected === null)
+					expect(video.getAttribute("src")).toBe("/video.m3u8");
+				Object.defineProperty(video, "duration", { value: 120 });
+				const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+				fireEvent.loadedMetadata(video);
+				await flushPlayerEffects();
+				expect(video.currentTime).toBe(requested < 120 ? requested : 0);
+				expect(play).toHaveBeenCalledOnce();
+				view.unmount();
+			} finally {
+				attachMedia.mockRestore();
+				loadSource.mockRestore();
+				supported.mockRestore();
+				vi.unstubAllGlobals();
+			}
+		},
+	);
+
+	it("does not preload the personal resume segment for an active SyncPlay room", async () => {
+		vi.stubGlobal("MediaSource", {});
+		const supported = vi.spyOn(Hls, "isSupported").mockReturnValue(true);
+		const loadSource = vi
+			.spyOn(Hls.prototype, "loadSource")
+			.mockImplementation(() => undefined);
+		const attachMedia = vi
+			.spyOn(Hls.prototype, "attachMedia")
+			.mockImplementation(() => undefined);
+		const { fetchMock, loadInitialStreams, view } =
+			renderSyncplaySeekBarrierPlayer(false, {
+				...defaultPlaybackStreams,
+				source: {
+					Id: "video",
+					mode: "video-transcode",
+					sessionId: "worker",
+					url: "/video.m3u8",
+					startPositionSeconds: 33.375,
+					actualStartPositionSeconds: 32,
+					durationSeconds: 96,
+				},
+			});
+		try {
+			for (let attempt = 0; attempt < 8; attempt++) await flushPlayerEffects();
+			loadInitialStreams();
+			for (let attempt = 0; attempt < 8; attempt++) await flushPlayerEffects();
+			expect(loadSource).toHaveBeenCalledOnce();
+			expect(
+				(loadSource.mock.contexts[0] as Hls | undefined)?.config.startPosition,
+			).toBe(-1);
+
+			const video = view.container.querySelector("video")!;
+			Object.defineProperty(video, "duration", { value: 96 });
+			const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+			fireEvent.loadedMetadata(video);
+			await flushPlayerEffects();
+			expect(video.currentTime).toBe(45);
+			expect(play).not.toHaveBeenCalled();
+		} finally {
+			view.unmount();
+			fetchMock.mockRestore();
+			attachMedia.mockRestore();
+			loadSource.mockRestore();
+			supported.mockRestore();
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("keeps the active HLS instance alive during lease renewal", async () => {

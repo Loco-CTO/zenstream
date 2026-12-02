@@ -741,6 +741,11 @@ let artworkTicket: {
 	sessionKey: string;
 } | null = null;
 
+let artworkTicketInFlight: {
+	sessionKey: string;
+	request: Promise<string | null>;
+} | null = null;
+
 function resourceSessionKey(session: AuthSession | null | undefined) {
 	return session ? `${session.userId}:${session.token || "browser-cookie"}` : "";
 }
@@ -749,6 +754,7 @@ export function clearMediaClientSession() {
 	clearMediaClientCache(undefined, { abortInFlight: true });
 	resourceTicket = null;
 	artworkTicket = null;
+	artworkTicketInFlight = null;
 }
 
 export async function revokeAuthSession(session: AuthSession): Promise<void> {
@@ -832,12 +838,33 @@ export async function primeResourceTicket(
 export async function primeArtworkTicket(
 	session: AuthSession,
 ): Promise<string | null> {
+	const sessionKey = resourceSessionKey(session);
 	if (
-		artworkTicket &&
-		artworkTicket.sessionKey === resourceSessionKey(session) &&
+		artworkTicket?.sessionKey === sessionKey &&
 		artworkTicket.expiresAt > Date.now() + 30_000
 	)
 		return artworkTicket.value;
+	if (artworkTicketInFlight?.sessionKey === sessionKey)
+		return artworkTicketInFlight.request;
+
+	const request = fetchArtworkTicket(session)
+		.then((ticket) => {
+			// Ignore results from before logout or after a different session
+			// started priming. An obsolete result must not repaint the artwork.
+			if (!ticket || artworkTicketInFlight?.request !== request) return null;
+			artworkTicket = { ...ticket, sessionKey };
+			if (typeof window !== "undefined")
+				window.dispatchEvent(new Event("zenstream:artwork-ticket"));
+			return ticket.value;
+		})
+		.finally(() => {
+			if (artworkTicketInFlight?.request === request) artworkTicketInFlight = null;
+		});
+	artworkTicketInFlight = { sessionKey, request };
+	return request;
+}
+
+async function fetchArtworkTicket(session: AuthSession) {
 	try {
 		const response = await authenticatedFetch(
 			session,
@@ -857,14 +884,7 @@ export async function primeArtworkTicket(
 				: typeof payload.expiresIn === "number"
 					? Date.now() + payload.expiresIn * 1000
 					: Date.now() + 7 * 24 * 60 * 60_000;
-		artworkTicket = {
-			value: payload.ticket,
-			expiresAt,
-			sessionKey: resourceSessionKey(session),
-		};
-		if (typeof window !== "undefined")
-			window.dispatchEvent(new Event("zenstream:artwork-ticket"));
-		return payload.ticket;
+		return { value: payload.ticket, expiresAt };
 	} catch {
 		return null;
 	}

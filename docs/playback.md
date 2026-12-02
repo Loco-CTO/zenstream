@@ -14,6 +14,7 @@ Video playback is owned by the video player components and `lib/` playback helpe
 
 ## Video behavior
 
+- A successfully completed HLS worker can be played if Orchestrator confirms its playlist exists. Short transcodes need not still be running when the client checks readiness.
 - Playback negotiation and media readiness determine whether a source is usable. Preference loading is best-effort and must not prevent playback when it fails or is aborted.
 - Keep autoplay-next-episode separate from autoplay-browse. The browse setting gates hover previews; it does not authorize automatic episode transitions.
 - Preserve the mini-player as a video-only continuation surface. Changes to mini-player persistence or navigation should keep the active source and its negotiated access valid.

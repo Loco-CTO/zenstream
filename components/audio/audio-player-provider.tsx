@@ -13,6 +13,7 @@ import {
 	type ReactNode,
 } from "react";
 import {
+	endPlaybackViewer,
 	fetchAudioAlbumData,
 	getPlaybackInfo,
 	playbackUrl,
@@ -21,11 +22,18 @@ import {
 	reportPlayback,
 	refreshPlaybackAccess,
 	savedPlaybackPositionSeconds,
+	supportsMusicDataSaver,
 	setFavorite,
 	type MediaItem,
 	type PlaybackInfo,
 	withPrimaryArtworkFallback,
 } from "@/lib/media-api";
+import { usePlaybackBehaviorPreferences } from "@/components/playback-behavior-preferences-provider";
+import { useI18n } from "@/lib/i18n";
+import {
+	confirmsMusicDataSaver,
+	MUSIC_DATA_SAVER_PROFILE,
+} from "@/lib/music-data-saver";
 import { shouldUseHlsJs } from "@/lib/browser-device-profile";
 import type { AuthSession } from "@/lib/session";
 import {
@@ -101,6 +109,17 @@ type AudioPreferencesUpdate =
 	| Partial<AudioPlayerPreferences>
 	| ((current: AudioPlayerPreferences) => Partial<AudioPlayerPreferences>);
 
+type MusicDataSaverErrorKey =
+	| "musicDataSaverUnsupported"
+	| "musicDataSaverUnconfirmed"
+	| "musicDataSaverFailed";
+
+class MusicDataSaverError extends Error {
+	constructor(readonly key: MusicDataSaverErrorKey) {
+		super(key);
+	}
+}
+
 const AudioPlayerContext = createContext<AudioPlayerContextValue | null>(null);
 
 function newPlaybackInstanceId() {
@@ -138,6 +157,13 @@ export function AudioPlayerProvider({
 	watchHistoryEnabled?: boolean;
 	children: ReactNode;
 }) {
+	const { t } = useI18n();
+	const { musicDataSaver } = usePlaybackBehaviorPreferences();
+	const musicDataSaverRef = useRef(musicDataSaver);
+	useEffect(() => {
+		musicDataSaverRef.current = musicDataSaver;
+	}, [musicDataSaver]);
+
 	const [queue, setQueue] = useState<AudioQueueEntry[]>([]);
 	const [currentIndex, setCurrentIndex] = useState(-1);
 	const [positionSeconds, setPositionSeconds] = useState(0);
@@ -149,7 +175,13 @@ export function AudioPlayerProvider({
 	const { shuffle, volume, muted, loopMode } = preferences;
 	const [isLoading, setIsLoading] = useState(false);
 	const [sourceRetry, setSourceRetry] = useState(0);
-	const [error, setError] = useState<string | null>(null);
+	const [playbackError, setError] = useState<
+		string | MusicDataSaverError | null
+	>(null);
+	const error =
+		playbackError instanceof MusicDataSaverError
+			? t(playbackError.key)
+			: playbackError;
 	const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 	const [queueOpen, setQueueOpen] = useState(false);
 	const [lyricsOpen, setLyricsOpen] = useState(false);
@@ -606,12 +638,44 @@ export function AudioPlayerProvider({
 		const playWhenRequested = () => {
 			if (isCurrentLoad() && shouldPlayRef.current) attemptPlay(entry);
 		};
-		void getPlaybackInfo(session, entry.track.Id, {
-			startPositionSeconds: startPosition,
-		})
-			.then((playback) => {
+		// Snapshot this preference at source start. Toggling it must not reload
+		// media that already belongs to the current queue entry.
+		const dataSaver = musicDataSaverRef.current;
+		const capabilityCheck = dataSaver ? new AbortController() : undefined;
+		let dataSaverViewerId: string | undefined;
+		const retireDataSaverViewer = () => {
+			const viewerId = dataSaverViewerId;
+			dataSaverViewerId = undefined;
+			if (viewerId)
+				void endPlaybackViewer(session, viewerId).catch(() => undefined);
+		};
+		const negotiate = async () => {
+			if (capabilityCheck) {
+				const supported = await supportsMusicDataSaver(
+					session,
+					capabilityCheck.signal,
+				);
 				if (!isCurrentLoad()) return;
+				if (!supported) throw new MusicDataSaverError("musicDataSaverUnsupported");
+			}
+			return getPlaybackInfo(session, entry.track.Id, {
+				startPositionSeconds: startPosition,
+				...(dataSaver && { audioStreamingProfile: MUSIC_DATA_SAVER_PROFILE }),
+			});
+		};
+		void negotiate()
+			.then((playback) => {
+				if (!playback) return;
+				if (dataSaver)
+					dataSaverViewerId =
+						playback.source?.viewerSessionId ?? playback.viewerSessionId;
+				if (!isCurrentLoad()) {
+					retireDataSaverViewer();
+					return;
+				}
 				const url = playbackUrl(playback.source);
+				if (dataSaver && !confirmsMusicDataSaver(playback, url))
+					throw new MusicDataSaverError("musicDataSaverUnconfirmed");
 				scheduleAccessRenewal(
 					playback,
 					playback.accessExpiresIn ?? playback.source?.accessExpiresIn ?? 15 * 60,
@@ -641,16 +705,25 @@ export function AudioPlayerProvider({
 				setIsLoading(false);
 			})
 			.catch((loadError) => {
+				retireDataSaverViewer();
 				if (!isCurrentLoad()) return;
 				failedSourceRef.current = { entryId: entry.id, retrying: false };
 				setIsLoading(false);
 				setError(
-					loadError instanceof Error ? loadError.message : "Audio could not be loaded.",
+					loadError instanceof MusicDataSaverError
+						? loadError
+						: dataSaver
+							? new MusicDataSaverError("musicDataSaverFailed")
+							: loadError instanceof Error
+								? loadError.message
+								: "Audio could not be loaded.",
 				);
 			});
 		return () => {
 			active = false;
+			capabilityCheck?.abort();
 			releaseHls(generation);
+			retireDataSaverViewer();
 			if (accessRefreshTimer !== undefined)
 				window.clearTimeout(accessRefreshTimer);
 			invalidatePlayAttempt();

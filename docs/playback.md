@@ -13,6 +13,7 @@ The Watch History account preference controls playback reporting, not the active
 - Keep audio out of the video hero, SyncPlay, and full-screen video player.
 - With an audio track selected, Space on the page toggles play/pause without scrolling. Focused controls, editable fields, open dialogs, and the video player keep their own behavior. The letter shortcuts stay scoped to the audio player bar.
 - A play request starts audio when its source is assigned, including native HLS on supported browsers. When using hls.js, the player instead waits for the manifest. Adding to the queue alone does not start audio.
+- Music Data Saver is off by default and is stored per account in this browser. Turning it on changes only the next music source start. A compatible Orchestrator confirms a suitable direct source or a 128 kbps AAC target over HLS; the target does not include transport overhead. If the server cannot confirm the mode, playback does not silently fall back to Original quality.
 - Audio sound preferences are browser-local and stored separately from video sound preferences. They do not belong in Orchestrator account preferences.
 - Music artwork colors and artist/release credits use the shared helpers in `lib/music.ts` and the existing authenticated artwork routes.
 - Removing the current entry selects its replacement without changing whether playback is playing or paused.

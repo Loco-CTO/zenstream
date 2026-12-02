@@ -14,6 +14,7 @@ export type PlaybackBehaviorPreferences = {
 	autoplayNextEpisode: boolean;
 	autoplayBrowse: boolean;
 	useHeroTrailer: boolean;
+	musicDataSaver: boolean;
 };
 
 type PlaybackBehaviorPreferencesContext = PlaybackBehaviorPreferences & {
@@ -22,6 +23,7 @@ type PlaybackBehaviorPreferencesContext = PlaybackBehaviorPreferences & {
 	setAutoplayNextEpisode: (value: boolean) => void;
 	setAutoplayBrowse: (value: boolean) => void;
 	setUseHeroTrailer: (value: boolean) => void;
+	setMusicDataSaver: (value: boolean) => void;
 };
 
 export const DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES: PlaybackBehaviorPreferences =
@@ -30,6 +32,7 @@ export const DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES: PlaybackBehaviorPreferences 
 		autoplayNextEpisode: true,
 		autoplayBrowse: true,
 		useHeroTrailer: true,
+		musicDataSaver: false,
 	};
 
 export function playbackBehaviorStorageKey(userId: string) {
@@ -56,6 +59,7 @@ function parsePreferences(value: string | null) {
 				typeof candidate.autoplayBrowse === "boolean"
 					? candidate.autoplayBrowse
 					: DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES.autoplayBrowse,
+			musicDataSaver: candidate.musicDataSaver === true,
 			useHeroTrailer:
 				typeof candidate.useHeroTrailer === "boolean"
 					? candidate.useHeroTrailer
@@ -83,9 +87,13 @@ function writePreferences(
 	preferences: PlaybackBehaviorPreferences,
 ) {
 	try {
+		const { musicDataSaver, ...existing } = preferences;
 		window.localStorage.setItem(
 			playbackBehaviorStorageKey(userId),
-			JSON.stringify(preferences),
+			JSON.stringify({
+				...existing,
+				...(musicDataSaver ? { musicDataSaver } : {}),
+			}),
 		);
 	} catch {
 		// The in-memory preference remains usable when browser storage is unavailable.
@@ -99,6 +107,7 @@ const Context = createContext<PlaybackBehaviorPreferencesContext>({
 	setAutoplayNextEpisode: () => undefined,
 	setAutoplayBrowse: () => undefined,
 	setUseHeroTrailer: () => undefined,
+	setMusicDataSaver: () => undefined,
 });
 
 export function PlaybackBehaviorPreferencesProvider({
@@ -155,6 +164,11 @@ export function PlaybackBehaviorPreferencesProvider({
 		[update],
 	);
 
+	const setMusicDataSaver = useCallback(
+		(value: boolean) => update("musicDataSaver", value),
+		[update],
+	);
+
 	return (
 		<Context.Provider
 			value={{
@@ -164,6 +178,7 @@ export function PlaybackBehaviorPreferencesProvider({
 				setAutoplayNextEpisode,
 				setAutoplayBrowse,
 				setUseHeroTrailer,
+				setMusicDataSaver,
 			}}
 		>
 			{children}

@@ -843,6 +843,169 @@ describe("PlayerPage playback startup", () => {
 		expect(fullscreen.exitFullscreen).toHaveBeenCalledOnce();
 	});
 
+	function renderPlaybackPage(item: MediaItem) {
+		const initialData = { item, seasons: [], episodes: [], similar: [] };
+		return render(
+			<I18nProvider locale="en">
+				<ToastProvider>
+					<PlaybackBehaviorPreferencesProvider userId={session.userId}>
+						<SubtitlePreferencesProvider>
+							<PlayerPage initialData={initialData} session={session} />
+						</SubtitlePreferencesProvider>
+					</PlaybackBehaviorPreferencesProvider>
+				</ToastProvider>
+			</I18nProvider>,
+		);
+	}
+
+	function hoverTimeline(timeline: HTMLElement) {
+		vi.spyOn(timeline, "getBoundingClientRect").mockReturnValue({
+			left: 0,
+			width: 120,
+			top: 0,
+			right: 120,
+			bottom: 20,
+			height: 20,
+			x: 0,
+			y: 0,
+			toJSON: () => ({}),
+		});
+		fireEvent(
+			timeline,
+			new MouseEvent("pointermove", { bubbles: true, clientX: 15 }),
+		);
+	}
+
+	const trickplay = {
+		frameWidth: 120,
+		frameHeight: 68,
+		columns: 10,
+		rows: 6,
+		intervalSeconds: 2,
+		frameCount: 60,
+		sheets: [{ index: 0, url: "/timeline-sheet.webp" }],
+	};
+
+	it("starts video and loads markers and timeline previews independently", async () => {
+		mocks.active = null;
+		const markers = Promise.withResolvers<{
+			intro: { start: number; end: number };
+		}>();
+		const previews = Promise.withResolvers<typeof trickplay>();
+		mocks.getPlaybackMarkers.mockReturnValueOnce(markers.promise);
+		mocks.getTrickplayInfo.mockReturnValueOnce(previews.promise);
+		const view = renderPlaybackPage({
+			Id: "item-1",
+			Name: "Movie",
+			Type: "Movie",
+			RunTimeTicks: 120 * 10_000_000,
+		} as MediaItem);
+		const video = view.container.querySelector("video")!;
+
+		// Neither optional request can resolve until after media attaches.
+		await waitFor(() => expect(video.src).toContain("/media/item-1.mp4"));
+		expect(mocks.getPlaybackMarkers).toHaveBeenCalledOnce();
+		expect(mocks.getTrickplayInfo).toHaveBeenCalledOnce();
+		const loadCalls = vi.mocked(HTMLMediaElement.prototype.load).mock.calls
+			.length;
+		expect(loadCalls).toBeGreaterThan(0);
+		Object.defineProperty(video, "duration", { configurable: true, value: 120 });
+		Object.defineProperty(video, "currentTime", {
+			configurable: true,
+			value: 15,
+		});
+		fireEvent.loadedMetadata(video);
+		fireEvent.timeUpdate(video);
+		expect(view.queryByRole("button", { name: "Skip intro" })).toBeNull();
+
+		await act(async () => previews.resolve(trickplay));
+		hoverTimeline(view.getByRole("slider", { name: "Seek" }));
+		expect(view.getByAltText("Timeline preview")).toHaveAttribute(
+			"src",
+			"/timeline-sheet.webp",
+		);
+		expect(view.queryByRole("button", { name: "Skip intro" })).toBeNull();
+
+		await act(async () => markers.resolve({ intro: { start: 10, end: 20 } }));
+		expect(view.getByRole("button", { name: "Skip intro" })).toBeInTheDocument();
+		expect(video.src).toContain("/media/item-1.mp4");
+		expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(loadCalls);
+		expect(mocks.getPlaybackInfo).toHaveBeenCalledOnce();
+	});
+
+	it("aborts old optional requests at Next Up and ignores late results", async () => {
+		mocks.active = null;
+		const episode = {
+			Id: "episode-1",
+			Name: "Episode 1",
+			Type: "Episode",
+			SeriesId: "series-1",
+			ParentIndexNumber: 1,
+			IndexNumber: 1,
+			RunTimeTicks: 120 * 10_000_000,
+		} as MediaItem;
+		const next = {
+			...episode,
+			Id: "episode-2",
+			Name: "Episode 2",
+			IndexNumber: 2,
+		};
+		const markers = Promise.withResolvers<{
+			intro: { start: number; end: number };
+		}>();
+		const previews = Promise.withResolvers<typeof trickplay>();
+		mocks.getSeasons.mockResolvedValue([
+			{ Id: "season-1", Type: "Season", IndexNumber: 1 },
+		]);
+		mocks.getEpisodes.mockResolvedValue([episode, next]);
+		mocks.getPlaybackInfo.mockImplementation(async (_session, itemId) => ({
+			source: { ...negotiatedSource, url: `/media/${itemId}.mp4` },
+		}));
+		mocks.getPlaybackMarkers.mockReturnValueOnce(markers.promise);
+		mocks.getTrickplayInfo.mockReturnValueOnce(previews.promise);
+		const view = renderPlaybackPage(episode);
+		const video = view.container.querySelector("video")!;
+
+		await waitFor(() => expect(video.src).toContain("/media/episode-1.mp4"));
+		const markerSignal = mocks.getPlaybackMarkers.mock.calls[0]?.[3];
+		const previewSignal = mocks.getTrickplayInfo.mock.calls[0]?.[3];
+		expect(markerSignal?.aborted).toBe(false);
+		expect(previewSignal?.aborted).toBe(false);
+		Object.defineProperty(video, "duration", { configurable: true, value: 120 });
+		Object.defineProperty(video, "currentTime", {
+			configurable: true,
+			value: 119,
+		});
+		fireEvent.loadedMetadata(video);
+		fireEvent.timeUpdate(video);
+		await waitFor(() => expect(view.getByTestId("next-up")).toBeInTheDocument());
+		fireEvent.click(view.getByRole("button", { name: /Play next/i }));
+
+		const nextVideo = view.container.querySelector("video")!;
+		await waitFor(() => expect(nextVideo.src).toContain("/media/episode-2.mp4"));
+		expect(markerSignal.aborted).toBe(true);
+		expect(previewSignal.aborted).toBe(true);
+		// The stale mock ignores abort and completes anyway.
+		await act(async () => {
+			markers.resolve({ intro: { start: 10, end: 20 } });
+			previews.resolve(trickplay);
+		});
+		Object.defineProperty(nextVideo, "duration", {
+			configurable: true,
+			value: 120,
+		});
+		Object.defineProperty(nextVideo, "currentTime", {
+			configurable: true,
+			value: 15,
+		});
+		fireEvent.loadedMetadata(nextVideo);
+		fireEvent.timeUpdate(nextVideo);
+		hoverTimeline(view.getByRole("slider", { name: "Seek" }));
+		expect(view.queryByRole("button", { name: "Skip intro" })).toBeNull();
+		expect(view.queryByAltText("Timeline preview")).toBeNull();
+		expect(nextVideo.src).toContain("/media/episode-2.mp4");
+	});
+
 	it("negotiates direct media and clears SyncPlay loading after an aborted preference request", async () => {
 		const item = {
 			Id: "item-1",

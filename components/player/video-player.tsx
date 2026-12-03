@@ -55,6 +55,7 @@ import {
 	type MediaSource,
 	type PlaybackInfo,
 	type PlaybackMarker,
+	type TrickplayInfo,
 	type ViewerCommandAck,
 } from "@/lib/media-api";
 import { shouldUseHlsJs } from "@/lib/browser-device-profile";
@@ -155,6 +156,15 @@ function storeTimeDisplayMode(next: TimeDisplayMode) {
 	}
 	for (const listener of timeDisplayListeners) listener();
 }
+
+type ItemPlaybackInfo = ReturnType<typeof playbackStreams> & { itemId: string };
+type SourceMetadata = {
+	session: AuthSession;
+	itemId: string;
+	sourceId: string;
+	markers?: Awaited<ReturnType<typeof getPlaybackMarkers>>;
+	trickplay?: TrickplayInfo;
+};
 
 export const HLS_TEXT_TRACK_CONFIG = {
 	enableWebVTT: false,
@@ -637,13 +647,20 @@ export function VideoPlayer({
 	const [url, setUrl] = useState<string | undefined>(() =>
 		initialStreams?.source ? playbackUrl(initialStreams.source) : undefined,
 	);
-	const [info, setInfo] = useState<
-		ReturnType<typeof playbackStreams> | undefined
-	>(initialStreams);
-	const [markers, setMarkers] = useState<{
-		intro?: PlaybackMarker;
-		outro?: PlaybackMarker;
-	} | null>(null);
+	const [info, setInfo] = useState<ItemPlaybackInfo | undefined>(() =>
+		initialStreams ? { ...initialStreams, itemId: item.Id } : undefined,
+	);
+	const [sourceMetadata, setSourceMetadata] = useState<SourceMetadata>();
+	const activeSource = info?.itemId === item.Id ? info.source : undefined;
+	const metadataSourceId =
+		activeSource?.sessionState === "starting" ? undefined : activeSource?.Id;
+	const currentMetadata =
+		sourceMetadata?.session === session &&
+		sourceMetadata.itemId === item.Id &&
+		sourceMetadata.sourceId === metadataSourceId
+			? sourceMetadata
+			: undefined;
+	const markers = currentMetadata?.markers ?? null;
 	const [settingsSection, setSettingsSection] = useState<
 		"root" | "quality" | "speed" | "offset"
 	>("root");
@@ -714,7 +731,12 @@ export function VideoPlayer({
 	const [pipSupported, setPipSupported] = useState(false);
 	const [isPictureInPicture, setIsPictureInPicture] = useState(false);
 	const [timelinePreview, setTimelinePreview] = useState<
-		ReturnType<typeof trickplayPreview> & { time: number; left: number }
+		NonNullable<ReturnType<typeof trickplayPreview>> & {
+			time: number;
+			left: number;
+			itemId: string;
+			sourceId?: string;
+		}
 	>();
 	const [seekPreview, setSeekPreview] = useState<{
 		itemId: string;
@@ -1375,6 +1397,7 @@ export function VideoPlayer({
 					sourceRef.current = next.source;
 					setInfo((previous) => ({
 						...next,
+						itemId: item.Id,
 						qualities: previous?.qualities ?? next.qualities,
 					}));
 					setQuality("1");
@@ -1400,7 +1423,13 @@ export function VideoPlayer({
 					transcodedFallbackRef.current = null;
 			}
 		},
-		[fetchTranscodedPlayback, failPlayback, invalidateMediaLoad, session],
+		[
+			fetchTranscodedPlayback,
+			failPlayback,
+			invalidateMediaLoad,
+			item.Id,
+			session,
+		],
 	);
 	const handlePlaybackFailure = useCallback(
 		(reason: string, diagnostics?: Record<string, unknown>) => {
@@ -1784,31 +1813,8 @@ export function VideoPlayer({
 			.then(resolvePlaybackReady)
 			.then(playbackStreams);
 		streams
-			.then(async (parsed) => {
-				const markerData = parsed.source?.Id
-					? await getPlaybackMarkers(session, item.Id, parsed.source.Id).catch(
-							() => null,
-						)
-					: null;
-				const trickplay = parsed.source?.Id
-					? await getTrickplayInfo(session, item.Id, parsed.source.Id).catch(
-							() => undefined,
-						)
-					: undefined;
-				return { parsed, markerData, trickplay };
-			})
-			.then(({ parsed, markerData, trickplay }) => {
+			.then((next) => {
 				if (!active) return;
-				const source =
-					parsed.source && !parsed.source.Trickplay && trickplay
-						? {
-								...parsed.source,
-								Trickplay: {
-									[String(trickplay.frameWidth ?? 0)]: trickplay,
-								},
-							}
-						: parsed.source;
-				const next = { ...parsed, source };
 				const nextUrl = playbackUrl(next.source);
 				const previousSource = sourceRef.current;
 				const sourceChanged =
@@ -1827,9 +1833,8 @@ export function VideoPlayer({
 				// The first negotiation is automatic. A fallback is allowed exactly
 				// once for this source.
 				fallbackUsedRef.current = next.source?.mode === "video-transcode";
-				setInfo(next);
+				setInfo({ ...next, itemId: item.Id });
 				setUrl(nextUrl);
-				setMarkers(markerData);
 				const initialAudio =
 					initialAudioStreamId == null
 						? (next.audio.find((track) => track.IsDefault) ?? next.audio[0])
@@ -2019,13 +2024,7 @@ export function VideoPlayer({
 					sourceRef.current = nextSource;
 					setInfo((previous) => {
 						if (!previous || previous.source?.Id !== sourceId) return previous;
-						return {
-							source: nextSource,
-							audio: previous.audio,
-							subtitles: previous.subtitles,
-							lyrics: previous.lyrics,
-							qualities: previous.qualities,
-						};
+						return { ...previous, source: nextSource };
 					});
 					return;
 				}
@@ -2046,13 +2045,7 @@ export function VideoPlayer({
 				sourceRef.current = nextSource;
 				setInfo((previous) => {
 					if (!previous || previous.source?.Id !== sourceId) return previous;
-					return {
-						source: nextSource,
-						audio: previous.audio,
-						subtitles: previous.subtitles,
-						lyrics: previous.lyrics,
-						qualities: previous.qualities,
-					};
+					return { ...previous, source: nextSource };
 				});
 				setUrl(nextSource.url);
 			} catch {
@@ -2337,6 +2330,36 @@ export function VideoPlayer({
 		info?.source?.sessionId,
 		info?.source?.mode,
 	]);
+
+	useEffect(() => {
+		if (!metadataSourceId) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		const scope = { session, itemId: item.Id, sourceId: metadataSourceId };
+		const publish = (metadata: Pick<SourceMetadata, "markers" | "trickplay">) => {
+			if (signal.aborted || sourceRef.current?.Id !== metadataSourceId) return;
+			setSourceMetadata((previous) => ({
+				...(previous?.session === session &&
+				previous.itemId === scope.itemId &&
+				previous.sourceId === metadataSourceId
+					? previous
+					: scope),
+				...metadata,
+			}));
+		};
+
+		// These are display metadata, not prerequisites for attaching media.
+		// Keeping them outside the transport state avoids a reload on arrival.
+		void getPlaybackMarkers(session, item.Id, metadataSourceId, signal)
+			.then((markers) => publish({ markers }))
+			.catch(() => undefined);
+		void getTrickplayInfo(session, item.Id, metadataSourceId, signal)
+			.then((trickplay) => {
+				if (trickplay) publish({ trickplay });
+			})
+			.catch(() => undefined);
+		return () => controller.abort();
+	}, [item.Id, metadataSourceId, session]);
 
 	useEffect(() => {
 		return () => releaseSyncplayPresence("item exit");
@@ -2895,6 +2918,7 @@ export function VideoPlayer({
 				setInfo((previous) => ({
 					...parsed,
 					source,
+					itemId: item.Id,
 					qualities: previous?.qualities ?? parsed.qualities,
 				}));
 				setUrl(playbackUrl(source));
@@ -2967,6 +2991,7 @@ export function VideoPlayer({
 				setInfo((previous) => ({
 					...parsed,
 					source,
+					itemId: item.Id,
 					qualities: previous?.qualities ?? parsed.qualities,
 				}));
 				setUrl(playbackUrl(source));
@@ -3186,10 +3211,24 @@ export function VideoPlayer({
 			Math.min(1, (event.clientX - rect.left) / rect.width),
 		);
 		const time = left * duration;
-		const preview = trickplayPreview(session, item.Id, info?.source, time);
+		const trickplay = currentMetadata?.trickplay;
+		const source =
+			activeSource && !activeSource.Trickplay && trickplay
+				? {
+						...activeSource,
+						Trickplay: { [String(trickplay.frameWidth ?? 0)]: trickplay },
+					}
+				: activeSource;
+		const preview = trickplayPreview(session, item.Id, source, time);
 		if (preview) {
 			setPreviewUnavailable(false);
-			setTimelinePreview({ time, left, ...preview });
+			setTimelinePreview({
+				time,
+				left,
+				...preview,
+				itemId: item.Id,
+				sourceId: source?.Id,
+			});
 		} else {
 			setTimelinePreview(undefined);
 			setPreviewUnavailable(false);
@@ -3266,16 +3305,17 @@ export function VideoPlayer({
 				onInput={(event) => stageSeek(Number(event.currentTarget.value))}
 				onChange={(event) => stageSeek(Number(event.target.value))}
 			/>
-			{timelinePreview && (
-				<TrickplayBubble
-					preview={timelinePreview}
-					compact={minimized}
-					onError={() => {
-						setTimelinePreview(undefined);
-						setPreviewUnavailable(true);
-					}}
-				/>
-			)}
+			{timelinePreview?.itemId === item.Id &&
+				timelinePreview.sourceId === activeSource?.Id && (
+					<TrickplayBubble
+						preview={timelinePreview}
+						compact={minimized}
+						onError={() => {
+							setTimelinePreview(undefined);
+							setPreviewUnavailable(true);
+						}}
+					/>
+				)}
 			{previewUnavailable && (
 				<div className="pointer-events-none absolute bottom-8 left-1/2 -translate-x-1/2 rounded bg-black/90 px-3 py-2 text-xs text-white/65">
 					Preview unavailable

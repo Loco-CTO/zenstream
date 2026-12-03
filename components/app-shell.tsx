@@ -1385,7 +1385,7 @@ export function AppShell() {
 										watchHistoryEnabled={watchHistoryEnabled}
 										watchHistoryLoaded={watchHistoryLoaded}
 									/>
-									<AudioPlayerBar />
+									<AudioPlayerBar enablePagePlayPause={!playId} />
 								</SyncplayProvider>
 							</AudioPlayerProvider>
 						</PlaybackBehaviorPreferencesProvider>

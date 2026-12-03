@@ -18,6 +18,7 @@ type Socket = SyncplaySocket;
 type SyncplayEvent = unknown;
 const SYNCPLAY_RECONNECT_INITIAL_MS = 500;
 const SYNCPLAY_RECONNECT_MAX_MS = 30_000;
+const SYNCPLAY_CLOCK_SAMPLE_MAX_AGE_MS = 120_000;
 class SyncplaySocket {
 	private ws: WebSocket | null = null;
 	private connecting: Promise<void> | null = null;
@@ -108,9 +109,10 @@ class SyncplaySocket {
 		ws.onopen = () => {
 			if (isCurrent()) {
 				this.clearSocketTimers();
-				this.lastClockReplyAt = Date.now();
+				this.lastClockReplyAt = performance.now();
 				this.livenessTimer = setInterval(() => {
-					if (Date.now() - this.lastClockReplyAt >= 90_000) abandon("clock timeout");
+					if (performance.now() - this.lastClockReplyAt >= 90_000)
+						abandon("clock timeout");
 				}, 30_000);
 				this.reconnectAttempt = 0;
 				this.fire("connect");
@@ -149,7 +151,7 @@ class SyncplaySocket {
 				Number.isFinite(message.serverSentAt) &&
 				this.clockReply?.sent === message.clientSentAt
 			) {
-				this.lastClockReplyAt = Date.now();
+				this.lastClockReplyAt = performance.now();
 				const callback = this.clockReply.callback;
 				this.clockReply = null;
 				callback?.(message);
@@ -577,8 +579,14 @@ function SyncplaySessionProvider({
 	const tombstonesRef = useRef(new Map<string, number>());
 	const leftGroupsRef = useRef(new Set<string>());
 	const membershipGenerationRef = useRef(0);
-	const clockOffsetRef = useRef(0);
-	const bestRttRef = useRef(Infinity);
+	const [clock] = useState(() => {
+		const initialOffset = Date.now() / 1000 - performance.now() / 1000;
+		return {
+			initialOffset,
+			serverOffset: initialOffset,
+			best: null as { rtt: number; receivedAt: number } | null,
+		};
+	});
 	const hydratedRef = useRef(false);
 	const titleCache = useRef(new Map<string, string>());
 	const announcedMediaGenerationRef = useRef<string | null>(null);
@@ -600,8 +608,8 @@ function SyncplaySessionProvider({
 	const socketOrigin = orchestratorBaseUrl();
 	const presenceSequenceRef = useRef(readPresenceSequence(currentParticipantId));
 	const serverNow = useCallback(
-		() => Date.now() / 1000 + clockOffsetRef.current,
-		[],
+		() => performance.now() / 1000 + clock.serverOffset,
+		[clock],
 	);
 	useEffect(() => {
 		sessionRef.current = session;
@@ -1081,26 +1089,42 @@ function SyncplaySessionProvider({
 		const syncClock = () => {
 			if (typeof (socket as unknown as { emit?: unknown }).emit !== "function")
 				return;
-			const sent = Date.now() / 1000;
+			const sentAt = performance.now();
 			socket.emit(
 				"syncplay:clock",
-				{ clientSentAt: sent },
+				{ clientSentAt: clock.initialOffset + sentAt / 1000 },
 				(reply?: { serverReceivedAt?: number; serverSentAt?: number }) => {
-					const received = Date.now() / 1000;
-					if (!reply?.serverReceivedAt || !reply.serverSentAt) return;
+					const receivedAt = performance.now();
+					const serverReceivedAt = reply?.serverReceivedAt;
+					const serverSentAt = reply?.serverSentAt;
+					if (
+						disposed ||
+						typeof serverReceivedAt !== "number" ||
+						typeof serverSentAt !== "number" ||
+						!Number.isFinite(serverReceivedAt) ||
+						!Number.isFinite(serverSentAt) ||
+						serverSentAt < serverReceivedAt
+					)
+						return;
 					const rtt = Math.max(
 						0,
-						received - sent - (reply.serverSentAt - reply.serverReceivedAt),
+						(receivedAt - sentAt) / 1000 - (serverSentAt - serverReceivedAt),
 					);
-					if (rtt <= bestRttRef.current) {
-						bestRttRef.current = rtt;
-						clockOffsetRef.current =
-							(reply.serverReceivedAt + reply.serverSentAt - (sent + received)) / 2;
+					// Prefer a low-latency sample, not the fastest one this tab has ever seen.
+					if (
+						!clock.best ||
+						rtt <= clock.best.rtt ||
+						receivedAt - clock.best.receivedAt >= SYNCPLAY_CLOCK_SAMPLE_MAX_AGE_MS
+					) {
+						clock.best = { rtt, receivedAt };
+						clock.serverOffset = serverSentAt + rtt / 2 - receivedAt / 1000;
 					}
 				},
 			);
 		};
 		socket.on("connect", () => {
+			// Keep projecting the last server time until the new connection supplies a sample.
+			clock.best = null;
 			syncplayDebug("socket connected", { id: socket.id });
 			if (firstConnection && recoveryJobRef.current) {
 				firstConnection = false;
@@ -1176,7 +1200,7 @@ function SyncplaySessionProvider({
 			socket.disconnect();
 			if (socketRef.current === socket) socketRef.current = null;
 		};
-	}, [currentParticipantId, presenceQueue, session.userId, socketOrigin]);
+	}, [clock, currentParticipantId, presenceQueue, session.userId, socketOrigin]);
 	const create = async () => {
 		if (activeRef.current || membershipActionRef.current) return;
 		membershipActionRef.current = true;

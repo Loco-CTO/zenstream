@@ -18,7 +18,7 @@ import {
 	Volume2,
 	VolumeX,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { seriesPosterImage, type MediaItem } from "@/lib/media-api";
 import {
@@ -31,14 +31,35 @@ import { formatTrackArtists } from "@/lib/music";
 
 type AudioPlayer = ReturnType<typeof useAudioPlayer>;
 
+const editableControl =
+	"input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+const spaceActivationControl =
+	"button, a[href], summary, [role='button'], [role='link'], [role='menuitem'], [role='option'], [role='tab'], [role='checkbox'], [role='radio'], [role='switch']";
+
+function activatePlaybackShortcut(
+	event: Pick<KeyboardEvent, "preventDefault" | "repeat">,
+	isLoading: boolean,
+	action: () => void,
+) {
+	event.preventDefault();
+	if (!event.repeat && !isLoading) action();
+}
+
 /** Handles keyboard shortcuts while focus is within the audio player bar. */
 function handleAudioPlayerKeyDown(
 	event: KeyboardEvent<HTMLDivElement>,
 	player: AudioPlayer,
 ) {
 	const target = event.target instanceof Element ? event.target : null;
-	if (!target || event.ctrlKey || event.metaKey || event.altKey) return;
-	if (target.closest("input, textarea, select, [contenteditable='true']"))
+	if (
+		!target ||
+		event.defaultPrevented ||
+		event.nativeEvent.isComposing ||
+		event.ctrlKey ||
+		event.metaKey ||
+		event.altKey ||
+		target.closest(editableControl)
+	)
 		return;
 
 	const key = event.key;
@@ -46,6 +67,17 @@ function handleAudioPlayerKeyDown(
 	const isNextTrackShortcut = event.shiftKey && lowerKey === "n";
 	const isPreviousTrackShortcut = event.shiftKey && lowerKey === "p";
 	if (event.shiftKey && !isNextTrackShortcut && !isPreviousTrackShortcut) return;
+
+	if (!event.shiftKey && (key === " " || lowerKey === "k")) {
+		if (!player.currentTrack) return;
+		if (key === " " && target.closest(spaceActivationControl)) return;
+		activatePlaybackShortcut(
+			event,
+			player.isLoading,
+			player.autoplayBlocked ? player.resume : player.togglePlay,
+		);
+		return;
+	}
 
 	const repeatableKeys = [
 		"ArrowLeft",
@@ -58,19 +90,12 @@ function handleAudioPlayerKeyDown(
 		"L",
 	];
 	if (event.repeat && !repeatableKeys.includes(key)) return;
-	if (key === " " && target.closest("button, a")) return;
-
 	if (isPreviousTrackShortcut || isNextTrackShortcut) {
 		if (!player.currentTrack || player.isLoading || player.queue.length <= 1)
 			return;
 		event.preventDefault();
 		if (isPreviousTrackShortcut) player.playPrevious();
 		else player.playNext();
-	} else if (key === " " || (!event.shiftKey && lowerKey === "k")) {
-		if (!player.currentTrack || player.isLoading) return;
-		event.preventDefault();
-		if (player.autoplayBlocked) player.resume();
-		else player.togglePlay();
 	} else if (key === "ArrowLeft" || (!event.shiftKey && lowerKey === "j")) {
 		const duration =
 			player.durationSeconds || player.currentTrack?.DurationSeconds || 0;
@@ -117,10 +142,65 @@ type ActionLabels = {
 	queue: string;
 };
 
-export function AudioPlayerBar() {
+export function AudioPlayerBar({
+	enablePagePlayPause = true,
+}: {
+	enablePagePlayPause?: boolean;
+}) {
 	const { t } = useI18n();
 	const player = useAudioPlayer();
-	const track = player.currentTrack;
+	const {
+		currentTrack: track,
+		isLoading,
+		autoplayBlocked,
+		resume,
+		togglePlay,
+	} = player;
+	const hasTrack = track !== null;
+
+	useEffect(() => {
+		if (!enablePagePlayPause || !hasTrack) return;
+
+		const onPageKeyDown = (event: globalThis.KeyboardEvent) => {
+			if (
+				event.key !== " " ||
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.altKey ||
+				event.ctrlKey ||
+				event.metaKey ||
+				event.shiftKey
+			)
+				return;
+			const target =
+				event.target instanceof Element ? event.target : document.activeElement;
+			if (
+				!target ||
+				target.closest(
+					`${editableControl}, ${spaceActivationControl}, [tabindex]:not([tabindex='-1']), [role='menu'], [role='listbox'], [role='slider'], [data-video-playback-frame]`,
+				) ||
+				document.fullscreenElement ||
+				document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")
+			)
+				return;
+
+			activatePlaybackShortcut(
+				event,
+				isLoading,
+				autoplayBlocked ? resume : togglePlay,
+			);
+		};
+		document.addEventListener("keydown", onPageKeyDown);
+		return () => document.removeEventListener("keydown", onPageKeyDown);
+	}, [
+		autoplayBlocked,
+		enablePagePlayPause,
+		hasTrack,
+		isLoading,
+		resume,
+		togglePlay,
+	]);
+
 	if (!track && player.queue.length === 0) return null;
 
 	const image = track ? seriesPosterImage(track) : null;

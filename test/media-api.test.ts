@@ -5,6 +5,7 @@ import {
 	fetchArtistData,
 	fetchHomeData,
 	getAudioLyrics,
+	getPlaybackInfo,
 	getSearchItems,
 	getSearchPage,
 	refreshPlaybackAccess,
@@ -78,6 +79,29 @@ describe("Home recommendations", () => {
 		).toBe(true);
 		expect(result.recommendations).toEqual([]);
 		expect(fetchMock).toHaveBeenCalled();
+	});
+});
+
+it("keeps the requested resume time and worker segment start separate", async () => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(
+		Response.json({
+			mode: "video-transcode",
+			source: { id: "source-1" },
+			sessionId: "worker",
+			url: "/api/playback/sessions/worker/master.m3u8",
+			startPositionSeconds: 31.99,
+			actualStartPositionSeconds: 28,
+			durationSeconds: 96,
+		}),
+	);
+
+	const { source } = await getPlaybackInfo(session, "episode-1", {
+		startPositionSeconds: 31.99,
+	});
+	expect(source).toMatchObject({
+		startPositionSeconds: 31.99,
+		actualStartPositionSeconds: 28,
+		durationSeconds: 96,
 	});
 });
 

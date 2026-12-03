@@ -148,6 +148,7 @@ export function AudioPlayerProvider({
 	);
 	const { shuffle, volume, muted, loopMode } = preferences;
 	const [isLoading, setIsLoading] = useState(false);
+	const [sourceRetry, setSourceRetry] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 	const [queueOpen, setQueueOpen] = useState(false);
@@ -155,6 +156,10 @@ export function AudioPlayerProvider({
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 	const hlsRef = useRef<Hls | null>(null);
 	const loadGeneration = useRef(0);
+	const failedSourceRef = useRef<{
+		entryId: string;
+		retrying: boolean;
+	} | null>(null);
 	const playAttemptGeneration = useRef(0);
 	const shouldPlayRef = useRef(false);
 	const queueRef = useRef(queue);
@@ -298,11 +303,21 @@ export function AudioPlayerProvider({
 						return;
 					}
 					setIsPlaying(false);
-					setAutoplayBlocked(true);
+					const blocked =
+						typeof playError === "object" &&
+						playError !== null &&
+						"name" in playError &&
+						playError.name === "NotAllowedError";
+					setAutoplayBlocked(blocked);
 					setError(
-						playError instanceof Error
+						typeof playError === "object" &&
+							playError !== null &&
+							"message" in playError &&
+							typeof playError.message === "string"
 							? playError.message
-							: "Playback needs a user gesture.",
+							: blocked
+								? "Playback needs a user gesture."
+								: "Audio could not be played.",
 					);
 				});
 		},
@@ -431,6 +446,7 @@ export function AudioPlayerProvider({
 		// Favorite updates replace the entry object, not the selected playback.
 		const entry = queueRef.current[currentIndexRef.current];
 		const generation = ++loadGeneration.current;
+		failedSourceRef.current = null;
 		let active = true;
 		let accessRefreshTimer: number | undefined;
 		hlsRef.current?.destroy();
@@ -570,12 +586,19 @@ export function AudioPlayerProvider({
 					Math.max(15_000, (Math.max(30, expiresInSeconds) - 60) * 1000),
 			);
 		};
+		const isCurrentLoad = () =>
+			active &&
+			generation === loadGeneration.current &&
+			audioRef.current === audio &&
+			queueRef.current[currentIndexRef.current]?.id === entry.id;
+		const playWhenRequested = () => {
+			if (isCurrentLoad() && shouldPlayRef.current) attemptPlay(entry);
+		};
 		void getPlaybackInfo(session, entry.track.Id, {
 			startPositionSeconds: startPosition,
 		})
 			.then((playback) => {
-				if (!active || generation !== loadGeneration.current || !audioRef.current)
-					return;
+				if (!isCurrentLoad()) return;
 				const url = playbackUrl(playback.source);
 				scheduleAccessRenewal(
 					playback,
@@ -586,14 +609,9 @@ export function AudioPlayerProvider({
 				if (/\.m3u8(?:\?|$)/i.test(url) && shouldUseHlsJs() && Hls.isSupported()) {
 					const hls = new Hls({ enableWorker: true });
 					hlsRef.current = hls;
-					hls.on(Hls.Events.MANIFEST_PARSED, () => {
+					hls.once(Hls.Events.MANIFEST_PARSED, () => {
 						applyStartPosition();
-						if (
-							active &&
-							generation === loadGeneration.current &&
-							shouldPlayRef.current
-						)
-							attemptPlay(entry);
+						playWhenRequested();
 					});
 					hls.on(Hls.Events.ERROR, (_event, data) => {
 						if (active && data.fatal && generation === loadGeneration.current)
@@ -604,13 +622,19 @@ export function AudioPlayerProvider({
 				} else {
 					audio.src = url;
 					audio.load();
+					// A directly assigned source can be ordinary audio or native HLS.
+					playWhenRequested();
 				}
 				setIsLoading(false);
-				if (shouldPlayRef.current && !/\.m3u8(?:\?|$)/i.test(url))
-					attemptPlay(entry);
 			})
 			.catch((loadError) => {
-				if (!active || generation !== loadGeneration.current) return;
+				if (
+					!active ||
+					generation !== loadGeneration.current ||
+					queueRef.current[currentIndexRef.current]?.id !== entry.id
+				)
+					return;
+				failedSourceRef.current = { entryId: entry.id, retrying: false };
 				setIsLoading(false);
 				setError(
 					loadError instanceof Error
@@ -628,7 +652,7 @@ export function AudioPlayerProvider({
 			audio.removeAttribute("src");
 			audio.load();
 		};
-	}, [attemptPlay, currentEntryId, invalidatePlayAttempt, session]);
+	}, [attemptPlay, currentEntryId, invalidatePlayAttempt, session, sourceRetry]);
 
 	const makeEntries = useCallback((tracks: MediaItem[]) => {
 		return uniqueTracks(tracks).map((track) => {
@@ -733,27 +757,42 @@ export function AudioPlayerProvider({
 		[makeEntries],
 	);
 
+	const requestPlay = useCallback(
+		(entry: AudioQueueEntry) => {
+			shouldPlayRef.current = true;
+			setAutoplayBlocked(false);
+			const failure = failedSourceRef.current;
+			if (failure?.entryId === entry.id) {
+				if (!failure.retrying) {
+					// Multiple controls may request Play before the load effect runs.
+					failure.retrying = true;
+					setSourceRetry((attempt) => attempt + 1);
+				}
+			} else if (audioRef.current?.getAttribute("src")) {
+				attemptPlay(entry);
+			}
+		},
+		[attemptPlay],
+	);
+
 	const togglePlay = useCallback(() => {
 		const audio = audioRef.current;
 		const entry = queueRef.current[currentIndexRef.current];
 		if (!audio || !entry) return;
 		if (audio.paused) {
-			shouldPlayRef.current = true;
-			attemptPlay(entry);
+			requestPlay(entry);
 		} else {
 			shouldPlayRef.current = false;
 			invalidatePlayAttempt();
 			audio.pause();
 		}
-	}, [attemptPlay, invalidatePlayAttempt]);
+	}, [requestPlay, invalidatePlayAttempt]);
 
 	const resume = useCallback(() => {
 		const entry = queueRef.current[currentIndexRef.current];
 		if (!entry) return;
-		shouldPlayRef.current = true;
-		setAutoplayBlocked(false);
-		attemptPlay(entry);
-	}, [attemptPlay]);
+		requestPlay(entry);
+	}, [requestPlay]);
 
 	const playNext = useCallback(() => {
 		const selection = selectNextAudioQueueEntry(
@@ -803,17 +842,16 @@ export function AudioPlayerProvider({
 			if (index === currentIndexRef.current) {
 				const entry = queueRef.current[index];
 				const audio = audioRef.current;
-				shouldPlayRef.current = true;
 				if (audio?.ended) {
 					audio.currentTime = 0;
 					setPositionSeconds(0);
 				}
-				if (audio?.getAttribute("src")) attemptPlay(entry);
+				requestPlay(entry);
 				return;
 			}
 			transitionToQueueIndex(index);
 		},
-		[attemptPlay, transitionToQueueIndex],
+		[requestPlay, transitionToQueueIndex],
 	);
 
 	const seek = useCallback((nextPosition: number) => {

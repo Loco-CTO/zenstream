@@ -10,6 +10,7 @@ import {
 } from "react";
 
 export type PlaybackBehaviorPreferences = {
+	initialVideoAutoQuality: boolean;
 	continueVideoInMiniPlayer: boolean;
 	autoplayNextEpisode: boolean;
 	autoplayBrowse: boolean;
@@ -19,6 +20,7 @@ export type PlaybackBehaviorPreferences = {
 
 type PlaybackBehaviorPreferencesContext = PlaybackBehaviorPreferences & {
 	heroPreferenceRevision: number;
+	setInitialVideoAutoQuality: (value: boolean) => void;
 	setContinueVideoInMiniPlayer: (value: boolean) => void;
 	setAutoplayNextEpisode: (value: boolean) => void;
 	setAutoplayBrowse: (value: boolean) => void;
@@ -28,6 +30,7 @@ type PlaybackBehaviorPreferencesContext = PlaybackBehaviorPreferences & {
 
 export const DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES: PlaybackBehaviorPreferences =
 	{
+		initialVideoAutoQuality: false,
 		continueVideoInMiniPlayer: true,
 		autoplayNextEpisode: true,
 		autoplayBrowse: true,
@@ -47,6 +50,7 @@ function parsePreferences(value: string | null) {
 			return DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES;
 		const candidate = parsed as Partial<PlaybackBehaviorPreferences>;
 		return {
+			initialVideoAutoQuality: candidate.initialVideoAutoQuality === true,
 			continueVideoInMiniPlayer:
 				typeof candidate.continueVideoInMiniPlayer === "boolean"
 					? candidate.continueVideoInMiniPlayer
@@ -87,12 +91,13 @@ function writePreferences(
 	preferences: PlaybackBehaviorPreferences,
 ) {
 	try {
-		const { musicDataSaver, ...existing } = preferences;
+		const { musicDataSaver, initialVideoAutoQuality, ...existing } = preferences;
 		window.localStorage.setItem(
 			playbackBehaviorStorageKey(userId),
 			JSON.stringify({
 				...existing,
 				...(musicDataSaver ? { musicDataSaver } : {}),
+				...(initialVideoAutoQuality ? { initialVideoAutoQuality } : {}),
 			}),
 		);
 	} catch {
@@ -103,6 +108,7 @@ function writePreferences(
 const Context = createContext<PlaybackBehaviorPreferencesContext>({
 	...DEFAULT_PLAYBACK_BEHAVIOR_PREFERENCES,
 	heroPreferenceRevision: 0,
+	setInitialVideoAutoQuality: () => undefined,
 	setContinueVideoInMiniPlayer: () => undefined,
 	setAutoplayNextEpisode: () => undefined,
 	setAutoplayBrowse: () => undefined,
@@ -144,6 +150,10 @@ export function PlaybackBehaviorPreferencesProvider({
 		},
 		[userId],
 	);
+	const setInitialVideoAutoQuality = useCallback(
+		(value: boolean) => update("initialVideoAutoQuality", value),
+		[update],
+	);
 	const setContinueVideoInMiniPlayer = useCallback(
 		(value: boolean) => update("continueVideoInMiniPlayer", value),
 		[update],
@@ -174,6 +184,7 @@ export function PlaybackBehaviorPreferencesProvider({
 			value={{
 				...preferences,
 				heroPreferenceRevision,
+				setInitialVideoAutoQuality,
 				setContinueVideoInMiniPlayer,
 				setAutoplayNextEpisode,
 				setAutoplayBrowse,

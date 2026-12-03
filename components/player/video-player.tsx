@@ -107,6 +107,7 @@ type Props = {
 	deferPlaybackNegotiation?: boolean;
 	onAcceptInitialViewer?: () => void;
 	onRetryInitialPlayback?: () => void;
+	initialVideoProfileFailed?: boolean;
 	watchHistoryEnabled?: boolean;
 	watchHistoryLoaded?: boolean;
 	onClose: () => void;
@@ -579,6 +580,7 @@ export function VideoPlayer({
 	deferPlaybackNegotiation = false,
 	onAcceptInitialViewer,
 	onRetryInitialPlayback,
+	initialVideoProfileFailed = false,
 	fullscreenHostRef,
 	watchHistoryEnabled = true,
 	watchHistoryLoaded = false,
@@ -740,8 +742,13 @@ export function VideoPlayer({
 	}>({ itemId: item.Id, loadId: 0, ranges: [] });
 	const [error, setError] = useState("");
 	const playbackError = onRetryInitialPlayback
-		? mediaPlaybackFailedMessage
+		? initialVideoProfileFailed
+			? t("initialVideoAutoUnavailable")
+			: mediaPlaybackFailedMessage
 		: error;
+	const initialRetryLabel = t(
+		initialVideoProfileFailed ? "retryWithDefaultQuality" : "retry",
+	);
 	const [buffering, setBuffering] = useState(true);
 	const [controlsVisible, setControlsVisible] = useState(true);
 	const [isFullscreen, setIsFullscreen] = useState(false);
@@ -2931,6 +2938,9 @@ export function VideoPlayer({
 		commitPendingSeek();
 	}
 	function chooseQuality(value: string) {
+		// The route owns startup until a source is ready. Do not race the
+		// initial negotiation (or its explicit Retry) from the quality menu.
+		if (deferPlaybackNegotiation && !info?.source) return;
 		const video = videoRef.current;
 		resumeTimeRef.current =
 			video && Number.isFinite(video.currentTime)
@@ -3912,7 +3922,7 @@ export function VideoPlayer({
 									className="rounded-full bg-white px-4 py-2 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
 									onClick={onRetryInitialPlayback}
 								>
-									{t("retry")}
+									{initialRetryLabel}
 								</button>
 							)}
 						</div>
@@ -4291,7 +4301,7 @@ export function VideoPlayer({
 									className="pointer-events-auto rounded-full bg-white px-3 py-1 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
 									onClick={onRetryInitialPlayback}
 								>
-									{t("retry")}
+									{initialRetryLabel}
 								</button>
 							)}
 						</div>

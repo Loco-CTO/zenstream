@@ -18,6 +18,7 @@ import {
 } from "@/lib/catalog";
 import { selectRandomHeroItems } from "@/lib/media";
 import { MUSIC_DATA_SAVER_PROFILE } from "@/lib/music-data-saver";
+import type { InitialVideoProfile } from "@/lib/initial-video-quality";
 
 export interface AuthResponse {
 	token?: string;
@@ -276,6 +277,8 @@ export interface PlaybackInfo {
 	transport?: string;
 	audioTargetBitrate?: number;
 	source?: MediaSource;
+	videoStreamingProfile?: unknown;
+	audioStreamId?: unknown;
 	sessionId?: string;
 	viewerSessionId?: string;
 	startPositionSeconds?: number;
@@ -1701,11 +1704,14 @@ export async function getPlaybackInfo(
 		directPlayOnly?: boolean;
 		requestedMode?: "video-transcode";
 		audioStreamingProfile?: typeof MUSIC_DATA_SAVER_PROFILE;
+		videoStreamingProfile?: InitialVideoProfile;
 	} = {},
 ): Promise<PlaybackInfo> {
 	const profile = browserDeviceProfile();
 	const response = await catalogRequest<{
 		mode: "direct" | "remux" | "audio-transcode" | "video-transcode";
+		videoStreamingProfile?: unknown;
+		audioStreamId?: unknown;
 		sessionState?: string;
 		audioStreamingProfile?: string;
 		transport?: string;
@@ -1732,6 +1738,7 @@ export async function getPlaybackInfo(
 			forceTranscoding: options.forceTranscoding === true,
 			requestedMode: options.requestedMode,
 			audioStreamingProfile: options.audioStreamingProfile,
+			videoStreamingProfile: options.videoStreamingProfile,
 			directPlayOnly: options.directPlayOnly === true,
 			containers: profile.directPlayProfiles.flatMap((entry) =>
 				String(entry.Container ?? "").split(","),
@@ -1770,6 +1777,12 @@ export async function getPlaybackInfo(
 		...(response.audioTargetBitrate !== undefined && {
 			audioTargetBitrate: response.audioTargetBitrate,
 		}),
+		...(options.videoStreamingProfile
+			? {
+					videoStreamingProfile: response.videoStreamingProfile,
+					audioStreamId: response.audioStreamId,
+				}
+			: {}),
 		sessionId: response.sessionId,
 		startPositionSeconds: response.startPositionSeconds ?? 0,
 		viewerSessionId: response.viewerSessionId,
@@ -1975,10 +1988,12 @@ function mediaSourceFromPayload(
 export async function getPlaybackSessionStatus(
 	session: AuthSession,
 	sessionId: string,
+	signal?: AbortSignal,
 ): Promise<PlaybackSessionStatus> {
 	return catalogRequest<PlaybackSessionStatus>(
 		session,
 		`/api/playback/sessions/${encodeURIComponent(sessionId)}`,
+		{ signal },
 	);
 }
 
@@ -2034,13 +2049,18 @@ export async function endPlaybackViewer(
 export async function waitForPlaybackReady(
 	session: AuthSession,
 	sessionId: string,
-	options: { timeoutMs?: number; intervalMs?: number } = {},
+	options: {
+		timeoutMs?: number;
+		intervalMs?: number;
+		signal?: AbortSignal;
+	} = {},
 ): Promise<PlaybackSessionStatus> {
 	const deadline = Date.now() + (options.timeoutMs ?? 30_000);
 	const intervalMs = options.intervalMs ?? 350;
 	let latest: PlaybackSessionStatus | undefined;
 	while (Date.now() <= deadline) {
-		latest = await getPlaybackSessionStatus(session, sessionId);
+		options.signal?.throwIfAborted();
+		latest = await getPlaybackSessionStatus(session, sessionId, options.signal);
 		// Short transcodes can finish between polls while their playlist remains
 		// playable. Unlike "ready", "completed" alone is not proof of a playlist.
 		if (

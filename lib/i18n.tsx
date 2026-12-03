@@ -9,6 +9,8 @@ export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
 export const TRANSLATION_KEYS = [
 	"leavingVideoPlayer",
+	"initialVideoAutoQuality",
+	"initialVideoAutoQualityDescription",
 	"continueInMiniPlayer",
 	"stopPlayback",
 	"expandPlayer",
@@ -308,6 +310,8 @@ export const TRANSLATION_KEYS = [
 	"playback",
 	"subtitles",
 	"mediaPlaybackFailed",
+	"initialVideoAutoUnavailable",
+	"retryWithDefaultQuality",
 	"showElapsedTime",
 	"showRemainingTime",
 	"pictureInPicture",

@@ -100,6 +100,8 @@ export function SettingsPage({
 		error: subtitleError,
 	} = useSubtitlePreferences();
 	const {
+		initialVideoAutoQuality,
+		setInitialVideoAutoQuality,
 		continueVideoInMiniPlayer,
 		setContinueVideoInMiniPlayer,
 		autoplayNextEpisode,
@@ -385,6 +387,17 @@ export function SettingsPage({
 										onChange={(value) =>
 											void changePlaybackPreference("subtitleLanguage", value)
 										}
+									/>
+								}
+							/>
+							<SettingsRow
+								label={t("initialVideoAutoQuality")}
+								sub={t("initialVideoAutoQualityDescription")}
+								right={
+									<Toggle
+										label={t("initialVideoAutoQuality")}
+										checked={initialVideoAutoQuality}
+										onChange={setInitialVideoAutoQuality}
 									/>
 								}
 							/>

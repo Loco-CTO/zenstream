@@ -6,6 +6,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -130,7 +131,7 @@ function uniqueTracks(tracks: MediaItem[]) {
 
 export function AudioPlayerProvider({
 	session,
-	watchHistoryEnabled = true,
+	watchHistoryEnabled: historyEnabled = true,
 	children,
 }: {
 	session: AuthSession;
@@ -169,6 +170,7 @@ export function AudioPlayerProvider({
 		positionSeconds: number;
 	} | null>(null);
 	const progressReportedAt = useRef(0);
+	const watchHistoryEnabled = useRef(historyEnabled);
 	const playStartPromises = useRef(new Map<string, Promise<void>>());
 	const playStartCompleted = useRef(new Set<string>());
 	const playStartGeneration = useRef(0);
@@ -185,6 +187,11 @@ export function AudioPlayerProvider({
 			return next;
 		});
 	}, []);
+
+	// Telemetry follows the current preference without replacing the playback callbacks.
+	useLayoutEffect(() => {
+		watchHistoryEnabled.current = historyEnabled;
+	}, [historyEnabled]);
 
 	useEffect(() => {
 		queueRef.current = queue;
@@ -210,7 +217,8 @@ export function AudioPlayerProvider({
 
 	const sendPlayStart = useCallback(
 		(entry: AudioQueueEntry) => {
-			if (!watchHistoryEnabled || playStartCompleted.current.has(entry.id)) return;
+			if (!watchHistoryEnabled.current || playStartCompleted.current.has(entry.id))
+				return;
 			const pending = playStartPromises.current.get(entry.id);
 			if (pending) return;
 			const generation = playStartGeneration.current;
@@ -244,7 +252,7 @@ export function AudioPlayerProvider({
 		(force = false) => {
 			const entry = queueRef.current[currentIndexRef.current];
 			const audio = audioRef.current;
-			if (!entry || !audio || !watchHistoryEnabled) return;
+			if (!entry || !audio || !watchHistoryEnabled.current) return;
 			const now = Date.now();
 			if (!force && now - progressReportedAt.current < 10_000) return;
 			progressReportedAt.current = now;

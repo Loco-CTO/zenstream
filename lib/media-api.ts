@@ -1793,10 +1793,13 @@ export async function refreshPlaybackAccess(
 export async function getPlaybackSource(
 	session: AuthSession,
 	itemId: string,
+	signal?: AbortSignal,
 ): Promise<MediaSource> {
 	const response = await catalogRequest<
 		Record<string, unknown> & { streams?: Array<Record<string, unknown>> }
-	>(session, `/api/playback/items/${encodeURIComponent(itemId)}/source`);
+	>(session, `/api/playback/items/${encodeURIComponent(itemId)}/source`, {
+		signal,
+	});
 	return mediaSourceFromPayload(response, itemId);
 }
 
@@ -2008,12 +2011,14 @@ export async function getTrickplayInfo(
 	session: AuthSession,
 	itemId: string,
 	sourceId?: string,
+	signal?: AbortSignal,
 ): Promise<TrickplayInfo | undefined> {
 	const params = new URLSearchParams();
 	if (sourceId) params.set("sourceId", sourceId);
 	const response = await catalogRequest<unknown>(
 		session,
 		`/api/playback/items/${encodeURIComponent(itemId)}/trickplay${params.size ? `?${params}` : ""}`,
+		{ signal },
 	);
 	if (!isRecord(response)) return undefined;
 	const nested = isRecord(response.trickplay)
@@ -2108,7 +2113,13 @@ export function preserveTrickplay(
 	source: MediaSource | undefined,
 	previousSource: MediaSource | undefined,
 ) {
-	if (!source || source.Trickplay || !previousSource?.Trickplay) return source;
+	if (
+		!source ||
+		source.Trickplay ||
+		!previousSource?.Trickplay ||
+		source.Id !== previousSource.Id
+	)
+		return source;
 	return { ...source, Trickplay: previousSource.Trickplay };
 }
 
@@ -2305,11 +2316,13 @@ export async function getPlaybackMarkers(
 	session: AuthSession,
 	itemId: string,
 	sourceId?: string,
+	signal?: AbortSignal,
 ): Promise<{ intro?: PlaybackMarker; outro?: PlaybackMarker } | null> {
 	const query = sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : "";
 	const value = await catalogRequest(
 		session,
 		`/api/playback/items/${encodeURIComponent(itemId)}/segments${query}`,
+		{ signal },
 	);
 	const segments = Array.isArray((value as { segments?: unknown }).segments)
 		? (value as { segments: Array<Record<string, unknown>> }).segments

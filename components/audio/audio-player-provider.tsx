@@ -154,7 +154,7 @@ export function AudioPlayerProvider({
 	const [queueOpen, setQueueOpen] = useState(false);
 	const [lyricsOpen, setLyricsOpen] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
-	const hlsRef = useRef<Hls | null>(null);
+	const hlsRef = useRef<{ generation: number; instance: Hls } | null>(null);
 	const loadGeneration = useRef(0);
 	const failedSourceRef = useRef<{
 		entryId: string;
@@ -179,6 +179,15 @@ export function AudioPlayerProvider({
 	const playStartPromises = useRef(new Map<string, Promise<void>>());
 	const playStartCompleted = useRef(new Set<string>());
 	const playStartGeneration = useRef(0);
+
+	const releaseHls = useCallback((generation?: number) => {
+		const owner = hlsRef.current;
+		if (!owner || (generation !== undefined && owner.generation !== generation))
+			return;
+		// Revoke ownership before destroy: it can dispatch events synchronously.
+		hlsRef.current = null;
+		owner.instance.destroy();
+	}, []);
 
 	const invalidatePlayAttempt = useCallback(() => {
 		playAttemptGeneration.current += 1;
@@ -449,8 +458,10 @@ export function AudioPlayerProvider({
 		failedSourceRef.current = null;
 		let active = true;
 		let accessRefreshTimer: number | undefined;
-		hlsRef.current?.destroy();
-		hlsRef.current = null;
+		const ownsHls = (instance: Hls) =>
+			active &&
+			generation === loadGeneration.current &&
+			hlsRef.current?.instance === instance;
 		if (!audio || !entry || entry.id !== currentEntryId) {
 			if (audio) {
 				audio.pause();
@@ -544,18 +555,19 @@ export function AudioPlayerProvider({
 					}
 					if (shouldPlay) attemptPlay(entry);
 				};
-				hlsRef.current?.destroy();
-				hlsRef.current = null;
+				releaseHls(generation);
 				if (
 					/\.m3u8(?:\?|$)/i.test(nextUrl) &&
 					shouldUseHlsJs() &&
 					Hls.isSupported()
 				) {
 					const hls = new Hls({ enableWorker: true });
-					hlsRef.current = hls;
-					hls.on(Hls.Events.MANIFEST_PARSED, restorePositionAndPlay);
+					hlsRef.current = { generation, instance: hls };
+					hls.on(Hls.Events.MANIFEST_PARSED, () => {
+						if (ownsHls(hls)) restorePositionAndPlay();
+					});
 					hls.on(Hls.Events.ERROR, (_event, data) => {
-						if (active && data.fatal && generation === loadGeneration.current)
+						if (data.fatal && ownsHls(hls))
 							setError("Audio stream could not be loaded.");
 					});
 					hls.loadSource(nextUrl);
@@ -608,13 +620,14 @@ export function AudioPlayerProvider({
 				audio.preload = "metadata";
 				if (/\.m3u8(?:\?|$)/i.test(url) && shouldUseHlsJs() && Hls.isSupported()) {
 					const hls = new Hls({ enableWorker: true });
-					hlsRef.current = hls;
+					hlsRef.current = { generation, instance: hls };
 					hls.once(Hls.Events.MANIFEST_PARSED, () => {
+						if (!ownsHls(hls)) return;
 						applyStartPosition();
 						playWhenRequested();
 					});
 					hls.on(Hls.Events.ERROR, (_event, data) => {
-						if (active && data.fatal && generation === loadGeneration.current)
+						if (data.fatal && ownsHls(hls))
 							setError("Audio stream could not be loaded.");
 					});
 					hls.loadSource(url);
@@ -644,6 +657,7 @@ export function AudioPlayerProvider({
 			});
 		return () => {
 			active = false;
+			releaseHls(generation);
 			if (accessRefreshTimer !== undefined)
 				window.clearTimeout(accessRefreshTimer);
 			invalidatePlayAttempt();
@@ -652,7 +666,14 @@ export function AudioPlayerProvider({
 			audio.removeAttribute("src");
 			audio.load();
 		};
-	}, [attemptPlay, currentEntryId, invalidatePlayAttempt, session, sourceRetry]);
+	}, [
+		attemptPlay,
+		currentEntryId,
+		invalidatePlayAttempt,
+		releaseHls,
+		session,
+		sourceRetry,
+	]);
 
 	const makeEntries = useCallback((tracks: MediaItem[]) => {
 		return uniqueTracks(tracks).map((track) => {
@@ -996,8 +1017,7 @@ export function AudioPlayerProvider({
 		shuffleHistoryRef.current = [];
 		pendingStartPositionRef.current = null;
 		loadGeneration.current += 1;
-		hlsRef.current?.destroy();
-		hlsRef.current = null;
+		releaseHls();
 		const audio = audioRef.current;
 		if (audio) {
 			audio.pause();
@@ -1017,7 +1037,7 @@ export function AudioPlayerProvider({
 		playStartGeneration.current += 1;
 		playStartPromises.current.clear();
 		playStartCompleted.current.clear();
-	}, [invalidatePlayAttempt]);
+	}, [invalidatePlayAttempt, releaseHls]);
 
 	const toggleLyrics = useCallback(() => {
 		setLyricsOpen((current) => !current);

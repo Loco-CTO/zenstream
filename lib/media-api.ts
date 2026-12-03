@@ -1773,10 +1773,13 @@ export async function refreshPlaybackAccess(
 export async function getPlaybackSource(
 	session: AuthSession,
 	itemId: string,
+	signal?: AbortSignal,
 ): Promise<MediaSource> {
 	const response = await catalogRequest<
 		Record<string, unknown> & { streams?: Array<Record<string, unknown>> }
-	>(session, `/api/playback/items/${encodeURIComponent(itemId)}/source`);
+	>(session, `/api/playback/items/${encodeURIComponent(itemId)}/source`, {
+		signal,
+	});
 	return mediaSourceFromPayload(response, itemId);
 }
 

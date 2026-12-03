@@ -92,6 +92,8 @@ type Props = {
 	 * replace a source while it is becoming playable.
 	 */
 	deferPlaybackNegotiation?: boolean;
+	onAcceptInitialViewer?: () => void;
+	onRetryInitialPlayback?: () => void;
 	watchHistoryEnabled?: boolean;
 	watchHistoryLoaded?: boolean;
 	onClose: () => void;
@@ -560,6 +562,8 @@ export function VideoPlayer({
 	initialSubtitleStreamIndex,
 	initialStreams,
 	deferPlaybackNegotiation = false,
+	onAcceptInitialViewer,
+	onRetryInitialPlayback,
 	fullscreenHostRef,
 	watchHistoryEnabled = true,
 	watchHistoryLoaded = false,
@@ -711,6 +715,9 @@ export function VideoPlayer({
 		ranges: Array<[number, number]>;
 	}>({ itemId: item.Id, loadId: 0, ranges: [] });
 	const [error, setError] = useState("");
+	const playbackError = onRetryInitialPlayback
+		? mediaPlaybackFailedMessage
+		: error;
 	const [buffering, setBuffering] = useState(true);
 	const [controlsVisible, setControlsVisible] = useState(true);
 	const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1047,6 +1054,18 @@ export function VideoPlayer({
 			endViewer();
 		};
 	}, [session, viewerSessionId]);
+	useEffect(() => {
+		if (
+			viewerSessionId &&
+			viewerSessionId === initialStreams?.source?.viewerSessionId
+		)
+			onAcceptInitialViewer?.();
+	}, [
+		initialStreams?.source?.viewerSessionId,
+		onAcceptInitialViewer,
+		viewerSessionId,
+	]);
+
 	const reportCurrentProgress = useCallback(
 		(video: HTMLVideoElement | null) => {
 			if (!watchHistoryEnabled) return;
@@ -1252,6 +1271,11 @@ export function VideoPlayer({
 		},
 		[cancelPendingBufferingReport, item.Id],
 	);
+	useEffect(() => {
+		if (onRetryInitialPlayback)
+			releaseSyncplayPresence("initial playback negotiation failed");
+	}, [onRetryInitialPlayback, releaseSyncplayPresence]);
+
 	const failPlayback = useCallback(
 		(reason: string, diagnostics?: Record<string, unknown>) => {
 			clearMediaWaitTimers();
@@ -3791,22 +3815,32 @@ export function VideoPlayer({
 							</div>
 						</div>
 					)}
-					{(buffering || syncplayWaitingForMembers(syncplay.active, item.Id)) && (
-						<div
-							data-testid="player-loading"
-							className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 p-4 shadow-xl backdrop-blur-md"
-							role="status"
-							aria-label="Loading"
-						>
-							<LoaderCircle className="h-8 w-8 animate-spin text-white/85 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
-						</div>
-					)}
-					{error && (
+					{!onRetryInitialPlayback &&
+						(buffering || syncplayWaitingForMembers(syncplay.active, item.Id)) && (
+							<div
+								data-testid="player-loading"
+								className="pointer-events-none absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 p-4 shadow-xl backdrop-blur-md"
+								role="status"
+								aria-label="Loading"
+							>
+								<LoaderCircle className="h-8 w-8 animate-spin text-white/85 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
+							</div>
+						)}
+					{playbackError && (
 						<div
 							role="alert"
-							className="absolute left-1/2 top-1/2 flex -translate-x-1/2 flex-col items-center gap-3 rounded bg-black/70 px-4 py-3 text-sm text-red-200"
+							className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded bg-black/70 px-4 py-3 text-center text-sm text-red-200"
 						>
-							<p>{error}</p>
+							<p>{playbackError}</p>
+							{onRetryInitialPlayback && (
+								<button
+									type="button"
+									className="rounded-full bg-white px-4 py-2 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+									onClick={onRetryInitialPlayback}
+								>
+									{t("retry")}
+								</button>
+							)}
 						</div>
 					)}
 					<SkipMarkerActions
@@ -4170,12 +4204,21 @@ export function VideoPlayer({
 						</button>
 						{timeline}
 					</div>
-					{error && (
+					{playbackError && (
 						<div
 							role="alert"
-							className="pointer-events-none absolute inset-x-2 top-14 text-center text-xs text-red-200"
+							className="pointer-events-none absolute inset-x-2 top-14 z-20 grid justify-items-center gap-1 bg-black/70 text-center text-xs text-red-200"
 						>
-							{error}
+							<p>{playbackError}</p>
+							{onRetryInitialPlayback && (
+								<button
+									type="button"
+									className="pointer-events-auto rounded-full bg-white px-3 py-1 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+									onClick={onRetryInitialPlayback}
+								>
+									{t("retry")}
+								</button>
+							)}
 						</div>
 					)}
 				</>

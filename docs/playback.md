@@ -16,6 +16,7 @@ The Watch History account preference controls playback reporting, not the active
 - Audio sound preferences are browser-local and stored separately from video sound preferences. They do not belong in Orchestrator account preferences.
 - Music artwork colors and artist/release credits use the shared helpers in `lib/music.ts` and the existing authenticated artwork routes.
 - Removing the current entry selects its replacement without changing whether playback is playing or paused.
+- If source negotiation fails, an explicit Play retries the current entry without rebuilding the queue. A browser gesture restriction still offers Resume for the existing source.
 
 ## Video behavior
 

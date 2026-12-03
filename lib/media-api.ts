@@ -1997,9 +1997,16 @@ export async function waitForPlaybackReady(
 	let latest: PlaybackSessionStatus | undefined;
 	while (Date.now() <= deadline) {
 		latest = await getPlaybackSessionStatus(session, sessionId);
-		if (latest.sessionState === "ready" && latest.playlistReady !== false)
+		// Short transcodes can finish between polls while their playlist remains
+		// playable. Unlike "ready", "completed" alone is not proof of a playlist.
+		if (
+			(latest.sessionState === "ready" && latest.playlistReady !== false) ||
+			(latest.sessionState === "completed" && latest.playlistReady === true)
+		)
 			return latest;
-		if (["failed", "stopping", "expired"].includes(latest.sessionState)) {
+		if (
+			["failed", "stopping", "expired", "completed"].includes(latest.sessionState)
+		) {
 			throw new Error(
 				latest.errorCode
 					? `${latest.errorCode}: ${latest.errorDetail ?? "Playback session failed."}`

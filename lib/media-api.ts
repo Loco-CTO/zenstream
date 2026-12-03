@@ -168,6 +168,7 @@ export interface MediaSource {
 	viewerSessionId?: string;
 	startPositionSeconds?: number;
 	actualStartPositionSeconds?: number;
+	durationSeconds?: number;
 	accessExpiresIn?: number;
 	playbackAccessMode?: "lease-v1";
 	playbackLeaseToken?: string;
@@ -741,6 +742,11 @@ let artworkTicket: {
 	sessionKey: string;
 } | null = null;
 
+let artworkTicketInFlight: {
+	sessionKey: string;
+	request: Promise<string | null>;
+} | null = null;
+
 function resourceSessionKey(session: AuthSession | null | undefined) {
 	return session ? `${session.userId}:${session.token || "browser-cookie"}` : "";
 }
@@ -749,6 +755,7 @@ export function clearMediaClientSession() {
 	clearMediaClientCache(undefined, { abortInFlight: true });
 	resourceTicket = null;
 	artworkTicket = null;
+	artworkTicketInFlight = null;
 }
 
 export async function revokeAuthSession(session: AuthSession): Promise<void> {
@@ -832,12 +839,33 @@ export async function primeResourceTicket(
 export async function primeArtworkTicket(
 	session: AuthSession,
 ): Promise<string | null> {
+	const sessionKey = resourceSessionKey(session);
 	if (
-		artworkTicket &&
-		artworkTicket.sessionKey === resourceSessionKey(session) &&
+		artworkTicket?.sessionKey === sessionKey &&
 		artworkTicket.expiresAt > Date.now() + 30_000
 	)
 		return artworkTicket.value;
+	if (artworkTicketInFlight?.sessionKey === sessionKey)
+		return artworkTicketInFlight.request;
+
+	const request = fetchArtworkTicket(session)
+		.then((ticket) => {
+			// Ignore results from before logout or after a different session
+			// started priming. An obsolete result must not repaint the artwork.
+			if (!ticket || artworkTicketInFlight?.request !== request) return null;
+			artworkTicket = { ...ticket, sessionKey };
+			if (typeof window !== "undefined")
+				window.dispatchEvent(new Event("zenstream:artwork-ticket"));
+			return ticket.value;
+		})
+		.finally(() => {
+			if (artworkTicketInFlight?.request === request) artworkTicketInFlight = null;
+		});
+	artworkTicketInFlight = { sessionKey, request };
+	return request;
+}
+
+async function fetchArtworkTicket(session: AuthSession) {
 	try {
 		const response = await authenticatedFetch(
 			session,
@@ -857,14 +885,7 @@ export async function primeArtworkTicket(
 				: typeof payload.expiresIn === "number"
 					? Date.now() + payload.expiresIn * 1000
 					: Date.now() + 7 * 24 * 60 * 60_000;
-		artworkTicket = {
-			value: payload.ticket,
-			expiresAt,
-			sessionKey: resourceSessionKey(session),
-		};
-		if (typeof window !== "undefined")
-			window.dispatchEvent(new Event("zenstream:artwork-ticket"));
-		return payload.ticket;
+		return { value: payload.ticket, expiresAt };
 	} catch {
 		return null;
 	}
@@ -1659,6 +1680,8 @@ export async function getPlaybackInfo(
 		sessionId?: string;
 		viewerSessionId?: string;
 		startPositionSeconds?: number;
+		actualStartPositionSeconds?: number;
+		durationSeconds?: number;
 		accessExpiresIn?: number;
 		playbackAccessMode?: "lease-v1";
 		playbackLeaseToken?: string;
@@ -1695,6 +1718,8 @@ export async function getPlaybackInfo(
 		sessionId: response.sessionId,
 		viewerSessionId: response.viewerSessionId,
 		startPositionSeconds: response.startPositionSeconds ?? 0,
+		actualStartPositionSeconds: response.actualStartPositionSeconds,
+		durationSeconds: response.durationSeconds,
 		accessExpiresIn: response.accessExpiresIn,
 		playbackAccessMode: response.playbackAccessMode,
 		playbackLeaseToken: response.playbackLeaseToken,
@@ -1773,10 +1798,13 @@ export async function refreshPlaybackAccess(
 export async function getPlaybackSource(
 	session: AuthSession,
 	itemId: string,
+	signal?: AbortSignal,
 ): Promise<MediaSource> {
 	const response = await catalogRequest<
 		Record<string, unknown> & { streams?: Array<Record<string, unknown>> }
-	>(session, `/api/playback/items/${encodeURIComponent(itemId)}/source`);
+	>(session, `/api/playback/items/${encodeURIComponent(itemId)}/source`, {
+		signal,
+	});
 	return mediaSourceFromPayload(response, itemId);
 }
 
@@ -1878,6 +1906,8 @@ function mediaSourceFromPayload(
 		| "sessionState"
 		| "sessionId"
 		| "startPositionSeconds"
+		| "actualStartPositionSeconds"
+		| "durationSeconds"
 		| "viewerSessionId"
 		| "accessExpiresIn"
 		| "playbackAccessMode"
@@ -1967,9 +1997,16 @@ export async function waitForPlaybackReady(
 	let latest: PlaybackSessionStatus | undefined;
 	while (Date.now() <= deadline) {
 		latest = await getPlaybackSessionStatus(session, sessionId);
-		if (latest.sessionState === "ready" && latest.playlistReady !== false)
+		// Short transcodes can finish between polls while their playlist remains
+		// playable. Unlike "ready", "completed" alone is not proof of a playlist.
+		if (
+			(latest.sessionState === "ready" && latest.playlistReady !== false) ||
+			(latest.sessionState === "completed" && latest.playlistReady === true)
+		)
 			return latest;
-		if (["failed", "stopping", "expired"].includes(latest.sessionState)) {
+		if (
+			["failed", "stopping", "expired", "completed"].includes(latest.sessionState)
+		) {
 			throw new Error(
 				latest.errorCode
 					? `${latest.errorCode}: ${latest.errorDetail ?? "Playback session failed."}`
@@ -1988,12 +2025,14 @@ export async function getTrickplayInfo(
 	session: AuthSession,
 	itemId: string,
 	sourceId?: string,
+	signal?: AbortSignal,
 ): Promise<TrickplayInfo | undefined> {
 	const params = new URLSearchParams();
 	if (sourceId) params.set("sourceId", sourceId);
 	const response = await catalogRequest<unknown>(
 		session,
 		`/api/playback/items/${encodeURIComponent(itemId)}/trickplay${params.size ? `?${params}` : ""}`,
+		{ signal },
 	);
 	if (!isRecord(response)) return undefined;
 	const nested = isRecord(response.trickplay)
@@ -2088,7 +2127,13 @@ export function preserveTrickplay(
 	source: MediaSource | undefined,
 	previousSource: MediaSource | undefined,
 ) {
-	if (!source || source.Trickplay || !previousSource?.Trickplay) return source;
+	if (
+		!source ||
+		source.Trickplay ||
+		!previousSource?.Trickplay ||
+		source.Id !== previousSource.Id
+	)
+		return source;
 	return { ...source, Trickplay: previousSource.Trickplay };
 }
 
@@ -2285,11 +2330,13 @@ export async function getPlaybackMarkers(
 	session: AuthSession,
 	itemId: string,
 	sourceId?: string,
+	signal?: AbortSignal,
 ): Promise<{ intro?: PlaybackMarker; outro?: PlaybackMarker } | null> {
 	const query = sourceId ? `?sourceId=${encodeURIComponent(sourceId)}` : "";
 	const value = await catalogRequest(
 		session,
 		`/api/playback/items/${encodeURIComponent(itemId)}/segments${query}`,
+		{ signal },
 	);
 	const segments = Array.isArray((value as { segments?: unknown }).segments)
 		? (value as { segments: Array<Record<string, unknown>> }).segments

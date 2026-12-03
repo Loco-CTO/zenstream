@@ -107,6 +107,8 @@ export function SettingsPage({
 		autoplayNextEpisode,
 		autoplayBrowse,
 		useHeroTrailer,
+		musicDataSaver,
+		setMusicDataSaver,
 		setAutoplayNextEpisode,
 		setAutoplayBrowse,
 		setUseHeroTrailer,
@@ -420,6 +422,17 @@ export function SettingsPage({
 										label={t("autoplayNextEpisode")}
 										checked={autoplayNextEpisode}
 										onChange={setAutoplayNextEpisode}
+									/>
+								}
+							/>
+							<SettingsRow
+								label={t("musicDataSaver")}
+								sub={t("musicDataSaverDescription")}
+								right={
+									<Toggle
+										label={t("musicDataSaver")}
+										checked={musicDataSaver}
+										onChange={setMusicDataSaver}
 									/>
 								}
 							/>

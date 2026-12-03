@@ -13,6 +13,7 @@ import {
 	type ReactNode,
 } from "react";
 import {
+	endPlaybackViewer,
 	fetchAudioAlbumData,
 	getPlaybackInfo,
 	playbackUrl,
@@ -21,11 +22,18 @@ import {
 	reportPlayback,
 	refreshPlaybackAccess,
 	savedPlaybackPositionSeconds,
+	supportsMusicDataSaver,
 	setFavorite,
 	type MediaItem,
 	type PlaybackInfo,
 	withPrimaryArtworkFallback,
 } from "@/lib/media-api";
+import { usePlaybackBehaviorPreferences } from "@/components/playback-behavior-preferences-provider";
+import { useI18n } from "@/lib/i18n";
+import {
+	confirmsMusicDataSaver,
+	MUSIC_DATA_SAVER_PROFILE,
+} from "@/lib/music-data-saver";
 import { shouldUseHlsJs } from "@/lib/browser-device-profile";
 import type { AuthSession } from "@/lib/session";
 import {
@@ -101,6 +109,17 @@ type AudioPreferencesUpdate =
 	| Partial<AudioPlayerPreferences>
 	| ((current: AudioPlayerPreferences) => Partial<AudioPlayerPreferences>);
 
+type MusicDataSaverErrorKey =
+	| "musicDataSaverUnsupported"
+	| "musicDataSaverUnconfirmed"
+	| "musicDataSaverFailed";
+
+class MusicDataSaverError extends Error {
+	constructor(readonly key: MusicDataSaverErrorKey) {
+		super(key);
+	}
+}
+
 const AudioPlayerContext = createContext<AudioPlayerContextValue | null>(null);
 
 function newPlaybackInstanceId() {
@@ -138,6 +157,13 @@ export function AudioPlayerProvider({
 	watchHistoryEnabled?: boolean;
 	children: ReactNode;
 }) {
+	const { t } = useI18n();
+	const { musicDataSaver } = usePlaybackBehaviorPreferences();
+	const musicDataSaverRef = useRef(musicDataSaver);
+	useEffect(() => {
+		musicDataSaverRef.current = musicDataSaver;
+	}, [musicDataSaver]);
+
 	const [queue, setQueue] = useState<AudioQueueEntry[]>([]);
 	const [currentIndex, setCurrentIndex] = useState(-1);
 	const [positionSeconds, setPositionSeconds] = useState(0);
@@ -149,12 +175,18 @@ export function AudioPlayerProvider({
 	const { shuffle, volume, muted, loopMode } = preferences;
 	const [isLoading, setIsLoading] = useState(false);
 	const [sourceRetry, setSourceRetry] = useState(0);
-	const [error, setError] = useState<string | null>(null);
+	const [playbackError, setError] = useState<
+		string | MusicDataSaverError | null
+	>(null);
+	const error =
+		playbackError instanceof MusicDataSaverError
+			? t(playbackError.key)
+			: playbackError;
 	const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 	const [queueOpen, setQueueOpen] = useState(false);
 	const [lyricsOpen, setLyricsOpen] = useState(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
-	const hlsRef = useRef<Hls | null>(null);
+	const hlsRef = useRef<{ generation: number; instance: Hls } | null>(null);
 	const loadGeneration = useRef(0);
 	const failedSourceRef = useRef<{
 		entryId: string;
@@ -179,6 +211,15 @@ export function AudioPlayerProvider({
 	const playStartPromises = useRef(new Map<string, Promise<void>>());
 	const playStartCompleted = useRef(new Set<string>());
 	const playStartGeneration = useRef(0);
+
+	const releaseHls = useCallback((generation?: number) => {
+		const owner = hlsRef.current;
+		if (!owner || (generation !== undefined && owner.generation !== generation))
+			return;
+		// Revoke ownership before destroy: it can dispatch events synchronously.
+		hlsRef.current = null;
+		owner.instance.destroy();
+	}, []);
 
 	const invalidatePlayAttempt = useCallback(() => {
 		playAttemptGeneration.current += 1;
@@ -449,8 +490,10 @@ export function AudioPlayerProvider({
 		failedSourceRef.current = null;
 		let active = true;
 		let accessRefreshTimer: number | undefined;
-		hlsRef.current?.destroy();
-		hlsRef.current = null;
+		const ownsHls = (instance: Hls) =>
+			active &&
+			generation === loadGeneration.current &&
+			hlsRef.current?.instance === instance;
 		if (!audio || !entry || entry.id !== currentEntryId) {
 			if (audio) {
 				audio.pause();
@@ -544,18 +587,19 @@ export function AudioPlayerProvider({
 					}
 					if (shouldPlay) attemptPlay(entry);
 				};
-				hlsRef.current?.destroy();
-				hlsRef.current = null;
+				releaseHls(generation);
 				if (
 					/\.m3u8(?:\?|$)/i.test(nextUrl) &&
 					shouldUseHlsJs() &&
 					Hls.isSupported()
 				) {
 					const hls = new Hls({ enableWorker: true });
-					hlsRef.current = hls;
-					hls.on(Hls.Events.MANIFEST_PARSED, restorePositionAndPlay);
+					hlsRef.current = { generation, instance: hls };
+					hls.on(Hls.Events.MANIFEST_PARSED, () => {
+						if (ownsHls(hls)) restorePositionAndPlay();
+					});
 					hls.on(Hls.Events.ERROR, (_event, data) => {
-						if (active && data.fatal && generation === loadGeneration.current)
+						if (data.fatal && ownsHls(hls))
 							setError("Audio stream could not be loaded.");
 					});
 					hls.loadSource(nextUrl);
@@ -594,12 +638,44 @@ export function AudioPlayerProvider({
 		const playWhenRequested = () => {
 			if (isCurrentLoad() && shouldPlayRef.current) attemptPlay(entry);
 		};
-		void getPlaybackInfo(session, entry.track.Id, {
-			startPositionSeconds: startPosition,
-		})
-			.then((playback) => {
+		// Snapshot this preference at source start. Toggling it must not reload
+		// media that already belongs to the current queue entry.
+		const dataSaver = musicDataSaverRef.current;
+		const capabilityCheck = dataSaver ? new AbortController() : undefined;
+		let dataSaverViewerId: string | undefined;
+		const retireDataSaverViewer = () => {
+			const viewerId = dataSaverViewerId;
+			dataSaverViewerId = undefined;
+			if (viewerId)
+				void endPlaybackViewer(session, viewerId).catch(() => undefined);
+		};
+		const negotiate = async () => {
+			if (capabilityCheck) {
+				const supported = await supportsMusicDataSaver(
+					session,
+					capabilityCheck.signal,
+				);
 				if (!isCurrentLoad()) return;
+				if (!supported) throw new MusicDataSaverError("musicDataSaverUnsupported");
+			}
+			return getPlaybackInfo(session, entry.track.Id, {
+				startPositionSeconds: startPosition,
+				...(dataSaver && { audioStreamingProfile: MUSIC_DATA_SAVER_PROFILE }),
+			});
+		};
+		void negotiate()
+			.then((playback) => {
+				if (!playback) return;
+				if (dataSaver)
+					dataSaverViewerId =
+						playback.source?.viewerSessionId ?? playback.viewerSessionId;
+				if (!isCurrentLoad()) {
+					retireDataSaverViewer();
+					return;
+				}
 				const url = playbackUrl(playback.source);
+				if (dataSaver && !confirmsMusicDataSaver(playback, url))
+					throw new MusicDataSaverError("musicDataSaverUnconfirmed");
 				scheduleAccessRenewal(
 					playback,
 					playback.accessExpiresIn ?? playback.source?.accessExpiresIn ?? 15 * 60,
@@ -608,13 +684,14 @@ export function AudioPlayerProvider({
 				audio.preload = "metadata";
 				if (/\.m3u8(?:\?|$)/i.test(url) && shouldUseHlsJs() && Hls.isSupported()) {
 					const hls = new Hls({ enableWorker: true });
-					hlsRef.current = hls;
+					hlsRef.current = { generation, instance: hls };
 					hls.once(Hls.Events.MANIFEST_PARSED, () => {
+						if (!ownsHls(hls)) return;
 						applyStartPosition();
 						playWhenRequested();
 					});
 					hls.on(Hls.Events.ERROR, (_event, data) => {
-						if (active && data.fatal && generation === loadGeneration.current)
+						if (data.fatal && ownsHls(hls))
 							setError("Audio stream could not be loaded.");
 					});
 					hls.loadSource(url);
@@ -628,22 +705,25 @@ export function AudioPlayerProvider({
 				setIsLoading(false);
 			})
 			.catch((loadError) => {
-				if (
-					!active ||
-					generation !== loadGeneration.current ||
-					queueRef.current[currentIndexRef.current]?.id !== entry.id
-				)
-					return;
+				retireDataSaverViewer();
+				if (!isCurrentLoad()) return;
 				failedSourceRef.current = { entryId: entry.id, retrying: false };
 				setIsLoading(false);
 				setError(
-					loadError instanceof Error
-						? loadError.message
-						: "Audio could not be loaded.",
+					loadError instanceof MusicDataSaverError
+						? loadError
+						: dataSaver
+							? new MusicDataSaverError("musicDataSaverFailed")
+							: loadError instanceof Error
+								? loadError.message
+								: "Audio could not be loaded.",
 				);
 			});
 		return () => {
 			active = false;
+			capabilityCheck?.abort();
+			releaseHls(generation);
+			retireDataSaverViewer();
 			if (accessRefreshTimer !== undefined)
 				window.clearTimeout(accessRefreshTimer);
 			invalidatePlayAttempt();
@@ -652,7 +732,14 @@ export function AudioPlayerProvider({
 			audio.removeAttribute("src");
 			audio.load();
 		};
-	}, [attemptPlay, currentEntryId, invalidatePlayAttempt, session, sourceRetry]);
+	}, [
+		attemptPlay,
+		currentEntryId,
+		invalidatePlayAttempt,
+		releaseHls,
+		session,
+		sourceRetry,
+	]);
 
 	const makeEntries = useCallback((tracks: MediaItem[]) => {
 		return uniqueTracks(tracks).map((track) => {
@@ -996,8 +1083,7 @@ export function AudioPlayerProvider({
 		shuffleHistoryRef.current = [];
 		pendingStartPositionRef.current = null;
 		loadGeneration.current += 1;
-		hlsRef.current?.destroy();
-		hlsRef.current = null;
+		releaseHls();
 		const audio = audioRef.current;
 		if (audio) {
 			audio.pause();
@@ -1017,7 +1103,7 @@ export function AudioPlayerProvider({
 		playStartGeneration.current += 1;
 		playStartPromises.current.clear();
 		playStartCompleted.current.clear();
-	}, [invalidatePlayAttempt]);
+	}, [invalidatePlayAttempt, releaseHls]);
 
 	const toggleLyrics = useCallback(() => {
 		setLyricsOpen((current) => !current);

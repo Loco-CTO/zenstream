@@ -171,15 +171,42 @@ describe("PlayerPage playback startup", () => {
 		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 	});
 
+	let restoreFrameApi: (() => void) | undefined;
+	function installFrameApi() {
+		const prototype = HTMLVideoElement.prototype;
+		const methods = [
+			"requestVideoFrameCallback",
+			"cancelVideoFrameCallback",
+		] as const;
+		const original = methods.map((method) =>
+			Object.getOwnPropertyDescriptor(prototype, method),
+		);
+		methods.forEach((method) =>
+			Object.defineProperty(prototype, method, {
+				value: () => 0,
+				configurable: true,
+				writable: true,
+			}),
+		);
+		restoreFrameApi = () =>
+			methods.forEach((method, i) => {
+				const descriptor = original[i];
+				if (descriptor) Object.defineProperty(prototype, method, descriptor);
+				else Reflect.deleteProperty(prototype, method);
+			});
+	}
 	let restoreFullscreenApi: (() => void) | undefined;
 
 	afterEach(() => {
 		restoreFullscreenApi?.();
 		restoreFullscreenApi = undefined;
 		window.localStorage.removeItem(playbackBehaviorStorageKey(session.userId));
+		window.sessionStorage.clear();
 		Reflect.deleteProperty(window, "__ZENSTREAM_RUNTIME_CONFIG__");
 		Reflect.deleteProperty(navigator, "connection");
 		vi.restoreAllMocks();
+		restoreFrameApi?.();
+		restoreFrameApi = undefined;
 	});
 
 	function mockFullscreenApi() {
@@ -282,6 +309,155 @@ describe("PlayerPage playback startup", () => {
 			</I18nProvider>
 		);
 	}
+
+	function frameCallbacks() {
+		installFrameApi();
+		const callbacks: VideoFrameRequestCallback[] = [];
+		const request = vi
+			.spyOn(HTMLVideoElement.prototype, "requestVideoFrameCallback")
+			.mockImplementation((callback) => {
+				callbacks.push(callback);
+				return callbacks.length;
+			});
+		const cancel = vi
+			.spyOn(HTMLVideoElement.prototype, "cancelVideoFrameCallback")
+			.mockImplementation(() => undefined);
+		return { callbacks, request, cancel };
+	}
+
+	function diagnosticsMenu(view: ReturnType<typeof render>, show: boolean) {
+		fireEvent.click(view.getByRole("button", { name: "Settings" }));
+		fireEvent.click(
+			view.getByRole("button", {
+				name: show ? "Show diagnostics" : "Hide diagnostics",
+			}),
+		);
+	}
+
+	it("does not collect after a late opt-in until the next new start, and only stores the toggle", async () => {
+		mocks.active = null;
+		const frame = frameCallbacks();
+		const view = render(playbackPage());
+		await waitFor(() =>
+			expect(view.container.querySelector("video")?.src).toContain(
+				"/media/item-1.mp4",
+			),
+		);
+		expect(view.queryByTestId("player-debug-panel")).toBeNull();
+		expect(frame.request).not.toHaveBeenCalled();
+		diagnosticsMenu(view, true);
+		expect(view.getByTestId("player-debug-panel")).toHaveTextContent(
+			"Startup timings will be available on the next start or retry",
+		);
+		expect(frame.request).not.toHaveBeenCalled();
+
+		view.unmount();
+		const next = render(playbackPage());
+		await waitFor(() => expect(frame.request).toHaveBeenCalledOnce());
+		const panel = next.getByTestId("player-startup-diagnostics");
+		expect(panel).toHaveTextContent("Startup outcomepending");
+		expect(panel).toHaveTextContent("Startup transportnative media");
+		expect(panel).toHaveTextContent(/Negotiation\d+ ms/);
+		expect(panel).toHaveTextContent(/Source readiness\d+ ms/);
+		fireEvent.loadedData(next.container.querySelector("video")!);
+		expect(panel).toHaveTextContent(
+			"First presented frame (browser callback)Unavailable",
+		);
+		const now = performance.now();
+		act(() =>
+			frame.callbacks[0]?.(now, {
+				presentationTime: now,
+				presentedFrames: 1,
+			} as VideoFrameCallbackMetadata),
+		);
+		expect(panel).toHaveTextContent("Startup outcomestarted");
+		expect(panel).toHaveTextContent(
+			/First presented frame \(browser callback\)\d+ ms/,
+		);
+		expect(panel).not.toHaveTextContent(/item-1|source-1|\.mp4|Alex|token/);
+		expect(
+			[...Array(window.sessionStorage.length)].map((_, i) =>
+				window.sessionStorage.getItem(window.sessionStorage.key(i)!),
+			),
+		).toEqual(["1"]);
+	});
+
+	it("labels loadeddata as a fallback rather than a presented frame", async () => {
+		mocks.active = null;
+		installFrameApi();
+		const disabled = vi
+			.spyOn(HTMLVideoElement.prototype, "requestVideoFrameCallback")
+			.mockImplementation(() => {
+				throw new Error("unavailable");
+			});
+		window.sessionStorage.setItem("zenstream:video-diagnostics:enabled", "1");
+		const view = render(playbackPage());
+		await waitFor(() => expect(disabled).toHaveBeenCalledOnce());
+		fireEvent.loadedData(view.container.querySelector("video")!);
+		const panel = view.getByTestId("player-startup-diagnostics");
+		expect(panel).toHaveTextContent(
+			/First loaded frame \(fallback; not presentation\)\d+ ms/,
+		);
+		expect(panel).not.toHaveTextContent("First presented frame");
+	});
+
+	it("records a safe HLS readiness failure without loading its video", async () => {
+		mocks.active = null;
+		window.sessionStorage.setItem("zenstream:video-diagnostics:enabled", "1");
+		const frame = frameCallbacks();
+		mocks.getPlaybackInfo.mockResolvedValueOnce({
+			source: {
+				...negotiatedSource,
+				url: "/media/private-name.m3u8?access=synthetic-secret",
+				sessionId: "private-worker",
+				sessionState: "starting",
+				mode: "video-transcode",
+			},
+		});
+		mocks.waitForPlaybackReady.mockRejectedValueOnce(
+			new Error("Server path was /private/file.mkv"),
+		);
+		const view = render(playbackPage());
+		await waitFor(() =>
+			expect(view.getByTestId("player-startup-diagnostics")).toHaveTextContent(
+				"Startup outcomesource readiness failed",
+			),
+		);
+		const panel = view.getByTestId("player-startup-diagnostics");
+		expect(panel).toHaveTextContent(/Source readiness\d+ ms/);
+		expect(panel).toHaveTextContent(
+			"First presented frame (browser callback)Unavailable",
+		);
+		expect(panel).not.toHaveTextContent(/private|secret/);
+		expect(frame.request).not.toHaveBeenCalled();
+	});
+
+	it("cleans up the first-frame callback on a new media generation and ignores its late invocation", async () => {
+		mocks.active = null;
+		window.sessionStorage.setItem("zenstream:video-diagnostics:enabled", "1");
+		const frame = frameCallbacks();
+		const view = render(playbackPage());
+		await waitFor(() => expect(frame.request).toHaveBeenCalledOnce());
+		mocks.searchParams = new URLSearchParams("audio=3&subtitle=off");
+		view.rerender(playbackPage());
+		await waitFor(() => expect(frame.request).toHaveBeenCalledTimes(2));
+		expect(frame.cancel).toHaveBeenCalledWith(1);
+
+		act(() =>
+			frame.callbacks[0]?.(performance.now(), {
+				presentationTime: performance.now(),
+			} as VideoFrameCallbackMetadata),
+		);
+		expect(view.getByTestId("player-startup-diagnostics")).toHaveTextContent(
+			"Startup outcomepending",
+		);
+		diagnosticsMenu(view, false);
+		expect(frame.cancel).toHaveBeenCalledWith(2);
+		expect(view.queryByTestId("player-debug-panel")).toBeNull();
+		expect(
+			window.sessionStorage.getItem("zenstream:video-diagnostics:enabled"),
+		).toBeNull();
+	});
 
 	let profileFixtureId = 0;
 
@@ -468,10 +644,12 @@ describe("PlayerPage playback startup", () => {
 					delete response.videoStreamingProfile;
 				mocks.getPlaybackInfo.mockResolvedValueOnce(response);
 			}
-			if (failure === "worker readiness")
+			if (failure === "worker readiness") {
+				window.sessionStorage.setItem("zenstream:video-diagnostics:enabled", "1");
 				mocks.waitForPlaybackReady.mockRejectedValueOnce(
 					new Error("Worker failed."),
 				);
+			}
 			const view = render(playbackPage());
 			const retry = await view.findByRole("button", {
 				name: "Retry with default quality",
@@ -479,6 +657,14 @@ describe("PlayerPage playback startup", () => {
 			expect(view.getByRole("alert")).toHaveTextContent(
 				"The suggested video quality could not be started.",
 			);
+			if (failure === "worker readiness") {
+				const diagnostics = view.getByTestId("player-startup-diagnostics");
+				expect(diagnostics).toHaveTextContent(
+					"Startup outcomesource readiness failed",
+				);
+				expect(diagnostics).toHaveTextContent(/Source readiness\d+ ms/);
+				expect(diagnostics).not.toHaveTextContent(/profile-viewer|profile-worker/);
+			}
 			expect(view.container.querySelector("video")).not.toHaveAttribute("src");
 			expect(mocks.getPlaybackInfo).toHaveBeenCalledOnce();
 			if (failure !== "negotiation")

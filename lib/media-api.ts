@@ -17,6 +17,7 @@ import {
 	type CatalogItem,
 } from "@/lib/catalog";
 import { selectRandomHeroItems } from "@/lib/media";
+import { MUSIC_DATA_SAVER_PROFILE } from "@/lib/music-data-saver";
 import type { InitialVideoProfile } from "@/lib/initial-video-quality";
 
 export interface AuthResponse {
@@ -272,9 +273,11 @@ export interface TrickplaySheet {
 }
 
 export interface PlaybackInfo {
+	audioStreamingProfile?: string;
+	transport?: string;
+	audioTargetBitrate?: number;
 	source?: MediaSource;
 	videoStreamingProfile?: unknown;
-	transport?: unknown;
 	audioStreamId?: unknown;
 	sessionId?: string;
 	viewerSessionId?: string;
@@ -1661,6 +1664,34 @@ export async function getItem(session: AuthSession, itemId: string) {
 	);
 }
 
+const musicDataSaverCapabilities = new WeakMap<
+	AuthSession,
+	{ origin: string; expiresAt: number }
+>();
+
+export async function supportsMusicDataSaver(
+	session: AuthSession,
+	signal: AbortSignal,
+): Promise<boolean> {
+	const origin = orchestratorBaseUrl();
+	const cached = musicDataSaverCapabilities.get(session);
+	if (cached?.origin === origin && cached.expiresAt > Date.now()) return true;
+	const config = await catalogRequest<{
+		audioStreamingProfiles?: unknown;
+	} | null>(session, "/api/config", { cache: "no-store", signal });
+	const profiles = config?.audioStreamingProfiles;
+	const advertised =
+		Array.isArray(profiles) && profiles.includes(MUSIC_DATA_SAVER_PROFILE);
+	// A later negotiation must still acknowledge the profile, even if a recent
+	// successful discovery is cached to avoid a round trip on every track.
+	if (advertised && !signal.aborted)
+		musicDataSaverCapabilities.set(session, {
+			origin,
+			expiresAt: Date.now() + 60_000,
+		});
+	return advertised;
+}
+
 export async function getPlaybackInfo(
 	session: AuthSession,
 	itemId: string,
@@ -1672,6 +1703,7 @@ export async function getPlaybackInfo(
 		forceTranscoding?: boolean;
 		directPlayOnly?: boolean;
 		requestedMode?: "video-transcode";
+		audioStreamingProfile?: typeof MUSIC_DATA_SAVER_PROFILE;
 		videoStreamingProfile?: InitialVideoProfile;
 	} = {},
 ): Promise<PlaybackInfo> {
@@ -1679,9 +1711,11 @@ export async function getPlaybackInfo(
 	const response = await catalogRequest<{
 		mode: "direct" | "remux" | "audio-transcode" | "video-transcode";
 		videoStreamingProfile?: unknown;
-		transport?: unknown;
 		audioStreamId?: unknown;
 		sessionState?: string;
+		audioStreamingProfile?: string;
+		transport?: string;
+		audioTargetBitrate?: number;
 		source: Record<string, unknown> & {
 			streams?: Array<Record<string, unknown>>;
 		};
@@ -1703,6 +1737,7 @@ export async function getPlaybackInfo(
 			sourceId: options.sourceId,
 			forceTranscoding: options.forceTranscoding === true,
 			requestedMode: options.requestedMode,
+			audioStreamingProfile: options.audioStreamingProfile,
 			videoStreamingProfile: options.videoStreamingProfile,
 			directPlayOnly: options.directPlayOnly === true,
 			containers: profile.directPlayProfiles.flatMap((entry) =>
@@ -1735,10 +1770,16 @@ export async function getPlaybackInfo(
 	});
 	return {
 		source,
+		...(response.audioStreamingProfile !== undefined && {
+			audioStreamingProfile: response.audioStreamingProfile,
+		}),
+		...(response.transport !== undefined && { transport: response.transport }),
+		...(response.audioTargetBitrate !== undefined && {
+			audioTargetBitrate: response.audioTargetBitrate,
+		}),
 		...(options.videoStreamingProfile
 			? {
 					videoStreamingProfile: response.videoStreamingProfile,
-					transport: response.transport,
 					audioStreamId: response.audioStreamId,
 				}
 			: {}),

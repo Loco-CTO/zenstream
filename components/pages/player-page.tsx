@@ -34,6 +34,10 @@ import {
 import type { AuthSession } from "@/lib/session";
 import { useSyncplay } from "@/lib/syncplay";
 import { getLastNonPlayerPath } from "@/lib/player-navigation";
+import {
+	createVideoStartupDiagnostics,
+	type VideoStartupAttempt,
+} from "@/lib/initial-video-diagnostics";
 import { usePlaybackBehaviorPreferences } from "@/components/playback-behavior-preferences-provider";
 import {
 	browserInitialVideoProfile,
@@ -70,6 +74,7 @@ type StartupOutcome =
 			streams: ReturnType<typeof playbackStreams>;
 			tracks: TrackChoice;
 			acceptViewer: () => void;
+			startupAttempt?: VideoStartupAttempt;
 	  };
 
 const DEFAULT_PLAYBACK_PREFERENCE: PlaybackPreference = {
@@ -143,6 +148,7 @@ export function PlayerPage({
 	const [item, setItem] = useState(initialData.item);
 	const [outcome, setOutcome] = useState<StartupOutcome>();
 	const [retry, setRetry] = useState<StartupRetry>();
+	const [startupDiagnostics] = useState(createVideoStartupDiagnostics);
 	const playerItem =
 		item.Type === "Episode" &&
 		!item.SeriesName &&
@@ -195,9 +201,11 @@ export function PlayerPage({
 		const { tracks: retryTracks, sourceId: retrySourceId } = request.retry ?? {};
 		const controller = new AbortController();
 		const { signal } = controller;
+		const attempt = startupDiagnostics.begin();
 		let attemptedTracks: TrackChoice | undefined;
 		let attemptedProfile: InitialVideoProfile | undefined;
 		let attemptedSourceId: string | undefined;
+		let waitingForProfileReadiness = false;
 		// Read connection hints at the start only. A later setting or network
 		// change does not restart an active or in-flight negotiation.
 		const suggestedProfile = request.retry ? undefined : startupVideoProfile();
@@ -247,6 +255,7 @@ export function PlayerPage({
 				// A negotiation POST may already have allocated a viewer even if its
 				// request becomes obsolete. Let the response identify what to retire.
 				// A failed or ambiguous POST is replayed only by an explicit Retry.
+				attempt?.negotiating();
 				const playback = await getPlaybackInfo(session, itemId, {
 					startPositionSeconds,
 					audioStreamId: attemptedTracks.audio,
@@ -259,6 +268,7 @@ export function PlayerPage({
 					retireUnclaimedViewer();
 					return;
 				}
+				attempt?.negotiated();
 				const playbackSourceUrl = playbackUrl(playback.source);
 				if (
 					videoProfile &&
@@ -274,6 +284,7 @@ export function PlayerPage({
 				}
 				let streams = playbackStreams(playback);
 				if (videoProfile && streams.source?.sessionState === "starting") {
+					waitingForProfileReadiness = true;
 					// Do not hand off the viewer until the profiled worker is usable.
 					// The route can then offer the same explicit fallback on a worker
 					// startup failure as on a rejected profile.
@@ -283,6 +294,7 @@ export function PlayerPage({
 						);
 					await waitForPlaybackReady(session, streams.source.sessionId, { signal });
 					if (signal.aborted) return;
+					attempt?.ready();
 					streams = {
 						...streams,
 						source: { ...streams.source, sessionState: "ready" },
@@ -292,6 +304,7 @@ export function PlayerPage({
 					request,
 					status: "ready",
 					streams,
+					startupAttempt: attempt,
 					tracks:
 						retryTracks ??
 						(videoProfile ? attemptedTracks : selectedStreams(streams)),
@@ -302,7 +315,14 @@ export function PlayerPage({
 			})
 			.catch(() => {
 				retireUnclaimedViewer();
-				if (!signal.aborted)
+				if (!signal.aborted) {
+					attempt?.finish(
+						waitingForProfileReadiness
+							? "source readiness failed"
+							: attemptedTracks
+								? "negotiation failed"
+								: "source lookup failed",
+					);
 					setOutcome({
 						request,
 						status: "failed",
@@ -310,13 +330,15 @@ export function PlayerPage({
 						profileFailed: attemptedProfile !== undefined,
 						sourceId: attemptedSourceId ?? retrySourceId,
 					});
+				}
 			});
 
 		return () => {
 			controller.abort();
+			attempt?.finish("replaced");
 			retireUnclaimedViewer();
 		};
-	}, [request]);
+	}, [request, startupDiagnostics]);
 
 	const player = (
 		<VideoPlayer
@@ -344,6 +366,8 @@ export function PlayerPage({
 			// another request while the route-level streams are still arriving.
 			deferPlaybackNegotiation
 			initialStreams={ready?.streams}
+			startupDiagnostics={startupDiagnostics}
+			initialStartupAttempt={ready?.startupAttempt}
 			onAcceptInitialViewer={ready?.acceptViewer}
 			initialVideoProfileFailed={
 				current?.status === "failed" && current.profileFailed

@@ -79,6 +79,17 @@ import {
 	type VideoPlayerPreferences,
 } from "@/lib/player-preferences";
 
+import {
+	readVideoDiagnosticsEnabled,
+	subscribeVideoDiagnosticsEnabled,
+	writeVideoDiagnosticsEnabled,
+	type VideoStartupAttempt,
+	type VideoStartupDiagnostics,
+} from "@/lib/initial-video-diagnostics";
+import { VideoStartupDiagnosticsPanel } from "@/components/player/video-startup-diagnostics";
+
+const videoDiagnosticsServerSnapshot = () => false;
+
 type Props = {
 	item: MediaItem;
 	session: AuthSession;
@@ -86,6 +97,8 @@ type Props = {
 	initialAudioStreamId?: number;
 	initialSubtitleStreamIndex?: number | null;
 	initialStreams?: ReturnType<typeof playbackStreams>;
+	startupDiagnostics?: VideoStartupDiagnostics;
+	initialStartupAttempt?: VideoStartupAttempt;
 	/**
 	 * The route-level player owns the initial negotiation. Waiting for those
 	 * streams avoids a second request that can race the parent's result and
@@ -562,6 +575,8 @@ export function VideoPlayer({
 	initialAudioStreamId,
 	initialSubtitleStreamIndex,
 	initialStreams,
+	startupDiagnostics,
+	initialStartupAttempt,
 	deferPlaybackNegotiation = false,
 	onAcceptInitialViewer,
 	onRetryInitialPlayback,
@@ -614,6 +629,11 @@ export function VideoPlayer({
 	const qualityRequestRef = useRef(0);
 	const sourceRef = useRef<MediaSource | undefined>(initialStreams?.source);
 	const initialStreamsRef = useRef(initialStreams);
+	const initialStartupSourceRef = useRef<{
+		source: MediaSource;
+		attempt: VideoStartupAttempt;
+	} | null>(null);
+	const mediaStartupRef = useRef<VideoStartupAttempt | undefined>(undefined);
 	const fallbackUsedRef = useRef(false);
 	const resumeTimeRef = useRef<number | null>(null);
 	const resumePlayingRef = useRef<boolean | null>(null);
@@ -666,7 +686,11 @@ export function VideoPlayer({
 	>("root");
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false);
-	const [debugOpen, setDebugOpen] = useState(false);
+	const debugOpen = useSyncExternalStore(
+		subscribeVideoDiagnosticsEnabled,
+		readVideoDiagnosticsEnabled,
+		videoDiagnosticsServerSnapshot,
+	);
 	const [debugStats, setDebugStats] = useState({
 		manifestParsed: false,
 		fragmentsRequested: 0,
@@ -1152,6 +1176,8 @@ export function VideoPlayer({
 	}, []);
 	const invalidateMediaLoad = useCallback(
 		(reason: string) => {
+			mediaStartupRef.current?.finish("replaced");
+			mediaStartupRef.current = undefined;
 			mediaLoadActiveRef.current = false;
 			mediaLoadIdRef.current += 1;
 			setBufferedRanges({
@@ -1285,6 +1311,7 @@ export function VideoPlayer({
 
 	const failPlayback = useCallback(
 		(reason: string, diagnostics?: Record<string, unknown>) => {
+			mediaStartupRef.current?.finish("media failed");
 			clearMediaWaitTimers();
 			cancelPendingBufferingReport(`terminal playback: ${reason}`);
 			hlsRef.current?.stopLoad();
@@ -1792,12 +1819,14 @@ export function VideoPlayer({
 					playlistReady: status.playlistReady,
 					segmentCount: status.segmentCount,
 				});
+				if (active) initialStartupAttempt?.ready();
 				return {
 					...playback,
 					sessionId,
 					source: { ...playback.source, sessionState: "ready" },
 				};
 			}
+			if (active) initialStartupAttempt?.ready();
 			return playback;
 		};
 		const streams = (
@@ -1830,6 +1859,12 @@ export function VideoPlayer({
 				});
 				if (sourceChanged) invalidateMediaLoad("playback source changed");
 				sourceRef.current = next.source;
+				if (next.source && initialStartupAttempt) {
+					initialStartupSourceRef.current = {
+						source: next.source,
+						attempt: initialStartupAttempt,
+					};
+				}
 				// The first negotiation is automatic. A fallback is allowed exactly
 				// once for this source.
 				fallbackUsedRef.current = next.source?.mode === "video-transcode";
@@ -1849,6 +1884,7 @@ export function VideoPlayer({
 			})
 			.catch((error) => {
 				if (!active) return;
+				initialStartupAttempt?.finish("source readiness failed");
 				playerDebug("playback negotiation or readiness failed", {
 					error: error instanceof Error ? error.message : String(error),
 				});
@@ -1865,6 +1901,7 @@ export function VideoPlayer({
 		initialAudioStreamId,
 		initialSubtitleStreamIndex,
 		initialStreams,
+		initialStartupAttempt,
 		deferPlaybackNegotiation,
 		savedPositionSeconds,
 		invalidateMediaLoad,
@@ -2100,6 +2137,19 @@ export function VideoPlayer({
 		mediaLoadActiveRef.current = true;
 		const isCurrentLoad = () =>
 			active && mediaLoadActiveRef.current && mediaLoadIdRef.current === loadId;
+		const boundStartup = initialStartupSourceRef.current;
+		const startup =
+			boundStartup?.source === sourceRef.current
+				? boundStartup?.attempt
+				: undefined;
+		if (startup) mediaStartupRef.current = startup;
+		const isHls = /\.m3u8(?:\?|$)/i.test(url);
+		const useHlsJs = isHls && shouldUseHlsJs() && Hls.isSupported();
+		startup?.observe(
+			video,
+			useHlsJs ? "hls.js" : isHls ? "native HLS" : "native media",
+			isCurrentLoad,
+		);
 		// Native HLS and hls.js can add a second subtitle track asynchronously.
 		// Install the suppression listener before assigning src so the browser
 		// cannot briefly select the stream's original captions.
@@ -2235,7 +2285,7 @@ export function VideoPlayer({
 		video.addEventListener("timeupdate", onTextTrackAdded);
 		if (typeof textTracks.addEventListener === "function")
 			textTracks.addEventListener("addtrack", onTextTrackAdded);
-		if (/\.m3u8(?:\?|$)/i.test(url) && shouldUseHlsJs() && Hls.isSupported()) {
+		if (useHlsJs) {
 			const source = sourceRef.current;
 			const requestedStart = source?.startPositionSeconds ?? 0;
 			const workerStart = source?.actualStartPositionSeconds ?? 0;
@@ -2315,6 +2365,8 @@ export function VideoPlayer({
 		}
 		return () => {
 			active = false;
+			startup?.finish("replaced");
+			if (mediaStartupRef.current === startup) mediaStartupRef.current = undefined;
 			if (mediaLoadIdRef.current === loadId) mediaLoadActiveRef.current = false;
 			clearMediaWaitTimers();
 			video.removeEventListener("loadedmetadata", onMetadata);
@@ -3776,6 +3828,9 @@ export function VideoPlayer({
 							<div className="mb-1 text-[11px] font-semibold text-white">
 								Playback diagnostics
 							</div>
+							{startupDiagnostics && (
+								<VideoStartupDiagnosticsPanel diagnostics={startupDiagnostics} />
+							)}
 							<div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
 								<span className="text-white/50">Mode</span>
 								<span>{debugSource?.mode ?? "negotiating"}</span>
@@ -4117,7 +4172,8 @@ export function VideoPlayer({
 											<MenuRow
 												label={debugOpen ? "Hide diagnostics" : "Show diagnostics"}
 												onClick={() => {
-													setDebugOpen(!debugOpen);
+													writeVideoDiagnosticsEnabled(!debugOpen);
+													if (debugOpen) startupDiagnostics?.clear();
 													setSettingsOpen(false);
 												}}
 											/>

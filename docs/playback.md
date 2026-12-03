@@ -27,6 +27,7 @@ The Watch History account preference controls playback reporting, not the active
 - Preserve the mini-player as a video-only continuation surface. Changes to mini-player persistence or navigation should keep the active source and its negotiated access valid.
 - A failed initial video source request or negotiation exposes Retry without leaving the player. Retrying preserves the item, selected tracks, and resume point; it does not automatically repeat a failed negotiation.
 - When a personal resume starts an HLS worker partway into a file, hls.js first requests that worker’s starting segment. The video still seeks to the exact saved position, and the full timeline remains available. Native HLS and SyncPlay keep their existing startup behavior.
+- **Show diagnostics** in player settings enables this tab only. Startup timings begin with the next video start or retry: negotiation duration, source readiness after negotiation, delivery, and time to the first browser frame callback. Without the callback, the panel labels the first loaded frame separately; that event does not prove presentation. Only the current attempt is held in memory, timings are capped at two minutes, and Hide diagnostics clears them. Nothing is sent to a server.
 - SyncPlay is for video playback. Do not add audio queue state to its protocol.
 
 ## Change and verification route

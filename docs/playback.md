@@ -6,18 +6,24 @@ Video playback is owned by the video player components and `lib/` playback helpe
 
 ## Audio behavior
 
+The Watch History account preference controls playback reporting, not the active audio stream. Changing it should preserve the current track, position, and playback state.
+
 - Audio routes are `/album/:albumId` and `/artist/:artistId`. The provider owns the selected queue, current entry, and shuffle/repeat pass. The Lyrics tab requests lyrics from the Orchestrator when visible, with NetEase available as a fallback for tracks without embedded or sidecar lyrics.
-- Starting a specifically selected queue entry starts it at zero; selecting the current entry resumes it. Preserve the stable queue entry identity when reordering or changing routes.
+- Starting a specifically selected queue entry starts it at zero; selecting the current entry resumes it. Preserve the stable queue entry identity when reordering or changing routes. Toggling a track’s favorite does not restart playback or change the current position.
 - Keep audio out of the video hero, SyncPlay, and full-screen video player.
+- With an audio track selected, Space on the page toggles play/pause without scrolling. Focused controls, editable fields, open dialogs, and the video player keep their own behavior. The letter shortcuts stay scoped to the audio player bar.
 - Audio sound preferences are browser-local and stored separately from video sound preferences. They do not belong in Orchestrator account preferences.
 - Music artwork colors and artist/release credits use the shared helpers in `lib/music.ts` and the existing authenticated artwork routes.
+- Removing the current entry selects its replacement without changing whether playback is playing or paused.
 
 ## Video behavior
 
 - A successfully completed HLS worker can be played if Orchestrator confirms its playlist exists. Short transcodes need not still be running when the client checks readiness.
 - Playback negotiation and media readiness determine whether a source is usable. Preference loading is best-effort and must not prevent playback when it fails or is aborted.
+- Attach the active media as soon as the negotiated source is ready. Skip markers and timeline previews load independently and must not restart or delay playback.
 - Keep autoplay-next-episode separate from autoplay-browse. The browse setting gates hover previews; it does not authorize automatic episode transitions.
 - Preserve the mini-player as a video-only continuation surface. Changes to mini-player persistence or navigation should keep the active source and its negotiated access valid.
+- A failed initial video source request or negotiation exposes Retry without leaving the player. Retrying preserves the item, selected tracks, and resume point; it does not automatically repeat a failed negotiation.
 - SyncPlay is for video playback. Do not add audio queue state to its protocol.
 
 ## Change and verification route

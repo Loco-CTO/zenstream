@@ -320,6 +320,11 @@ spanish: スペイン語
 french: フランス語
 off: オフ
 autoplayNextEpisode: 次のエピソードを自動再生
+musicDataSaver: 音楽のデータセーバー
+musicDataSaverDescription: 対応サーバーで次に開始する音楽の通信量を抑えます。現在の曲には影響しません。
+musicDataSaverUnsupported: このサーバーは音楽のデータセーバーに対応していません。再生設定でオフにするか、サーバーを更新してから再試行してください。
+musicDataSaverUnconfirmed: サーバーが音楽のデータセーバーを確認できなかったため、再生を開始しませんでした。再試行するか、再生設定でオフにしてください。
+musicDataSaverFailed: 音楽のデータセーバーで再生を開始できませんでした。再試行するか、元の音質で再生するには再生設定でオフにしてください。
 autoplayBrowse: 閲覧中に自動再生
 autoplayBrowseDescription: 閲覧中にプレビューを再生します
 heroUseTrailer: ヒーローで予告編を再生

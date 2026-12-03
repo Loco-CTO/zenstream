@@ -329,6 +329,11 @@ spanish: Spanish
 french: French
 off: "Off"
 autoplayNextEpisode: Autoplay Next Episode
+musicDataSaver: Music Data Saver
+musicDataSaverDescription: Use less data for new music streams on compatible servers. The current track is unchanged.
+musicDataSaverUnsupported: This server does not support Music Data Saver. Turn it off in Playback settings or try again after updating the server.
+musicDataSaverUnconfirmed: The server did not confirm Music Data Saver. No stream was started. Try again or turn it off in Playback settings.
+musicDataSaverFailed: Music Data Saver could not start. Try again, or turn it off in Playback settings to allow Original quality.
 autoplayBrowse: Autoplay on Browse
 autoplayBrowseDescription: Play previews while browsing
 heroUseTrailer: Use trailers in hero

@@ -169,6 +169,7 @@ export interface MediaSource {
 	viewerSessionId?: string;
 	startPositionSeconds?: number;
 	actualStartPositionSeconds?: number;
+	durationSeconds?: number;
 	accessExpiresIn?: number;
 	playbackAccessMode?: "lease-v1";
 	playbackLeaseToken?: string;
@@ -745,6 +746,11 @@ let artworkTicket: {
 	sessionKey: string;
 } | null = null;
 
+let artworkTicketInFlight: {
+	sessionKey: string;
+	request: Promise<string | null>;
+} | null = null;
+
 function resourceSessionKey(session: AuthSession | null | undefined) {
 	return session ? `${session.userId}:${session.token || "browser-cookie"}` : "";
 }
@@ -753,6 +759,7 @@ export function clearMediaClientSession() {
 	clearMediaClientCache(undefined, { abortInFlight: true });
 	resourceTicket = null;
 	artworkTicket = null;
+	artworkTicketInFlight = null;
 }
 
 export async function revokeAuthSession(session: AuthSession): Promise<void> {
@@ -836,12 +843,33 @@ export async function primeResourceTicket(
 export async function primeArtworkTicket(
 	session: AuthSession,
 ): Promise<string | null> {
+	const sessionKey = resourceSessionKey(session);
 	if (
-		artworkTicket &&
-		artworkTicket.sessionKey === resourceSessionKey(session) &&
+		artworkTicket?.sessionKey === sessionKey &&
 		artworkTicket.expiresAt > Date.now() + 30_000
 	)
 		return artworkTicket.value;
+	if (artworkTicketInFlight?.sessionKey === sessionKey)
+		return artworkTicketInFlight.request;
+
+	const request = fetchArtworkTicket(session)
+		.then((ticket) => {
+			// Ignore results from before logout or after a different session
+			// started priming. An obsolete result must not repaint the artwork.
+			if (!ticket || artworkTicketInFlight?.request !== request) return null;
+			artworkTicket = { ...ticket, sessionKey };
+			if (typeof window !== "undefined")
+				window.dispatchEvent(new Event("zenstream:artwork-ticket"));
+			return ticket.value;
+		})
+		.finally(() => {
+			if (artworkTicketInFlight?.request === request) artworkTicketInFlight = null;
+		});
+	artworkTicketInFlight = { sessionKey, request };
+	return request;
+}
+
+async function fetchArtworkTicket(session: AuthSession) {
 	try {
 		const response = await authenticatedFetch(
 			session,
@@ -861,14 +889,7 @@ export async function primeArtworkTicket(
 				: typeof payload.expiresIn === "number"
 					? Date.now() + payload.expiresIn * 1000
 					: Date.now() + 7 * 24 * 60 * 60_000;
-		artworkTicket = {
-			value: payload.ticket,
-			expiresAt,
-			sessionKey: resourceSessionKey(session),
-		};
-		if (typeof window !== "undefined")
-			window.dispatchEvent(new Event("zenstream:artwork-ticket"));
-		return payload.ticket;
+		return { value: payload.ticket, expiresAt };
 	} catch {
 		return null;
 	}
@@ -1667,6 +1688,8 @@ export async function getPlaybackInfo(
 		sessionId?: string;
 		viewerSessionId?: string;
 		startPositionSeconds?: number;
+		actualStartPositionSeconds?: number;
+		durationSeconds?: number;
 		accessExpiresIn?: number;
 		playbackAccessMode?: "lease-v1";
 		playbackLeaseToken?: string;
@@ -1704,6 +1727,8 @@ export async function getPlaybackInfo(
 		sessionId: response.sessionId,
 		viewerSessionId: response.viewerSessionId,
 		startPositionSeconds: response.startPositionSeconds ?? 0,
+		actualStartPositionSeconds: response.actualStartPositionSeconds,
+		durationSeconds: response.durationSeconds,
 		accessExpiresIn: response.accessExpiresIn,
 		playbackAccessMode: response.playbackAccessMode,
 		playbackLeaseToken: response.playbackLeaseToken,
@@ -1897,6 +1922,8 @@ function mediaSourceFromPayload(
 		| "sessionState"
 		| "sessionId"
 		| "startPositionSeconds"
+		| "actualStartPositionSeconds"
+		| "durationSeconds"
 		| "viewerSessionId"
 		| "accessExpiresIn"
 		| "playbackAccessMode"
@@ -1993,9 +2020,16 @@ export async function waitForPlaybackReady(
 	while (Date.now() <= deadline) {
 		options.signal?.throwIfAborted();
 		latest = await getPlaybackSessionStatus(session, sessionId, options.signal);
-		if (latest.sessionState === "ready" && latest.playlistReady !== false)
+		// Short transcodes can finish between polls while their playlist remains
+		// playable. Unlike "ready", "completed" alone is not proof of a playlist.
+		if (
+			(latest.sessionState === "ready" && latest.playlistReady !== false) ||
+			(latest.sessionState === "completed" && latest.playlistReady === true)
+		)
 			return latest;
-		if (["failed", "stopping", "expired"].includes(latest.sessionState)) {
+		if (
+			["failed", "stopping", "expired", "completed"].includes(latest.sessionState)
+		) {
 			throw new Error(
 				latest.errorCode
 					? `${latest.errorCode}: ${latest.errorDetail ?? "Playback session failed."}`

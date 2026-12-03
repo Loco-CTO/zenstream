@@ -82,6 +82,29 @@ describe("Home recommendations", () => {
 	});
 });
 
+it("keeps the requested resume time and worker segment start separate", async () => {
+	vi.spyOn(globalThis, "fetch").mockResolvedValue(
+		Response.json({
+			mode: "video-transcode",
+			source: { id: "source-1" },
+			sessionId: "worker",
+			url: "/api/playback/sessions/worker/master.m3u8",
+			startPositionSeconds: 31.99,
+			actualStartPositionSeconds: 28,
+			durationSeconds: 96,
+		}),
+	);
+
+	const { source } = await getPlaybackInfo(session, "episode-1", {
+		startPositionSeconds: 31.99,
+	});
+	expect(source).toMatchObject({
+		startPositionSeconds: 31.99,
+		actualStartPositionSeconds: 28,
+		durationSeconds: 96,
+	});
+});
+
 describe("video quality negotiation wire", () => {
 	it("serializes a chosen profile only when supplied and exposes its acknowledgement", async () => {
 		const fetch = vi

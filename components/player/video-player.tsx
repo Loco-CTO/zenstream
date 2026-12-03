@@ -2236,7 +2236,26 @@ export function VideoPlayer({
 		if (typeof textTracks.addEventListener === "function")
 			textTracks.addEventListener("addtrack", onTextTrackAdded);
 		if (/\.m3u8(?:\?|$)/i.test(url) && shouldUseHlsJs() && Hls.isSupported()) {
-			const hls = new Hls(HLS_TEXT_TRACK_CONFIG);
+			const source = sourceRef.current;
+			const requestedStart = source?.startPositionSeconds ?? 0;
+			const workerStart = source?.actualStartPositionSeconds ?? 0;
+			const sourceDuration = source?.durationSeconds ?? knownDuration;
+			// The seekable playlist begins at zero even when the worker starts later.
+			// Fetch its first segment, then let loadedmetadata seek to the exact resume
+			// point. Room timelines and a newer local seek still own their starts.
+			const useWorkerStart =
+				!groupState &&
+				!!source?.sessionId &&
+				Number.isFinite(workerStart) &&
+				workerStart > 0 &&
+				workerStart <= requestedStart &&
+				requestedStart < sourceDuration &&
+				(resumeTimeRef.current === null ||
+					resumeTimeRef.current === requestedStart);
+			const hls = new Hls({
+				...HLS_TEXT_TRACK_CONFIG,
+				...(useWorkerStart ? { startPosition: workerStart } : {}),
+			});
 			hlsRef.current = hls;
 			suppressHlsSubtitles();
 			hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, suppressHlsSubtitles);

@@ -219,14 +219,17 @@ describe("playlist detail playback", () => {
 	});
 
 	it("retries a failed page without discarding the loaded rows", async () => {
-		let onIntersect: IntersectionObserverCallback = () => {};
+		let onIntersect: IntersectionObserverCallback | null = null;
+		const observe = vi.fn();
 		vi.stubGlobal(
 			"IntersectionObserver",
 			class {
 				constructor(callback: IntersectionObserverCallback) {
 					onIntersect = callback;
 				}
-				observe() {}
+				observe(target: Element) {
+					observe(target);
+				}
 				disconnect() {}
 			},
 		);
@@ -260,12 +263,14 @@ describe("playlist detail playback", () => {
 		);
 		render(<PlaylistDetailPage session={session} playlistId={detail.id} />);
 		await screen.findByRole("button", { name: "play Track One" });
+		await waitFor(() => expect(observe).toHaveBeenCalled());
 		await act(async () =>
-			onIntersect(
+			onIntersect?.(
 				[{ isIntersecting: true } as IntersectionObserverEntry],
 				{} as IntersectionObserver,
 			),
 		);
+		expect(pageAttempts).toBe(1);
 		const retry = await screen.findByRole("button", { name: "retry" });
 		expect(
 			screen.getByRole("button", { name: "play Track One" }),

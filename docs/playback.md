@@ -21,9 +21,13 @@ The Watch History account preference controls playback reporting, not the active
 
 ## Video behavior
 
+- A successfully completed HLS worker can be played if Orchestrator confirms its playlist exists. Short transcodes need not still be running when the client checks readiness.
 - Playback negotiation and media readiness determine whether a source is usable. Preference loading is best-effort and must not prevent playback when it fails or is aborted.
+- Attach the active media as soon as the negotiated source is ready. Skip markers and timeline previews load independently and must not restart or delay playback.
 - Keep autoplay-next-episode separate from autoplay-browse. The browse setting gates hover previews; it does not authorize automatic episode transitions.
 - Preserve the mini-player as a video-only continuation surface. Changes to mini-player persistence or navigation should keep the active source and its negotiated access valid.
+- A failed initial video source request or negotiation exposes Retry without leaving the player. Retrying preserves the item, selected tracks, and resume point; it does not automatically repeat a failed negotiation.
+- When a personal resume starts an HLS worker partway into a file, hls.js first requests that worker’s starting segment. The video still seeks to the exact saved position, and the full timeline remains available. Native HLS and SyncPlay keep their existing startup behavior.
 - SyncPlay is for video playback. Do not add audio queue state to its protocol.
 
 ## Change and verification route

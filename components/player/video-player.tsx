@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusIllustration } from "@/components/status/status-illustration";
 import { ErrorContent } from "@/components/status/error-content";
 import { startHlsViewerControl } from "@/lib/hls-viewer-control";
 import {
@@ -4399,18 +4400,31 @@ export function VideoPlayer({
 						{timeline}
 					</div>
 					{playbackError && (
-						<div className="pointer-events-none absolute inset-x-2 top-14 z-20 flex justify-center">
-							<ErrorContent
-								kind="playback-failed"
-								variant="inline"
-								className="pointer-events-auto max-w-full rounded-xl bg-black/85"
-								title={t("videoPlaybackFailedTitle")}
-								message={
-									playbackError === mediaPlaybackFailedMessage ? null : playbackError
-								}
-								onRetry={onRetryInitialPlayback}
-								retryLabel={initialRetryLabel}
-							/>
+						<div
+							role="alert"
+							className="pointer-events-none absolute inset-0 z-20 grid place-items-center px-8 text-center"
+						>
+							<div className="pointer-events-auto flex max-h-full min-h-0 flex-col items-center gap-1 overflow-auto rounded-lg bg-black/85 px-1 py-1">
+								<StatusIllustration
+									kind="playback-failed"
+									className="h-9 w-13 shrink-0"
+								/>
+								<h2 className="text-xs font-semibold leading-tight">
+									{t("videoPlaybackFailedTitle")}
+								</h2>
+								{playbackError !== mediaPlaybackFailedMessage && (
+									<p className="sr-only">{playbackError}</p>
+								)}
+								{onRetryInitialPlayback && (
+									<button
+										type="button"
+										className="min-h-7 shrink-0 rounded-md bg-white px-2 text-xs font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2"
+										onClick={onRetryInitialPlayback}
+									>
+										{initialRetryLabel}
+									</button>
+								)}
+							</div>
 						</div>
 					)}
 				</>

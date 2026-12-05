@@ -756,7 +756,7 @@ describe("PlayerPage playback startup", () => {
 
 			const retry = await view.findByRole("button", { name: "Retry" });
 			expect(view.getByRole("alert")).toHaveTextContent(
-				"This media could not be played.",
+				"Video could not be played",
 			);
 			expect(view.queryByTestId("player-loading")).toBeNull();
 			expect(mocks.getPlaybackInfo).toHaveBeenCalledTimes(

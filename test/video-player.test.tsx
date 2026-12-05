@@ -1589,8 +1589,62 @@ describe("video player controls", () => {
 			true,
 			120,
 		);
-		view.unmount();
+		video.currentTime = 62.75;
+		fireEvent.seeked(video);
+		expect(reportPlayback).toHaveBeenLastCalledWith(
+			expect.anything(),
+			"episode-1",
+			62.75,
+			true,
+			120,
+		);
+
+		await act(async () => {
+			await applyCommands(
+				Array.from({ length: 64 }, (_, index) => ({
+					id: `pause-${index}`,
+					action: "pause" as const,
+				})),
+			);
+			pause.mockClear();
+			await applyCommands([{ id: "pause-command", action: "pause" }]);
+		});
+		expect(pause).toHaveBeenCalledOnce();
+
+		fireEvent(window, new Event("pagehide"));
 		expect(close).toHaveBeenCalled();
+		expect(endPlaybackViewer).toHaveBeenCalledWith(
+			expect.anything(),
+			"viewer-hls",
+		);
+		view.unmount();
+		expect(endPlaybackViewer).toHaveBeenCalledOnce();
+	});
+
+	it("acknowledges a remote command in the next legacy heartbeat", async () => {
+		const streams = {
+			...defaultPlaybackStreams,
+			source: { Id: "source-1", mode: "direct", viewerSessionId: "viewer-1" },
+		} satisfies ReturnType<typeof playbackStreams>;
+		vi.mocked(playbackStreams).mockReturnValue(streams);
+		vi.mocked(heartbeatPlaybackViewer).mockResolvedValueOnce({
+			viewerSessionId: "viewer-1",
+			commands: [{ id: "pause-command", action: "pause" }],
+		});
+		renderEpisodePlayer({ withNext: false, initialStreams: streams });
+		await flushPlayerEffects();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(2_000);
+		});
+		expect(heartbeatPlaybackViewer).toHaveBeenLastCalledWith(
+			expect.anything(),
+			"viewer-1",
+			expect.objectContaining({
+				commandAcks: [
+					expect.objectContaining({ id: "pause-command", success: true }),
+				],
+			}),
+		);
 	});
 
 	it("stops terminal viewer heartbeats without a redundant teardown", async () => {

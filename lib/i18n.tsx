@@ -214,7 +214,6 @@ export const TRANSLATION_KEYS = [
 	"keyboardShortcutSpeed",
 	"keyboardShortcutSubtitleOffset",
 	"keyboardShortcutSeekPosition",
-	"keyboardShortcutSkipIntroOutro",
 	"keyboardShortcutNextEpisode",
 	"keyboardShortcutTimeDisplay",
 	"keyboardShortcutHelp",

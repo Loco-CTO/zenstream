@@ -30,7 +30,9 @@ describe("artwork ticket renewal", () => {
 	const repaint = vi.fn();
 
 	beforeEach(() => {
-		document.cookie = "userId=user-1";
+		vi
+			.spyOn(document, "cookie", "get")
+			.mockReturnValue(`userId=${session.userId}`);
 		repaint.mockClear();
 		window.addEventListener(ticketEvent, repaint);
 	});
@@ -38,7 +40,6 @@ describe("artwork ticket renewal", () => {
 	afterEach(() => {
 		window.removeEventListener(ticketEvent, repaint);
 		clearMediaClientSession();
-		document.cookie = "userId=; expires=Thu, 01 Jan 1970 00:00:00 GMT";
 		vi.restoreAllMocks();
 	});
 

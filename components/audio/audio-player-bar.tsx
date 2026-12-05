@@ -31,6 +31,9 @@ import { formatTrackArtists } from "@/lib/music";
 
 type AudioPlayer = ReturnType<typeof useAudioPlayer>;
 
+const audioPlayerBarClassName =
+	"zenstream-audio-player-bar fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-[75] h-[5.75rem] overflow-visible border-t border-white/5 bg-[#090909]/[0.98] px-2 backdrop-blur-2xl md:bottom-0 md:h-20 md:px-4";
+
 const editableControl =
 	"input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 const spaceActivationControl =
@@ -151,6 +154,7 @@ export function AudioPlayerBar({
 	const player = useAudioPlayer();
 	const {
 		currentTrack: track,
+		pendingAudio,
 		isLoading,
 		autoplayBlocked,
 		resume,
@@ -159,7 +163,7 @@ export function AudioPlayerBar({
 	const hasTrack = track !== null;
 
 	useEffect(() => {
-		if (!enablePagePlayPause || !hasTrack) return;
+		if (!enablePagePlayPause || !hasTrack || pendingAudio) return;
 
 		const onPageKeyDown = (event: globalThis.KeyboardEvent) => {
 			if (
@@ -197,10 +201,48 @@ export function AudioPlayerBar({
 		enablePagePlayPause,
 		hasTrack,
 		isLoading,
+		pendingAudio,
 		resume,
 		togglePlay,
 	]);
 
+	if (pendingAudio) {
+		const { item, failed } = pendingAudio;
+		return (
+			<div data-testid="audio-player-bar" className={audioPlayerBarClassName}>
+				<div className="flex h-full items-center gap-3">
+					<TrackIdentity
+						track={item}
+						image={seriesPosterImage(item)}
+						artist={trackArtist(item)}
+						album={item.Album ?? ""}
+						fallback={t("queue")}
+						error={failed ? t("audioPlaybackError") : null}
+					/>
+					{failed ? (
+						<button
+							type="button"
+							className="px-2 py-1.5 text-sm hover:underline"
+							onClick={() => void player.playAudioItem(item)}
+						>
+							{t("retry")}
+						</button>
+					) : (
+						<span role="status" aria-label={t("loading")}>
+							<LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+						</span>
+					)}
+					<button
+						type="button"
+						className="px-2 py-1.5 text-sm hover:underline"
+						onClick={player.cancelPendingAudio}
+					>
+						{t(failed ? "close" : "cancel")}
+					</button>
+				</div>
+			</div>
+		);
+	}
 	if (!track && player.queue.length === 0) return null;
 
 	const image = track ? seriesPosterImage(track) : null;
@@ -249,7 +291,7 @@ export function AudioPlayerBar({
 			<div
 				data-testid="audio-player-bar"
 				onKeyDown={(event) => handleAudioPlayerKeyDown(event, player)}
-				className="zenstream-audio-player-bar fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-[75] h-[5.75rem] overflow-visible border-t border-white/5 bg-[#090909]/[0.98] px-2 backdrop-blur-2xl md:bottom-0 md:h-20 md:px-4"
+				className={audioPlayerBarClassName}
 			>
 				<div className="relative hidden h-full min-w-0 grid-cols-[minmax(11rem,1fr)_minmax(15rem,40rem)_minmax(11rem,1fr)] items-center gap-3 md:grid lg:gap-5">
 					<TrackIdentity

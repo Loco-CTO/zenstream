@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
 	endPlaybackViewer,
+	fetchArtistTracks,
 	fetchAudioAlbumData,
 	getPlaybackInfo,
 	playbackUrl,
@@ -56,6 +57,8 @@ export type AudioQueueEntry = {
 	playbackInstanceId: string;
 };
 
+type PendingAudio = { item: MediaItem; failed: boolean };
+
 export type AudioPlayerState = {
 	queue: AudioQueueEntry[];
 	currentIndex: number;
@@ -68,6 +71,7 @@ export type AudioPlayerState = {
 	muted: boolean;
 	loopMode: AudioLoopMode;
 	isLoading: boolean;
+	pendingAudio: PendingAudio | null;
 	error: string | null;
 	autoplayBlocked: boolean;
 	queueOpen: boolean;
@@ -83,7 +87,8 @@ type AudioPlayerContextValue = AudioPlayerState & {
 		shuffle?: boolean,
 		preserveSelectedFirst?: boolean,
 	) => void;
-	playTrack: (track: MediaItem, albumTracks?: MediaItem[]) => Promise<void>;
+	playAudioItem: (item: MediaItem, albumTracks?: MediaItem[]) => Promise<void>;
+	cancelPendingAudio: () => void;
 	addAlbumToQueue: (album: MediaItem, tracks: MediaItem[]) => void;
 	togglePlay: () => void;
 	stop: () => void;
@@ -174,6 +179,9 @@ export function AudioPlayerProvider({
 	);
 	const { shuffle, volume, muted, loopMode } = preferences;
 	const [isLoading, setIsLoading] = useState(false);
+	const [pendingAudio, setPendingAudio] = useState<PendingAudio | null>(null);
+	const pendingAudioRequest = useRef<AbortController | null>(null);
+	useEffect(() => () => pendingAudioRequest.current?.abort(), []);
 	const [sourceRetry, setSourceRetry] = useState(0);
 	const [playbackError, setError] = useState<
 		string | MusicDataSaverError | null
@@ -752,6 +760,12 @@ export function AudioPlayerProvider({
 		});
 	}, []);
 
+	const cancelPendingAudio = useCallback(() => {
+		pendingAudioRequest.current?.abort();
+		pendingAudioRequest.current = null;
+		setPendingAudio(null);
+	}, []);
+
 	const playAlbum = useCallback(
 		(
 			album: MediaItem,
@@ -773,6 +787,7 @@ export function AudioPlayerProvider({
 				preserveSelectedFirst && selectedIndex >= 0,
 			);
 			if (!ordered.length) return;
+			cancelPendingAudio();
 			invalidatePlayAttempt();
 			const entries = makeEntries(ordered);
 			const requestedIndex = selectedTrackId
@@ -793,28 +808,53 @@ export function AudioPlayerProvider({
 			setQueueOpen(false);
 			setError(null);
 		},
-		[invalidatePlayAttempt, makeEntries, shuffle],
+		[cancelPendingAudio, invalidatePlayAttempt, makeEntries, shuffle],
 	);
 
-	const playTrack = useCallback(
-		async (track: MediaItem, albumTracks?: MediaItem[]) => {
-			let tracks = albumTracks;
-			let album = track;
-			if (!tracks?.length && track.AlbumId) {
-				try {
-					const data = await fetchAudioAlbumData(session, track.AlbumId);
-					album = data.album;
-					tracks = data.tracks;
-				} catch (loadError) {
-					setError(
-						loadError instanceof Error
-							? loadError.message
-							: "Album could not be loaded.",
-					);
-				}
+	const playAudioItem = useCallback(
+		async (item: MediaItem, albumTracks?: MediaItem[]) => {
+			const isTrack = item.Type === "Audio";
+			const isArtist = item.Type === "MusicArtist";
+			const albumId = isTrack ? item.AlbumId : item.Id;
+			if (isTrack && (albumTracks?.length || !albumId)) {
+				playAlbum(item, albumTracks?.length ? albumTracks : [item], item.Id, false);
+				return;
 			}
-			const available = tracks?.length ? tracks : [track];
-			playAlbum(album, available, track.Id, false);
+			if (!albumId) return;
+
+			pendingAudioRequest.current?.abort();
+			const request = new AbortController();
+			pendingAudioRequest.current = request;
+			setPendingAudio({ item, failed: false });
+
+			let album = item;
+			let tracks: MediaItem[] = [];
+			try {
+				if (isArtist) {
+					tracks = uniqueTracks(await fetchArtistTracks(session, item.Id));
+				} else {
+					const data = await fetchAudioAlbumData(session, albumId);
+					album = data.album;
+					tracks = uniqueTracks(data.tracks);
+				}
+			} catch {
+				// A track card can still play its own item if its album is unavailable.
+			}
+			if (request.signal.aborted) return;
+
+			if (isTrack) {
+				playAlbum(
+					album,
+					tracks.some((track) => track.Id === item.Id) ? tracks : [item],
+					item.Id,
+					false,
+				);
+			} else if (tracks.length) {
+				playAlbum(album, tracks);
+			} else {
+				pendingAudioRequest.current = null;
+				setPendingAudio({ item, failed: true });
+			}
 		},
 		[playAlbum, session],
 	);
@@ -1075,6 +1115,7 @@ export function AudioPlayerProvider({
 	}, [session]);
 
 	const clearAudioPlayer = useCallback(() => {
+		cancelPendingAudio();
 		shouldPlayRef.current = false;
 		invalidatePlayAttempt();
 		queueRef.current = [];
@@ -1103,7 +1144,7 @@ export function AudioPlayerProvider({
 		playStartGeneration.current += 1;
 		playStartPromises.current.clear();
 		playStartCompleted.current.clear();
-	}, [invalidatePlayAttempt, releaseHls]);
+	}, [cancelPendingAudio, invalidatePlayAttempt, releaseHls]);
 
 	const toggleLyrics = useCallback(() => {
 		setLyricsOpen((current) => !current);
@@ -1127,12 +1168,14 @@ export function AudioPlayerProvider({
 			muted,
 			loopMode,
 			isLoading,
+			pendingAudio,
 			error,
 			autoplayBlocked,
 			queueOpen,
 			lyricsOpen,
 			playAlbum,
-			playTrack,
+			playAudioItem,
+			cancelPendingAudio,
 			addAlbumToQueue,
 			togglePlay,
 			stop,
@@ -1156,6 +1199,7 @@ export function AudioPlayerProvider({
 		[
 			addAlbumToQueue,
 			autoplayBlocked,
+			cancelPendingAudio,
 			clearAudioPlayer,
 			currentIndex,
 			currentTrack,
@@ -1166,11 +1210,12 @@ export function AudioPlayerProvider({
 			isPlaying,
 			lyricsOpen,
 			loopMode,
+			pendingAudio,
 			playAlbum,
 			playNext,
 			playQueueItem,
 			playPrevious,
-			playTrack,
+			playAudioItem,
 			positionSeconds,
 			queue,
 			queueOpen,

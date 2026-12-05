@@ -6,6 +6,7 @@ import { SyncplayPlaybackFollower } from "@/components/syncplay/playback-followe
 import { fetchPlayData } from "@/lib/media-api";
 import { PlayerPage } from "@/components/pages/player-page";
 import { MiniPlayerFrame } from "@/components/player/mini-player-frame";
+import { VideoPlaybackLoading } from "@/components/player/video-card-playback";
 import { exitFullscreenSafely } from "@/components/player/video-player";
 import { usePlaybackBehaviorPreferences } from "@/components/playback-behavior-preferences-provider";
 import { getLastNonPlayerPath } from "@/lib/player-navigation";
@@ -120,14 +121,7 @@ export function VideoPlaybackHost({
 						/>
 					)}
 					{(!playback || (playId && playback.data.item.Id !== playId)) && (
-						<div
-							data-testid="player-route-loading"
-							role="status"
-							aria-label="Loading"
-							className="absolute inset-0 z-50 flex items-center justify-center bg-black"
-						>
-							<span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
-						</div>
+						<VideoPlaybackLoading />
 					)}
 				</div>
 			</MiniPlayerFrame>

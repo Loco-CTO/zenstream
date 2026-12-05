@@ -1,5 +1,5 @@
 import { startHlsViewerControl } from "@/lib/hls-viewer-control";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, within } from "@testing-library/react";
 import Hls from "hls.js";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -49,6 +49,7 @@ import {
 import { SubtitlePreferencesProvider } from "@/components/subtitle-preferences-provider";
 import { SyncplayProvider } from "@/lib/syncplay";
 import { ToastProvider } from "@/components/ui/toast";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
 	AUDIO_PLAYER_PREFERENCES_STORAGE_KEY,
 	VIDEO_PLAYER_PREFERENCES_STORAGE_KEY,
@@ -457,6 +458,8 @@ describe("video player controls", () => {
 		const dialog = view.getByRole("dialog", { name: "Keyboard shortcuts" });
 		expect(dialog).toHaveTextContent("Space / K");
 		expect(dialog).toHaveTextContent("0–9, Home / End");
+		expect(within(dialog).queryByText("Skip intro")).not.toBeInTheDocument();
+		expect(within(dialog).queryByText("Skip outro")).not.toBeInTheDocument();
 		const closeButton = view.getByRole("button", { name: "Close" });
 		expect(closeButton).toHaveFocus();
 		fireEvent.keyDown(closeButton, { key: "Escape" });
@@ -480,6 +483,32 @@ describe("video player controls", () => {
 			view.getByRole("dialog", { name: "Keyboard shortcuts" }),
 		).toBeInTheDocument();
 	});
+
+	it.each([
+		{ type: "intro", label: "Skip intro", key: "I", otherLabel: "Skip outro" },
+		{ type: "outro", label: "Skip outro", key: "O", otherLabel: "Skip intro" },
+	])(
+		"lists the $type shortcut when only that marker exists",
+		async ({ type, label, key, otherLabel }) => {
+			vi.mocked(playbackStreams).mockImplementation((value) => value as never);
+			vi.mocked(getPlaybackMarkers).mockResolvedValue({
+				[type]: { start: 10, end: 20 },
+			});
+			const { view } = renderEpisodePlayer({ withNext: false });
+			await flushPlayerEffects();
+			const player = view.container.firstElementChild as HTMLElement;
+			player.focus();
+
+			fireEvent.keyDown(player, { key: "?", shiftKey: true });
+			const dialog = within(
+				view.getByRole("dialog", { name: "Keyboard shortcuts" }),
+			);
+			expect(dialog.getByText(label).previousElementSibling).toHaveTextContent(
+				key,
+			);
+			expect(dialog.queryByText(otherLabel)).not.toBeInTheDocument();
+		},
+	);
 
 	it("closes keyboard help on backdrop clicks but not dialog clicks", async () => {
 		const { view } = renderEpisodePlayer({ withNext: false });
@@ -600,6 +629,14 @@ describe("video player controls", () => {
 		await flushPlayerEffects();
 		player.focus();
 
+		fireEvent.keyDown(player, { key: "o" });
+		expect(video.currentTime).toBe(15);
+		fireEvent.keyDown(player, { key: "i" });
+		expect(video.currentTime).toBe(20);
+		fireEvent.timeUpdate(video);
+		expect(
+			view.queryByRole("button", { name: "Skip intro" }),
+		).not.toBeInTheDocument();
 		fireEvent.keyDown(player, { key: "i" });
 		expect(video.currentTime).toBe(20);
 		Object.defineProperty(video, "currentTime", {
@@ -1516,13 +1553,14 @@ describe("video player controls", () => {
 			initialStreams: streams,
 		});
 		await flushPlayerEffects();
-		const video = view.container.querySelector("video")!;
+		const video = view.container.querySelector("video");
+		if (!video) throw new Error("Expected an HLS video element.");
 		Object.defineProperty(video, "currentTime", { value: 51.25, writable: true });
 		Object.defineProperty(video, "duration", { value: 120 });
 		const pause = vi
 			.spyOn(video, "pause")
 			.mockImplementation(() => fireEvent.pause(video));
-		const resume = vi.spyOn(video, "play").mockResolvedValue(undefined);
+		const resume = vi.spyOn(video, "play").mockResolvedValue();
 		expect(startHlsViewerControl).toHaveBeenCalledExactlyOnceWith(
 			expect.anything(),
 			"viewer-hls",
@@ -1535,10 +1573,11 @@ describe("video player controls", () => {
 			await applyCommands([{ id: "pause-command", action: "pause" }]);
 			await vi.advanceTimersByTimeAsync(20_000);
 			await applyCommands([{ id: "resume-command", action: "resume" }]);
+			await applyCommands([{ id: "resume-command", action: "resume" }]);
 		});
 		expect(heartbeatPlaybackViewer).not.toHaveBeenCalled();
 		expect(pause).toHaveBeenCalled();
-		expect(resume).toHaveBeenCalled();
+		expect(resume).toHaveBeenCalledOnce();
 		expect(sendState).toHaveBeenCalledWith([
 			expect.objectContaining({ id: "resume-command", success: true }),
 		]);
@@ -2907,18 +2946,30 @@ describe("video player controls", () => {
 	it("keeps the active skip intro action interactive independently of controls", () => {
 		const onSkip = vi.fn();
 		const { getByRole } = render(
-			<SkipMarkerActions
-				markers={{ intro: { start: 10, end: 20 } }}
-				currentTime={12}
-				labelIntro="Skip Intro"
-				labelOutro="Skip Outro"
-				onSkip={onSkip}
-			/>,
+			<>
+				<Tooltip />
+				<SkipMarkerActions
+					markers={{ intro: { start: 10, end: 20 } }}
+					currentTime={12}
+					labelIntro="Skip intro"
+					labelOutro="Skip outro"
+					onSkip={onSkip}
+				/>
+			</>,
 		);
-		const skipButton = getByRole("button", { name: "Skip Intro" });
+		const skipButton = getByRole("button", { name: "Skip intro" });
+		expect(skipButton).toHaveAttribute("aria-keyshortcuts", "I");
+		expect(skipButton).toHaveClass("pointer-events-auto");
+
+		fireEvent.pointerOver(skipButton, { pointerType: "mouse" });
+		act(() => vi.advanceTimersByTime(350));
+		act(() => vi.advanceTimersByTime(16));
+		const tooltip = getByRole("tooltip");
+		expect(tooltip).toHaveTextContent("Skip intro");
+		expect(tooltip.querySelector("kbd")).toHaveTextContent("I");
+
 		fireEvent.click(skipButton);
 		expect(onSkip).toHaveBeenCalledOnce();
-		expect(skipButton).toHaveClass("pointer-events-auto");
 	});
 
 	it("keeps Syncplay skip markers visible for viewers without room controls", () => {
@@ -2932,7 +2983,9 @@ describe("video player controls", () => {
 				disabled
 			/>,
 		);
-		expect(getByRole("button", { name: "Skip Outro" })).toBeDisabled();
+		const skipButton = getByRole("button", { name: "Skip Outro" });
+		expect(skipButton).toBeDisabled();
+		expect(skipButton).not.toHaveAttribute("aria-keyshortcuts");
 	});
 
 	it("uses the next episode action without closing the player when Next Up is available", () => {
@@ -3005,6 +3058,29 @@ describe("video player controls", () => {
 			expect.objectContaining({ Id: "episode-2" }),
 		);
 		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("lets the viewer finish the episode after dismissing Next Up", async () => {
+		const { view, onNext, onClose } = renderEpisodePlayer();
+		await flushPlayerEffects();
+		const video = view.container.querySelector("video")!;
+		Object.defineProperties(video, {
+			duration: { configurable: true, value: 120 },
+			currentTime: { configurable: true, writable: true, value: 113.4 },
+		});
+		fireEvent.loadedMetadata(video);
+		fireEvent.timeUpdate(video);
+
+		expect(view.getByText("In 7s")).toBeInTheDocument();
+		fireEvent.click(view.getByRole("button", { name: "Keep watching" }));
+		expect(view.queryByTestId("next-up")).not.toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+
+		video.currentTime = 120;
+		fireEvent.timeUpdate(video);
+		fireEvent.ended(video);
+		expect(onNext).not.toHaveBeenCalled();
+		expect(onClose).toHaveBeenCalledOnce();
 	});
 
 	it("keeps Next Up manual when next-episode autoplay is disabled", async () => {

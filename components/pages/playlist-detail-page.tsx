@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -642,9 +643,8 @@ export function PlaylistDetailPage({
 			{nextPage && (
 				<div ref={sentinelRef} className="py-5 text-center text-xs text-white/40">
 					{pageError ? (
-						<ErrorPanel
-							variant="inline"
-							titleKey="libraryLoadMoreFailed"
+						<InlineRetry
+							message={t("libraryLoadMoreFailed")}
 							onRetry={() => void loadNextPage()}
 						/>
 					) : pageLoading ? (

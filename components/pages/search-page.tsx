@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
 import { ErrorContent } from "@/components/status/error-content";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -314,10 +315,9 @@ export function SearchPage({
 								)}
 								{loadMoreError && (
 									<div className="mt-5">
-										<ErrorPanel
-											titleKey="libraryLoadMoreFailed"
+										<InlineRetry
+											message={t("libraryLoadMoreFailed")}
 											onRetry={loadMore}
-											variant="inline"
 										/>
 									</div>
 								)}

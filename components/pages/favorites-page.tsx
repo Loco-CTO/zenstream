@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
 import { ErrorContent } from "@/components/status/error-content";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -602,7 +603,10 @@ function PlaylistsSection({ session }: { session: AuthSession }) {
 		};
 		void fetchPlaylists(session)
 			.then((value) => {
-				if (active) setPlaylists(value);
+				if (active) {
+					setPlaylists(value);
+					setError(false);
+				}
 			})
 			.catch(() => {
 				if (active) setError(true);
@@ -626,13 +630,19 @@ function PlaylistsSection({ session }: { session: AuthSession }) {
 	if (loading) return null;
 	return (
 		<>
-			{error && (
-				<ErrorPanel
-					titleKey="playlistsLoadFailed"
-					variant="section"
-					onRetry={() => setRetry((value) => value + 1)}
-				/>
-			)}
+			{error &&
+				(playlists.length === 0 ? (
+					<ErrorPanel
+						titleKey="playlistsLoadFailed"
+						variant="section"
+						onRetry={() => setRetry((value) => value + 1)}
+					/>
+				) : (
+					<InlineRetry
+						message={t("playlistsLoadFailed")}
+						onRetry={() => setRetry((value) => value + 1)}
+					/>
+				))}
 			<div className="flex flex-wrap gap-5">
 				<button
 					type="button"

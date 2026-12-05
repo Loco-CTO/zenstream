@@ -360,6 +360,9 @@ describe("SearchPage", () => {
 		);
 
 		expect(await screen.findByText("libraryLoadMoreFailed")).toBeInTheDocument();
+		expect(
+			screen.getByRole("alert").querySelector("[data-illustration]"),
+		).toBeNull();
 		expect(screen.getByText("A Livid")).toBeInTheDocument();
 		screen.getByRole("button", { name: "retry" }).click();
 		expect(await screen.findByText("Another Livid")).toBeInTheDocument();

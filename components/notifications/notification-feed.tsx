@@ -1,6 +1,5 @@
 "use client";
 
-import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import {
 	useCallback,
@@ -10,11 +9,13 @@ import {
 	type RefObject,
 } from "react";
 import {
+	AlertTriangle,
 	Inbox,
 	LoaderCircle,
 	Mail,
 	MailOpen,
 	MoreVertical,
+	RefreshCw,
 	Trash2,
 } from "lucide-react";
 import { BlurHashImage } from "@/components/ui/blurhash-image";
@@ -351,12 +352,31 @@ export function NotificationErrorState({
 }) {
 	const { t } = useI18n();
 	return (
-		<ErrorContent
-			variant={compact ? "inline" : "section"}
-			title={t("notificationsLoadFailed")}
-			message={message}
-			onRetry={onRetry}
-		/>
+		<div
+			role="alert"
+			className={
+				compact
+					? "m-3 rounded-lg border border-red-400/20 bg-red-400/[.05] p-3"
+					: "mb-5 rounded-xl border border-red-400/20 bg-red-400/[.05] px-5 py-5"
+			}
+		>
+			<div className="flex items-start gap-3">
+				<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-300/15 bg-red-300/10 text-red-200">
+					<AlertTriangle className="h-4 w-4" />
+				</div>
+				<div className="min-w-0">
+					<p className="text-xs leading-5 text-red-100">{message}</p>
+					<button
+						type="button"
+						onClick={onRetry}
+						className="mt-3 inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[10px] font-semibold text-black transition hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/70"
+					>
+						<RefreshCw className="h-3 w-3" />
+						{t("retry")}
+					</button>
+				</div>
+			</div>
+		</div>
 	);
 }
 

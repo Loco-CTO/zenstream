@@ -49,7 +49,7 @@ Reuse an existing component when it fits. Extend the shared component when a reu
 
 - Provide immediate pressed, selected, pending, and completed feedback. Disable only the action that cannot safely repeat while it is pending; keep navigation and recovery available.
 - Keep useful content visible during refresh where safe. Distinguish initial loading, an empty library, no filter matches, permission limits, and a failed request.
-- Use the shared illustrated status for screen-level failures, empty search results, and the empty Watchlist. Reuse its compact layout beside retained results, inside menus, or in a player. Keep field validation beside its input.
+- Use the shared illustrated status when an error or empty state takes over the main content area. The video player and its mini-player can also use it. Use concise text and the relevant action in menus, settings sections, pagination, and audio playback. Keep field validation beside its input.
 - Errors should name the failed task and offer a useful next step. Retain form values after failure and put field errors beside labeled fields; never rely on a disappearing toast for essential recovery.
 - Keep shared overlays such as tooltips, toast feedback, menus, and dialogs inside the active fullscreen element. Browser fullscreen displays that element and its descendants above the rest of the page, regardless of `z-index`.
 - In a dropdown, use arrow keys to browse options, Enter to select, and Escape to dismiss. Tab and Shift+Tab move focus normally and close the dropdown without changing the selection.

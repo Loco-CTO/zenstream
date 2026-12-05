@@ -1,6 +1,5 @@
 "use client";
 
-import { ErrorContent } from "@/components/status/error-content";
 import {
 	ArrowUp,
 	CircleAlert,
@@ -800,11 +799,9 @@ export function LumiPage({ session }: LumiPageProps) {
 					</div>
 					<div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
 						{listError ? (
-							<ErrorContent
-								variant="inline"
-								title={t("lumiHistoryLoadFailed")}
-								message={listError}
-							/>
+							<p className="px-2 py-2 text-xs leading-5 text-rose-200/80" role="alert">
+								{listError}
+							</p>
 						) : listLoading ? (
 							<div
 								className="flex items-center gap-2 px-2 py-2 text-xs text-white/40"
@@ -1024,12 +1021,13 @@ export function LumiPage({ session }: LumiPageProps) {
 								{t("lumiLoadingConversation")}
 							</div>
 						) : detailError ? (
-							<ErrorContent
-								variant="section"
-								className="my-auto"
-								title={t("lumiConversationLoadFailed")}
-								message={detailError}
-							/>
+							<div
+								className="mx-auto my-auto flex max-w-lg items-start gap-3 rounded-xl border border-rose-300/15 bg-rose-300/[0.05] p-4 text-sm leading-6 text-rose-100/85"
+								role="alert"
+							>
+								<CircleAlert className="mt-0.5 h-5 w-5 shrink-0" />
+								<span>{detailError}</span>
+							</div>
 						) : visibleMessages.length === 0 && !pendingMessage && !streamedAnswer ? (
 							<div className="flex min-h-full flex-col items-center justify-center px-4 pb-24 text-center">
 								<h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">

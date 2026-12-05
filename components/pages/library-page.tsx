@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
 import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Star } from "lucide-react";
@@ -826,10 +827,8 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 
 			{(loadMoreError || error) && items.length > 0 && (
 				<div className="mt-5">
-					<ErrorPanel
-						titleKey="libraryLoadMoreFailed"
-						message={loadMoreError}
-						variant="inline"
+					<InlineRetry
+						message={loadMoreError ?? t("libraryLoadPageFailed")}
 						onRetry={loadMoreError ? retryLoadMore : () => loadFirstPage(true)}
 					/>
 				</div>

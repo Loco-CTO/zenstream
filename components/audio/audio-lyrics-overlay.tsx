@@ -1,6 +1,5 @@
 "use client";
 
-import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { ChevronDown, LoaderCircle, LocateFixed, X } from "lucide-react";
 import {
@@ -634,12 +633,18 @@ function LyricsPanel({
 						/>
 					</div>
 				) : loadError ? (
-					<ErrorContent
-						variant="inline"
-						title={t("lyricsLoadFailed")}
-						message={loadError}
-						onRetry={onRetry}
-					/>
+					<div className="space-y-2 py-10 text-center text-sm">
+						<p role="alert" className="text-red-200/80">
+							{loadError}
+						</p>
+						<button
+							type="button"
+							onClick={onRetry}
+							className="rounded-full border border-white/15 px-3 py-1.5 text-white/80 hover:border-white/30 hover:text-white"
+						>
+							{t("retry")}
+						</button>
+					</div>
 				) : !lyrics ? (
 					<p role="status" className="py-10 text-center text-sm text-white/45">
 						{t("lyricsUnavailable")}

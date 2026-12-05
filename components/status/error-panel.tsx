@@ -17,7 +17,7 @@ export function ErrorPanel({
 	message?: string | null;
 	messageKey?: TranslationKey;
 	onRetry: () => void;
-	variant?: "page" | "section" | "inline";
+	variant?: "page" | "section";
 	kind?: "server-unavailable" | "not-found";
 }) {
 	const { t } = useI18n();

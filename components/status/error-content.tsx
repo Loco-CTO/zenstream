@@ -48,7 +48,10 @@ export function ErrorContent({
 	const showOffline = offline && kind === "server-unavailable";
 	const player = variant === "player";
 	const page = variant === "page";
-	const isError = kind !== "no-results" && kind !== "empty-watchlist";
+	const isError =
+		kind !== "no-results" &&
+		kind !== "empty-watchlist" &&
+		kind !== "empty-library";
 	const Heading = page ? "h1" : "h2";
 
 	return (

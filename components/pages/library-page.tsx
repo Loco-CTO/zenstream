@@ -789,7 +789,12 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 					onRetry={libraries.length ? () => loadFirstPage(true) : loadLibraries}
 				/>
 			) : !loading && libraries.length === 0 ? (
-				<EmptyState title={t("noLibraries")} detail={t("noLibrariesHint")} />
+				<ErrorContent
+					kind="empty-library"
+					variant="section"
+					title={t("noLibraries")}
+					message={t("noLibrariesHint")}
+				/>
 			) : !loading && items.length === 0 && hasActiveFilters ? (
 				<ErrorContent
 					kind="no-results"
@@ -807,9 +812,11 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 					}
 				/>
 			) : !loading && items.length === 0 ? (
-				<EmptyState
+				<ErrorContent
+					kind="empty-library"
+					variant="section"
 					title={isMusicLibrary ? t("audioEmpty") : t("emptyLibrary")}
-					detail={isMusicLibrary ? t("audioEmpty") : t("emptyLibraryHint")}
+					message={isMusicLibrary ? undefined : t("emptyLibraryHint")}
 				/>
 			) : (
 				<>
@@ -1123,15 +1130,6 @@ function LibraryCard({
 				/>
 			</div>
 		</article>
-	);
-}
-
-function EmptyState({ title, detail }: { title: string; detail: string }) {
-	return (
-		<div className="rounded-xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center">
-			<h2 className="text-lg font-semibold text-white/80">{title}</h2>
-			<p className="mt-2 text-sm text-white/35">{detail}</p>
-		</div>
 	);
 }
 

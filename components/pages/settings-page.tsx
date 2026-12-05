@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorContent } from "@/components/status/error-content";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -818,16 +819,11 @@ function HomeSectionsEditor({ session }: { session?: AuthSession }) {
 				<p className="py-3 text-sm text-white/45">{t("loadingHomeSections")}</p>
 			)}
 			{error && (
-				<div role="alert" className="flex items-center justify-between gap-3 py-3">
-					<p className="text-sm text-red-300">{t("homeSectionsLoadFailed")}</p>
-					<button
-						type="button"
-						onClick={loadSections}
-						className="rounded-lg px-3 py-2 text-xs font-medium text-violet-300 transition hover:bg-white/[0.06] hover:text-violet-200"
-					>
-						{t("retry")}
-					</button>
-				</div>
+				<ErrorContent
+					variant="inline"
+					title={t("homeSectionsLoadFailed")}
+					onRetry={loadSections}
+				/>
 			)}
 			{!loading && !error && sections.length === 0 && (
 				<p className="py-3 text-sm text-white/45">{t("noHomeSections")}</p>

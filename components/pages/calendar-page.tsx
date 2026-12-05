@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -7,7 +8,6 @@ import {
 	CalendarDays,
 	ChevronLeft,
 	ChevronRight,
-	RefreshCw,
 	X,
 } from "lucide-react";
 import {
@@ -329,21 +329,12 @@ export function CalendarPage({ session }: { session: AuthSession }) {
 			/>
 
 			{error ? (
-				<div className="flex min-h-0 flex-1 items-center justify-center p-6">
-					<div className="w-full max-w-xl rounded-lg border border-red-400/20 bg-red-400/[0.05] p-5 text-sm text-red-100">
-						<div className="flex items-center justify-between gap-4">
-							<span>{error}</span>
-							<button
-								type="button"
-								onClick={() => void load()}
-								className="flex shrink-0 items-center gap-2 rounded border border-white/10 px-3 py-1.5 text-xs font-semibold text-white/70 transition hover:border-white/25 hover:text-white"
-							>
-								<RefreshCw className="h-3.5 w-3.5 text-neutral-500" />
-								{t("retry")}
-							</button>
-						</div>
-					</div>
-				</div>
+				<ErrorContent
+					variant="section"
+					title={t("calendarLoadFailed")}
+					message={error}
+					onRetry={() => void load()}
+				/>
 			) : (
 				<div className="relative flex min-h-0 flex-1 flex-col">
 					{view === "day" ? (

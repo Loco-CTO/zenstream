@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -782,25 +783,28 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 
 			{error && items.length === 0 ? (
 				<ErrorPanel
-					message={t("libraryLoadPageFailed")}
+					titleKey="libraryLoadPageFailed"
+					variant="section"
 					onRetry={libraries.length ? () => loadFirstPage(true) : loadLibraries}
 				/>
 			) : !loading && libraries.length === 0 ? (
 				<EmptyState title={t("noLibraries")} detail={t("noLibrariesHint")} />
 			) : !loading && items.length === 0 && hasActiveFilters ? (
-				<div className="flex flex-col items-center gap-3 py-16 text-center">
-					<EmptyState
-						title={t("filterNoResults")}
-						detail={t("filterNoResultsHint")}
-					/>
-					<button
-						type="button"
-						onClick={() => applyFilters(emptyCatalogFilters())}
-						className="rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
-					>
-						{t("clearFilters")}
-					</button>
-				</div>
+				<ErrorContent
+					kind="no-results"
+					variant="section"
+					title={t("filterNoResults")}
+					message={t("filterNoResultsHint")}
+					action={
+						<button
+							type="button"
+							onClick={() => applyFilters(emptyCatalogFilters())}
+							className="min-h-11 rounded-md border border-white/20 px-4 text-sm font-medium text-white/80 transition hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2"
+						>
+							{t("clearFilters")}
+						</button>
+					}
+				/>
 			) : !loading && items.length === 0 ? (
 				<EmptyState
 					title={isMusicLibrary ? t("audioEmpty") : t("emptyLibrary")}
@@ -823,7 +827,9 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 			{(loadMoreError || error) && items.length > 0 && (
 				<div className="mt-5">
 					<ErrorPanel
-						message={loadMoreError ?? t("libraryLoadMoreFailed")}
+						titleKey="libraryLoadMoreFailed"
+						message={loadMoreError}
+						variant="inline"
 						onRetry={loadMoreError ? retryLoadMore : () => loadFirstPage(true)}
 					/>
 				</div>

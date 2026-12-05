@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusIllustration } from "@/components/status/status-illustration";
 import Link from "next/link";
 import {
 	Heart,
@@ -388,7 +389,12 @@ function TrackIdentity({
 		: undefined;
 	const linkClass =
 		"transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300";
-	const artwork = (
+	const artwork = error ? (
+		<StatusIllustration
+			kind="playback-failed"
+			className={compact ? "h-11 w-11 shrink-0" : "h-14 w-14 shrink-0"}
+		/>
+	) : (
 		<div
 			className={`relative shrink-0 overflow-hidden rounded-md bg-white/[0.06] ${compact ? "h-11 w-11" : "h-14 w-14"}`}
 		>

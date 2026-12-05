@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorContent } from "@/components/status/error-content";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Heart, Plus, Trash2 } from "lucide-react";
@@ -257,7 +258,8 @@ export function FavoritesPage({
 				<PlaylistsSection session={session} />
 			) : error ? (
 				<ErrorPanel
-					message={t("favoritesLoadFailed")}
+					titleKey="favoritesLoadFailed"
+					variant="section"
 					onRetry={() => setRetryKey((value) => value + 1)}
 				/>
 			) : loading ? null : items.length === 0 ? (
@@ -451,18 +453,19 @@ function WatchlistSection({ session }: { session: AuthSession }) {
 	if (error && visibleItems.length === 0)
 		return (
 			<ErrorPanel
-				message={t("watchlistLoadFailed")}
+				titleKey="watchlistLoadFailed"
+				variant="section"
 				onRetry={() => setRetry((value) => value + 1)}
 			/>
 		);
 	if (visibleItems.length === 0)
 		return (
-			<div className="rounded-xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center">
-				<h2 className="text-lg font-semibold text-white/80">
-					{t("watchlistEmpty")}
-				</h2>
-				<p className="mt-2 text-sm text-white/40">{t("watchlistEmptyHint")}</p>
-			</div>
+			<ErrorContent
+				kind="empty-watchlist"
+				variant="section"
+				title={t("watchlistEmpty")}
+				message={t("watchlistEmptyHint")}
+			/>
 		);
 	return (
 		<div className="divide-y divide-white/[0.08]">
@@ -625,7 +628,8 @@ function PlaylistsSection({ session }: { session: AuthSession }) {
 		<>
 			{error && (
 				<ErrorPanel
-					message={t("playlistsLoadFailed")}
+					titleKey="playlistsLoadFailed"
+					variant="section"
 					onRetry={() => setRetry((value) => value + 1)}
 				/>
 			)}

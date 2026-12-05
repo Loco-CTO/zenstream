@@ -71,10 +71,6 @@ vi.mock("@/components/ui/blurhash-image", () => ({
 	MediaPlaceholder: () => <div />,
 }));
 
-vi.mock("@/components/status/error-panel", () => ({
-	ErrorPanel: ({ message }: { message: string }) => <p>{message}</p>,
-}));
-
 vi.mock("@/lib/i18n", () => ({
 	useI18n: () => ({
 		t: (key: string, values?: { count?: number; name?: string }) => {

@@ -359,7 +359,7 @@ describe("SearchPage", () => {
 			</ProgressProvider>,
 		);
 
-		expect(await screen.findByText("searchLoadFailed")).toBeInTheDocument();
+		expect(await screen.findByText("libraryLoadMoreFailed")).toBeInTheDocument();
 		expect(screen.getByText("A Livid")).toBeInTheDocument();
 		screen.getByRole("button", { name: "retry" }).click();
 		expect(await screen.findByText("Another Livid")).toBeInTheDocument();

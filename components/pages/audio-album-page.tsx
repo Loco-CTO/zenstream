@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -177,7 +178,13 @@ export function AudioAlbumPage({
 	};
 
 	if (!data.album) {
-		return <AudioState title={t("audioNotFound")} />;
+		return (
+			<ErrorContent
+				kind="not-found"
+				variant="section"
+				title={t("audioNotFound")}
+			/>
+		);
 	}
 
 	return (

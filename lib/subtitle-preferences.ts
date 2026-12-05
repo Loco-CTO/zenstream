@@ -141,9 +141,18 @@ function parseSubtitleTimestamp(value: string): number | null {
 }
 
 function decodeSubtitleText(value: string) {
-	return value
-		.replace(/<br\s*\/?>/gi, "\n")
-		.replace(/<[^>]+>/g, "")
+	// Build text from the original cue and consume every raw opening bracket.
+	const textParts: string[] = [];
+	for (const [, lineBreak, text] of value.matchAll(
+		/(<br\s*\/?>)|<[^<>]*>|<|([^<]+)/gi,
+	)) {
+		if (lineBreak) textParts.push("\n");
+		if (text) textParts.push(text);
+	}
+
+	// The overlay renders decoded entities as React text.
+	return textParts
+		.join("")
 		.replace(/\{\\[^}]*\}/g, "")
 		.replace(/&lt;/gi, "<")
 		.replace(/&gt;/gi, ">")

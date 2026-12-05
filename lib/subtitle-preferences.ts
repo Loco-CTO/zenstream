@@ -154,10 +154,10 @@ function decodeSubtitleText(value: string) {
 	return textParts
 		.join("")
 		.replace(/\{\\[^}]*\}/g, "")
-		.replace(/&amp;/gi, "&")
 		.replace(/&lt;/gi, "<")
 		.replace(/&gt;/gi, ">")
 		.replace(/&nbsp;/gi, " ")
+		.replace(/&amp;/gi, "&")
 		.trim();
 }
 

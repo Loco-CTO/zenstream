@@ -177,6 +177,14 @@ describe("subtitle preferences", () => {
 			),
 		).toEqual([{ start: 1, end: 3.5, text: "A & B" }]);
 	});
+
+	it("decodes each WebVTT cue text entity once", () => {
+		expect(
+			parseWebVttCues(
+				"WEBVTT\n\n00:00:01.000 --> 00:00:03.500\n&lt;cue&gt;&nbsp;&AMP;\n&amp;lt;cue&amp;gt; &amp;nbsp;",
+			),
+		).toEqual([{ start: 1, end: 3.5, text: "<cue> &\n&lt;cue&gt; &nbsp;" }]);
+	});
 });
 
 describe("playback language preferences", () => {

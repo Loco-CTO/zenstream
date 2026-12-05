@@ -55,7 +55,9 @@ describe("HLS viewer control", () => {
 	});
 
 	it("authenticates and sends actual state and acknowledgments after readiness", async () => {
-		const applyCommands = vi.fn().mockResolvedValue(undefined);
+		const applyCommands = vi
+			.fn<Parameters<typeof startHlsViewerControl>[3]>()
+			.mockResolvedValue();
 		const control = startHlsViewerControl(
 			session,
 			"viewer/id",

@@ -200,7 +200,6 @@ keyboardShortcutQuality: 品質設定を開く
 keyboardShortcutSpeed: 再生速度を下げる／上げる
 keyboardShortcutSubtitleOffset: 字幕のタイミングを0.1秒調整
 keyboardShortcutSeekPosition: 先頭、割合指定、または末尾に移動
-keyboardShortcutSkipIntroOutro: イントロ／アウトロをスキップ（利用可能な場合）
 keyboardShortcutNextEpisode: 次のエピソードを再生（次のエピソード表示中）
 keyboardShortcutTimeDisplay: 経過時間／残り時間を切り替え
 keyboardShortcutHelp: ショートカット一覧を表示

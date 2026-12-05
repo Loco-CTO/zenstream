@@ -520,6 +520,17 @@ export async function startSyncedMedia(
 	}
 }
 
+const SKIP_MARKER_SHORTCUTS = { intro: "I", outro: "O" };
+
+function activeSkipMarker(
+	marker: PlaybackMarker | undefined,
+	currentTime: number,
+) {
+	return marker && currentTime >= marker.start && currentTime < marker.end
+		? marker
+		: undefined;
+}
+
 export function SkipMarkerActions({
 	markers,
 	currentTime,
@@ -535,38 +546,38 @@ export function SkipMarkerActions({
 	onSkip: (marker: PlaybackMarker) => void;
 	disabled?: boolean;
 }) {
+	const intro = activeSkipMarker(markers?.intro, currentTime);
+	const outro = activeSkipMarker(markers?.outro, currentTime);
 	return (
 		<div className="zenstream-player-skip-actions pointer-events-none absolute bottom-24 left-5 right-5 z-20 flex flex-wrap justify-end gap-2 md:bottom-28 md:left-10 md:right-10">
-			{markers?.intro &&
-				currentTime >= markers.intro.start &&
-				currentTime < markers.intro.end && (
-					<button
-						aria-label={labelIntro}
-						disabled={disabled}
-						className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/40 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
-						onClick={() => {
-							if (markers.intro) onSkip(markers.intro);
-						}}
-					>
-						<FastForward className="h-5 w-5 text-neutral-500" />
-						{labelIntro}
-					</button>
-				)}
-			{markers?.outro &&
-				currentTime >= markers.outro.start &&
-				currentTime < markers.outro.end && (
-					<button
-						aria-label={labelOutro}
-						disabled={disabled}
-						className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/40 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
-						onClick={() => {
-							if (markers.outro) onSkip(markers.outro);
-						}}
-					>
-						<FastForward className="h-5 w-5 text-neutral-500" />
-						{labelOutro}
-					</button>
-				)}
+			{intro && (
+				<button
+					type="button"
+					aria-label={labelIntro}
+					aria-keyshortcuts={disabled ? undefined : SKIP_MARKER_SHORTCUTS.intro}
+					data-tooltip={labelIntro}
+					disabled={disabled}
+					className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/40 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
+					onClick={() => onSkip(intro)}
+				>
+					<FastForward className="h-5 w-5 text-neutral-500" />
+					{labelIntro}
+				</button>
+			)}
+			{outro && (
+				<button
+					type="button"
+					aria-label={labelOutro}
+					aria-keyshortcuts={disabled ? undefined : SKIP_MARKER_SHORTCUTS.outro}
+					data-tooltip={labelOutro}
+					disabled={disabled}
+					className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/40 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
+					onClick={() => onSkip(outro)}
+				>
+					<FastForward className="h-5 w-5 text-neutral-500" />
+					{labelOutro}
+				</button>
+			)}
 		</div>
 	);
 }
@@ -820,6 +831,7 @@ export function VideoPlayer({
 		timeDisplayMode === "remaining"
 			? t("showElapsedTime")
 			: t("showRemainingTime");
+	const skipMarkerDisabled = Boolean(syncplay.active && !syncplay.canControl);
 	const keyboardShortcutRows = [
 		{ keys: "Space / K", label: t("keyboardShortcutPlayPause") },
 		{ keys: "← / →, J / L", label: t("keyboardShortcutSeek") },
@@ -844,8 +856,11 @@ export function VideoPlayer({
 			? [{ keys: "[ / ]", label: t("keyboardShortcutSubtitleOffset") }]
 			: []),
 		{ keys: "0–9, Home / End", label: t("keyboardShortcutSeekPosition") },
-		...(markers?.intro || markers?.outro
-			? [{ keys: "I / O", label: t("keyboardShortcutSkipIntroOutro") }]
+		...(markers?.intro && !skipMarkerDisabled
+			? [{ keys: SKIP_MARKER_SHORTCUTS.intro, label: t("skipIntro") }]
+			: []),
+		...(markers?.outro && !skipMarkerDisabled
+			? [{ keys: SKIP_MARKER_SHORTCUTS.outro, label: t("skipOutro") }]
 			: []),
 		...(item.Type === "Episode"
 			? [{ keys: "Shift + N", label: t("keyboardShortcutNextEpisode") }]
@@ -3139,8 +3154,7 @@ export function VideoPlayer({
 				Math.round(Math.max(-5, Math.min(5, current + direction * 0.1)) * 10) / 10,
 		);
 	}
-	function skip(marker?: PlaybackMarker) {
-		if (!marker) return;
+	function skip(marker: PlaybackMarker) {
 		stageSeek(marker.end);
 		commitPendingSeek();
 	}
@@ -3196,6 +3210,8 @@ export function VideoPlayer({
 		if (event.shiftKey && !isHelpShortcut && !isNextShortcut && !isSpeedShortcut)
 			return;
 		const lowerKey = key.toLowerCase();
+		const isIntroShortcut =
+			lowerKey === SKIP_MARKER_SHORTCUTS.intro.toLowerCase();
 		const repeatableKeys = [
 			"ArrowLeft",
 			"ArrowRight",
@@ -3270,15 +3286,17 @@ export function VideoPlayer({
 				event.preventDefault();
 				seekTo(key === "Home" ? 0 : mediaDuration);
 			}
-		} else if (lowerKey === "i" && markers?.intro) {
-			if (currentTime >= markers.intro.start && currentTime < markers.intro.end) {
+		} else if (
+			!skipMarkerDisabled &&
+			(isIntroShortcut || lowerKey === SKIP_MARKER_SHORTCUTS.outro.toLowerCase())
+		) {
+			const marker = activeSkipMarker(
+				isIntroShortcut ? markers?.intro : markers?.outro,
+				currentTime,
+			);
+			if (marker) {
 				event.preventDefault();
-				skip(markers.intro);
-			}
-		} else if (lowerKey === "o" && markers?.outro) {
-			if (currentTime >= markers.outro.start && currentTime < markers.outro.end) {
-				event.preventDefault();
-				skip(markers.outro);
+				skip(marker);
 			}
 		} else if (isNextShortcut && nextUpVisible && nextItem) {
 			event.preventDefault();
@@ -3950,7 +3968,7 @@ export function VideoPlayer({
 						labelIntro={t("skipIntro")}
 						labelOutro={t("skipOutro")}
 						onSkip={skip}
-						disabled={Boolean(syncplay.active && !syncplay.canControl)}
+						disabled={skipMarkerDisabled}
 					/>
 					{nextUpVisible && nextItem && !nextUpDismissed && (
 						<section

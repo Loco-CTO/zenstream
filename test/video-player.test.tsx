@@ -3216,6 +3216,19 @@ describe("video player controls", () => {
 		).toEqual([{ start: 0, end: 2, text: "Hello" }]);
 	});
 
+	it("renders cue markup and escaped brackets as plain subtitle text", () => {
+		const cues = parseWebVttCues(
+			"WEBVTT\n\n00:00.000 --> 00:02.000\n<i>First</i><BR />Second {\\i1}line &amp; &lt;b&gt;text&lt;/b&gt;&nbsp;<",
+		);
+		const { getByTestId } = render(
+			<CustomSubtitleCue cues={cues} time={1} style={DEFAULT_SUBTITLE_STYLE} />,
+		);
+
+		const cue = getByTestId("subtitle-cue");
+		expect(cue.textContent).toBe("First\nSecond line & <b>text</b>");
+		expect(cue.childElementCount).toBe(0);
+	});
+
 	it("does not show an ending cue at the next cue boundary", () => {
 		const { queryByTestId } = render(
 			<CustomSubtitleCue

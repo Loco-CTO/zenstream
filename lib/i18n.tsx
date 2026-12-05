@@ -255,6 +255,8 @@ export const TRANSLATION_KEYS = [
 	"localeSaveFailed",
 	"newlyAddedOn",
 	"nextUp",
+	"nextUpIn",
+	"keepWatching",
 	"playNext",
 	"stopPlaying",
 	"topRated",

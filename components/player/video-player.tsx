@@ -123,6 +123,8 @@ type VideoPreferencesUpdate =
 	| ((current: VideoPlayerPreferences) => Partial<VideoPlayerPreferences>);
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
 type TimeDisplayMode = "elapsed" | "remaining";
+const NEXT_UP_WINDOW_SECONDS = 10;
+
 const PLAYER_TIME_DISPLAY_STORAGE_KEY = "zenstream:player:time-display";
 
 function isTimeDisplayMode(value: string | null): value is TimeDisplayMode {
@@ -770,6 +772,15 @@ export function VideoPlayer({
 	const [previewUnavailable, setPreviewUnavailable] = useState(false);
 	const [nextItem, setNextItem] = useState<MediaItem | null>(null);
 	const [nextChecked, setNextChecked] = useState(false);
+	const [nextUpChoice, setNextUpChoice] = useState({
+		itemId: item.Id,
+		dismissed: false,
+	});
+	if (nextUpChoice.itemId !== item.Id) {
+		setNextUpChoice({ itemId: item.Id, dismissed: false });
+	}
+	const nextUpDismissed =
+		nextUpChoice.itemId === item.Id && nextUpChoice.dismissed;
 	const updatePreferences = useCallback((update: VideoPreferencesUpdate) => {
 		setPreferences((current) => {
 			const changes = typeof update === "function" ? update(current) : update;
@@ -951,12 +962,18 @@ export function VideoPlayer({
 		debugBufferedRanges,
 		currentTime,
 	);
+	const nextUpRemaining = Math.max(0, duration - currentTime);
 	const nextUpVisible =
 		item.Type === "Episode" &&
 		nextChecked &&
 		duration > 0 &&
-		duration - currentTime <= 10 &&
+		nextUpRemaining <= NEXT_UP_WINDOW_SECONDS &&
 		Boolean(nextItem);
+	const nextUpCanPlay = !syncplayActive || syncplayCanControl;
+	const nextUpWillAutoplay =
+		autoplayNextEpisode &&
+		nextUpCanPlay &&
+		(!syncplayActive || syncplayActive.hostUserId === session.userId);
 	useEffect(() => {
 		if (!debugOpen) return;
 		const timer = window.setInterval(
@@ -3625,7 +3642,7 @@ export function VideoPlayer({
 				onEmptied={() => setPlaying(false)}
 				onEnded={() => {
 					setPlaying(false);
-					if (nextChecked && nextItem) {
+					if (nextChecked && nextItem && !nextUpDismissed) {
 						if (autoplayNextEpisode) void playNext(true);
 						return;
 					}
@@ -3935,67 +3952,77 @@ export function VideoPlayer({
 						onSkip={skip}
 						disabled={Boolean(syncplay.active && !syncplay.canControl)}
 					/>
-					{nextUpVisible && nextItem && (
-						<div
+					{nextUpVisible && nextItem && !nextUpDismissed && (
+						<section
+							aria-label={t("nextUp")}
 							data-testid="next-up"
-							className="zenstream-player-next-up absolute bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3 z-30 w-[min(calc(100vw-1.5rem),380px)] overflow-hidden rounded-2xl border border-white/20 bg-black/60 shadow-2xl shadow-black/40 backdrop-blur-2xl sm:right-4 md:bottom-28 md:right-10"
+							className="zenstream-player-next-up absolute right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 w-88 overflow-hidden rounded-2xl border border-white/15 bg-neutral-950/90 text-white shadow-xl backdrop-blur-xl md:right-10 md:bottom-28"
 						>
-							<div className="h-1 bg-gradient-to-r from-violet-400 via-fuchsia-300 to-violet-400" />
-							<div className="p-4">
-								<div className="flex items-center justify-between gap-3">
-									<p className="text-[11px] font-semibold uppercase tracking-[.22em] text-violet-200">
-										{t("nextUp")}
-									</p>
-									<span className="text-[11px] text-white/45">
-										{nextItem.RunTimeTicks
-											? formatPlayerTime(nextItem.RunTimeTicks / 10_000_000)
-											: ""}
-									</span>
+							<div className="space-y-3 p-3.5">
+								<div className="flex items-center justify-between gap-3 text-xs font-medium">
+									<h2 className="text-violet-200">{t("nextUp")}</h2>
+									{nextUpWillAutoplay && nextUpRemaining > 0 && (
+										<span className="text-white/75 tabular-nums">
+											{t("nextUpIn", { seconds: Math.ceil(nextUpRemaining) })}
+										</span>
+									)}
 								</div>
-								<div className="mt-3 flex gap-3 sm:gap-3.5">
+								<div className="flex items-center gap-3">
 									{(() => {
 										const image = landscapeImage(nextItem);
 										return image ? (
-											<div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-xl shadow-lg shadow-black/30 sm:h-[4.5rem] sm:w-36">
+											<div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-lg sm:w-28">
 												<BlurHashImage
 													image={image}
 													alt=""
-													sizes="(max-width: 639px) 96px, 144px"
-													className="h-full w-full object-cover"
+													sizes="(min-width: 640px) 112px, 96px"
+													className="object-cover"
 												/>
 											</div>
 										) : null;
 									})()}
-									<div className="min-w-0 self-center">
-										<p className="text-[11px] font-medium uppercase tracking-wider text-white/50">
-											S{nextItem.ParentIndexNumber ?? 0}:E
-											{nextItem.IndexNumber ?? 0}
+									<div className="min-w-0">
+										<p className="text-xs text-white/65">
+											S{nextItem.ParentIndexNumber ?? 0}:E{nextItem.IndexNumber ?? 0}
 										</p>
-										<p className="mt-1 line-clamp-2 text-sm font-semibold leading-5 text-white">
+										<p className="mt-0.5 line-clamp-2 text-sm leading-snug font-semibold">
 											{nextItem.Name}
 										</p>
 									</div>
 								</div>
-								<div className="mt-4 flex items-center justify-end gap-2 border-t border-white/10 pt-3">
-									<button
-										type="button"
-										onClick={handleClose}
-										className="rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition hover:bg-white/10 hover:text-white"
-									>
-										{t("stopPlaying")}
-									</button>
+								<div className="grid grid-cols-2 gap-2">
 									<button
 										type="button"
 										onClick={() => {
-											void playNext();
+											setNextUpChoice({ itemId: item.Id, dismissed: true });
+											playerRef.current?.focus({ preventScroll: true });
 										}}
-										className="rounded-lg bg-violet-400 px-4 py-2 text-xs font-semibold text-black shadow-lg shadow-violet-950/30 transition hover:bg-violet-300"
+										className="min-h-11 rounded-lg bg-white/10 px-2 py-1.5 text-xs font-semibold hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-violet-300"
 									>
+										{t("keepWatching")}
+									</button>
+									<button
+										type="button"
+										onClick={() => void playNext()}
+										disabled={!nextUpCanPlay}
+										className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-white px-2 py-1.5 text-xs font-semibold text-neutral-950 enabled:hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-50"
+									>
+										<Play size={14} fill="currentColor" aria-hidden="true" />
 										{t("playNext")}
 									</button>
 								</div>
 							</div>
-						</div>
+							{nextUpWillAutoplay && (
+								<div aria-hidden="true" className="h-0.5 bg-white/10">
+									<div
+										className="h-full origin-left bg-violet-300"
+										style={{
+											transform: `scaleX(${nextUpRemaining / NEXT_UP_WINDOW_SECONDS})`,
+										}}
+									/>
+								</div>
+							)}
+						</section>
 					)}
 					<div
 						className={`zenstream-player-controls absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 transition-opacity duration-300 sm:bottom-5 sm:left-5 sm:right-5 md:bottom-8 md:left-10 md:right-10 ${controlsVisible || settingsOpen || trackMenu ? "opacity-100" : "pointer-events-none opacity-0"}`}

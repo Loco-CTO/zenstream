@@ -2944,6 +2944,29 @@ describe("video player controls", () => {
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
+	it("lets the viewer finish the episode after dismissing Next Up", async () => {
+		const { view, onNext, onClose } = renderEpisodePlayer();
+		await flushPlayerEffects();
+		const video = view.container.querySelector("video")!;
+		Object.defineProperties(video, {
+			duration: { configurable: true, value: 120 },
+			currentTime: { configurable: true, writable: true, value: 113.4 },
+		});
+		fireEvent.loadedMetadata(video);
+		fireEvent.timeUpdate(video);
+
+		expect(view.getByText("In 7s")).toBeInTheDocument();
+		fireEvent.click(view.getByRole("button", { name: "Keep watching" }));
+		expect(view.queryByTestId("next-up")).not.toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+
+		video.currentTime = 120;
+		fireEvent.timeUpdate(video);
+		fireEvent.ended(video);
+		expect(onNext).not.toHaveBeenCalled();
+		expect(onClose).toHaveBeenCalledOnce();
+	});
+
 	it("keeps Next Up manual when next-episode autoplay is disabled", async () => {
 		const { view, onNext, onClose } = renderEpisodePlayer({
 			autoplayNextEpisode: false,

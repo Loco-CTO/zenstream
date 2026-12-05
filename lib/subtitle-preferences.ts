@@ -141,13 +141,18 @@ function parseSubtitleTimestamp(value: string): number | null {
 }
 
 function decodeSubtitleText(value: string) {
-	// Consume raw opening brackets in the same pass as cue tags so removal
-	// cannot assemble new markup. The overlay renders decoded entities as text.
-	return value
-		.replace(
-			/(<br\s*\/?>)|<[^<>]*>|</gi,
-			(_tag, lineBreak: string | undefined) => (lineBreak ? "\n" : ""),
-		)
+	// Build text from the original cue and consume every raw opening bracket.
+	const textParts: string[] = [];
+	for (const [, lineBreak, text] of value.matchAll(
+		/(<br\s*\/?>)|<[^<>]*>|<|([^<]+)/gi,
+	)) {
+		if (lineBreak) textParts.push("\n");
+		if (text) textParts.push(text);
+	}
+
+	// The overlay renders decoded entities as React text.
+	return textParts
+		.join("")
 		.replace(/\{\\[^}]*\}/g, "")
 		.replace(/&amp;/gi, "&")
 		.replace(/&lt;/gi, "<")

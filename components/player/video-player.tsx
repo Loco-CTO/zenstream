@@ -4404,10 +4404,10 @@ export function VideoPlayer({
 							role="alert"
 							className="pointer-events-none absolute inset-0 z-20 grid place-items-center px-8 text-center"
 						>
-							<div className="pointer-events-auto flex max-h-full min-h-0 flex-col items-center gap-1 overflow-auto rounded-lg bg-black/85 px-1 py-1">
+							<div className="pointer-events-auto flex max-h-full min-h-0 flex-col items-center gap-0.5 overflow-auto rounded-lg bg-black/85 px-1 py-0.5">
 								<StatusIllustration
 									kind="playback-failed"
-									className="h-9 w-13 shrink-0"
+									className="h-8 w-12 shrink-0"
 								/>
 								<h2 className="text-xs font-semibold leading-tight">
 									{t("videoPlaybackFailedTitle")}

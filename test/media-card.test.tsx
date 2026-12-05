@@ -14,7 +14,7 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 vi.mock("@/components/audio/audio-player-provider", () => ({
-	useAudioPlayer: () => ({ playTrack: vi.fn() }),
+	useAudioPlayer: () => ({ playAudioItem: vi.fn() }),
 }));
 
 const item = {

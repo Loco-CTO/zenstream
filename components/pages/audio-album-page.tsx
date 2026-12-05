@@ -91,7 +91,7 @@ export function AudioAlbumPage({
 	const { t } = useI18n();
 	const router = useRouter();
 	const searchParams = useSearchParams();
-	const { currentTrack, isPlaying, playAlbum, playTrack, addAlbumToQueue } =
+	const { currentTrack, isPlaying, playAlbum, playAudioItem, addAlbumToQueue } =
 		useAudioPlayer();
 	const selectedTrackId = searchParams.get("trackId");
 	const [favorite, setFavoriteState] = useState(
@@ -467,7 +467,7 @@ export function AudioAlbumPage({
 										playLabel={t("play")}
 										addFavoriteLabel={t("addFavorite")}
 										removeFavoriteLabel={t("removeFavorite")}
-										onPlay={() => void playTrack(track, playableTracks)}
+										onPlay={() => void playAudioItem(track, playableTracks)}
 										onToggleFavorite={() => void toggleTrackFavorite(track)}
 									/>
 								</Fragment>

@@ -6,7 +6,7 @@ import type { AudioAlbumData, MediaItem } from "@/lib/media-api";
 import type { AuthSession } from "@/lib/session";
 
 const playerActions = vi.hoisted(() => ({
-	playTrack: vi.fn(),
+	playAudioItem: vi.fn(),
 	playAlbum: vi.fn(),
 	addAlbumToQueue: vi.fn(),
 }));
@@ -38,7 +38,7 @@ vi.mock("@/components/audio/audio-player-provider", () => ({
 	useAudioPlayer: () => ({
 		currentTrack: null,
 		isPlaying: false,
-		playTrack: playerActions.playTrack,
+		playAudioItem: playerActions.playAudioItem,
 		playAlbum: playerActions.playAlbum,
 		addAlbumToQueue: playerActions.addAlbumToQueue,
 	}),
@@ -141,7 +141,7 @@ describe("audio album track artist links", () => {
 
 		fireEvent.click(artistLink);
 
-		expect(playerActions.playTrack).not.toHaveBeenCalled();
+		expect(playerActions.playAudioItem).not.toHaveBeenCalled();
 	});
 
 	it("uses the primary album artist in the header and separate track links", () => {

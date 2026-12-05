@@ -168,6 +168,7 @@ export interface MediaSource {
 	sessionState?: string;
 	sessionId?: string;
 	viewerSessionId?: string;
+	viewerTracking?: "hls-v1";
 	startPositionSeconds?: number;
 	actualStartPositionSeconds?: number;
 	durationSeconds?: number;
@@ -1721,6 +1722,7 @@ export async function getPlaybackInfo(
 		};
 		sessionId?: string;
 		viewerSessionId?: string;
+		viewerTracking?: "hls-v1";
 		startPositionSeconds?: number;
 		actualStartPositionSeconds?: number;
 		durationSeconds?: number;
@@ -1732,6 +1734,7 @@ export async function getPlaybackInfo(
 		method: "POST",
 		body: JSON.stringify({
 			playbackAccessMode: "lease-v1",
+			viewerTracking: options.audioStreamingProfile ? undefined : "hls-v1",
 			engine: "web",
 			device: browserDeviceMetadata(),
 			sourceId: options.sourceId,
@@ -1761,6 +1764,7 @@ export async function getPlaybackInfo(
 		sessionState: response.sessionState,
 		sessionId: response.sessionId,
 		viewerSessionId: response.viewerSessionId,
+		viewerTracking: response.viewerTracking,
 		startPositionSeconds: response.startPositionSeconds ?? 0,
 		actualStartPositionSeconds: response.actualStartPositionSeconds,
 		durationSeconds: response.durationSeconds,
@@ -1966,6 +1970,7 @@ function mediaSourceFromPayload(
 		| "actualStartPositionSeconds"
 		| "durationSeconds"
 		| "viewerSessionId"
+		| "viewerTracking"
 		| "accessExpiresIn"
 		| "playbackAccessMode"
 		| "playbackLeaseToken"
@@ -2335,6 +2340,7 @@ export async function reportPlayback(
 		`/api/catalog/items/${encodeURIComponent(itemId)}/progress`,
 		{
 			method: "PATCH",
+			keepalive: true,
 			body: JSON.stringify({
 				positionSeconds: Math.max(0, positionSeconds),
 				...(durationSeconds != null &&

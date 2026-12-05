@@ -232,6 +232,8 @@ searchSoon: 検索機能は近日公開予定です
 localeSaveFailed: 言語設定を保存できませんでした。
 newlyAddedOn: "{library} の新着"
 nextUp: 次に見る
+nextUpIn: "あと{seconds}秒"
+keepWatching: 視聴を続ける
 topRated: 高評価のアニメ
 topRatedOn: "{library} の高評価"
 newReleases: 新着作品

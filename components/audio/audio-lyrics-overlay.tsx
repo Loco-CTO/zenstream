@@ -379,6 +379,10 @@ export function AudioLyricsOverlay({
 									setLyricsState({ key: "", lyrics: null, error: null });
 									setRetry((attempt) => attempt + 1);
 								}}
+								onReturnToCurrentLyric={() => {
+									resumeFollowing();
+									panelRef.current?.focus({ preventScroll: true });
+								}}
 								panelRef={attachLyricsPanel}
 								player={player}
 								resumeFollowing={resumeFollowing}
@@ -586,6 +590,7 @@ function LyricsPanel({
 	loadError,
 	lyrics,
 	onRetry,
+	onReturnToCurrentLyric,
 	panelRef,
 	player,
 	resumeFollowing,
@@ -599,6 +604,7 @@ function LyricsPanel({
 	loadError: string | null;
 	lyrics: AudioLyrics | null;
 	onRetry: () => void;
+	onReturnToCurrentLyric: () => void;
 	panelRef: (panel: HTMLDivElement | null) => void;
 	player: AudioPlayer;
 	resumeFollowing: () => void;
@@ -608,7 +614,7 @@ function LyricsPanel({
 	const { t } = useI18n();
 
 	return (
-		<div className="flex h-full min-h-0 flex-col">
+		<div className="relative flex h-full min-h-0 flex-col">
 			<div
 				ref={panelRef}
 				tabIndex={0}
@@ -638,18 +644,6 @@ function LyricsPanel({
 				aria-label={t("lyrics")}
 				className="zenstream-audio-lyrics-panel relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-5 [scrollbar-color:rgba(255,255,255,0.25)_transparent] md:px-5 md:py-7"
 			>
-				{lyrics?.timed && !follow && (
-					<div className="sticky top-2 z-10 flex h-0 items-start justify-end">
-						<button
-							type="button"
-							onClick={resumeFollowing}
-							className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 text-xs text-white/70 backdrop-blur transition hover:border-white/30 hover:bg-black/75 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-						>
-							<LocateFixed className="h-3.5 w-3.5 text-neutral-500" />
-							{t("resumeLyricFollow")}
-						</button>
-					</div>
-				)}
 				{loading ? (
 					<div
 						role="status"
@@ -678,7 +672,7 @@ function LyricsPanel({
 						{t("lyricsUnavailable")}
 					</p>
 				) : lyrics.timed ? (
-					<div className="space-y-5 pb-8 md:space-y-7 md:pb-10">
+					<div className="space-y-5 pb-16 md:space-y-7">
 						{lyrics.lines.map((line, index) => (
 							<button
 								key={`${line.startSeconds ?? "plain"}-${index}`}
@@ -713,6 +707,18 @@ function LyricsPanel({
 					</div>
 				)}
 			</div>
+			{lyrics?.timed && lyrics.lines.length > 0 && !follow && (
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center bg-linear-to-t from-[#100c10] to-transparent px-2 pt-3 pb-2">
+					<button
+						type="button"
+						onClick={onReturnToCurrentLyric}
+						className="pointer-events-auto inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-violet-100 px-4 py-2 text-center text-sm font-semibold text-violet-950 shadow-lg transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#100c10] active:bg-violet-200"
+					>
+						<LocateFixed aria-hidden="true" className="size-4 shrink-0" />
+						{t("resumeLyricFollow")}
+					</button>
+				</div>
+			)}
 		</div>
 	);
 }

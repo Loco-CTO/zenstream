@@ -1168,12 +1168,21 @@ describe("AudioPlayerBar", () => {
 		if (!lyricsPanel) throw new Error("lyrics panel was not rendered");
 		fireEvent.scroll(lyricsPanel);
 		expect(
-			screen.queryByRole("button", { name: "Resume follow" }),
+			screen.queryByRole("button", { name: "Back to current lyric" }),
 		).not.toBeInTheDocument();
 		fireEvent.wheel(lyricsPanel, { deltaY: 120 });
-		expect(
-			screen.getByRole("button", { name: "Resume follow" }),
-		).toBeInTheDocument();
+		const returnButton = screen.getByRole("button", {
+			name: "Back to current lyric",
+		});
+		expect(overlay).toContainElement(returnButton);
+		expect(lyricsPanel).not.toContainElement(returnButton);
+		const audio = document.querySelector("audio")!;
+		audio.currentTime = 5;
+		fireEvent.timeUpdate(audio);
+		fireEvent.click(returnButton);
+		expect(returnButton).not.toBeInTheDocument();
+		expect(lyricsPanel).toHaveFocus();
+		expect(audio.currentTime).toBe(5);
 		fireEvent.click(screen.getByRole("tab", { name: "Queue" }));
 		expect(screen.getByTestId("audio-next-up-panel")).toHaveTextContent(
 			"Track Two",
@@ -1217,12 +1226,12 @@ describe("AudioPlayerBar", () => {
 		fireEvent.wheel(panel, { deltaX: 80 });
 		fireEvent.wheel(panel, { deltaY: 80, ctrlKey: true });
 		expect(
-			screen.queryByRole("button", { name: "Resume follow" }),
+			screen.queryByRole("button", { name: "Back to current lyric" }),
 		).not.toBeInTheDocument();
 
 		scroll(panel);
 		expect(
-			screen.getByRole("button", { name: "Resume follow" }),
+			screen.getByRole("button", { name: "Back to current lyric" }),
 		).toBeInTheDocument();
 	});
 
@@ -1266,13 +1275,13 @@ describe("AudioPlayerBar", () => {
 		expect(panel.scrollTop).toBeGreaterThan(0);
 		fireEvent.scroll(panel);
 		expect(
-			screen.queryByRole("button", { name: "Resume follow" }),
+			screen.queryByRole("button", { name: "Back to current lyric" }),
 		).not.toBeInTheDocument();
 
 		panel.scrollTop = 35;
 		fireEvent.scroll(panel);
 		expect(
-			screen.getByRole("button", { name: "Resume follow" }),
+			screen.getByRole("button", { name: "Back to current lyric" }),
 		).toBeInTheDocument();
 		audio.currentTime = 8;
 		fireEvent.timeUpdate(audio);
@@ -1280,18 +1289,22 @@ describe("AudioPlayerBar", () => {
 		expect(third).toHaveAttribute("aria-current", "true");
 		expect(panel.scrollTop).toBe(35);
 
-		fireEvent.click(screen.getByRole("button", { name: "Resume follow" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Back to current lyric" }),
+		);
 		// Simulate movement while the follow animation is queued and its scroll event is pending.
 		panel.scrollTop = 50;
 		act(() => vi.advanceTimersByTime(32));
 		expect(panel.scrollTop).toBe(50);
 		fireEvent.scroll(panel);
-		fireEvent.click(screen.getByRole("button", { name: "Resume follow" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Back to current lyric" }),
+		);
 		act(() => vi.advanceTimersByTime(800));
 		fireEvent.scroll(panel);
 		expect(panel.scrollTop).toBe(720);
 		expect(
-			screen.queryByRole("button", { name: "Resume follow" }),
+			screen.queryByRole("button", { name: "Back to current lyric" }),
 		).not.toBeInTheDocument();
 	});
 

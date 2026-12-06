@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
+import { ErrorContent } from "@/components/status/error-content";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Heart, Plus, Trash2 } from "lucide-react";
@@ -257,7 +259,8 @@ export function FavoritesPage({
 				<PlaylistsSection session={session} />
 			) : error ? (
 				<ErrorPanel
-					message={t("favoritesLoadFailed")}
+					titleKey="favoritesLoadFailed"
+					variant="section"
 					onRetry={() => setRetryKey((value) => value + 1)}
 				/>
 			) : loading ? null : items.length === 0 ? (
@@ -451,18 +454,19 @@ function WatchlistSection({ session }: { session: AuthSession }) {
 	if (error && visibleItems.length === 0)
 		return (
 			<ErrorPanel
-				message={t("watchlistLoadFailed")}
+				titleKey="watchlistLoadFailed"
+				variant="section"
 				onRetry={() => setRetry((value) => value + 1)}
 			/>
 		);
 	if (visibleItems.length === 0)
 		return (
-			<div className="rounded-xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center">
-				<h2 className="text-lg font-semibold text-white/80">
-					{t("watchlistEmpty")}
-				</h2>
-				<p className="mt-2 text-sm text-white/40">{t("watchlistEmptyHint")}</p>
-			</div>
+			<ErrorContent
+				kind="empty-watchlist"
+				variant="section"
+				title={t("watchlistEmpty")}
+				message={t("watchlistEmptyHint")}
+			/>
 		);
 	return (
 		<div className="divide-y divide-white/[0.08]">
@@ -599,7 +603,10 @@ function PlaylistsSection({ session }: { session: AuthSession }) {
 		};
 		void fetchPlaylists(session)
 			.then((value) => {
-				if (active) setPlaylists(value);
+				if (active) {
+					setPlaylists(value);
+					setError(false);
+				}
 			})
 			.catch(() => {
 				if (active) setError(true);
@@ -623,12 +630,19 @@ function PlaylistsSection({ session }: { session: AuthSession }) {
 	if (loading) return null;
 	return (
 		<>
-			{error && (
-				<ErrorPanel
-					message={t("playlistsLoadFailed")}
-					onRetry={() => setRetry((value) => value + 1)}
-				/>
-			)}
+			{error &&
+				(playlists.length === 0 ? (
+					<ErrorPanel
+						titleKey="playlistsLoadFailed"
+						variant="section"
+						onRetry={() => setRetry((value) => value + 1)}
+					/>
+				) : (
+					<InlineRetry
+						message={t("playlistsLoadFailed")}
+						onRetry={() => setRetry((value) => value + 1)}
+					/>
+				))}
 			<div className="flex flex-wrap gap-5">
 				<button
 					type="button"

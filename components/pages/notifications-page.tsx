@@ -1,5 +1,6 @@
 "use client";
 
+import { ErrorContent } from "@/components/status/error-content";
 import { CheckCheck, RefreshCw } from "lucide-react";
 import {
 	NotificationEmptyState,
@@ -52,12 +53,20 @@ export function NotificationsPage({ session }: { session: AuthSession }) {
 				</header>
 
 				<section aria-label={t("notifications")}>
-					{feed.error && (
-						<NotificationErrorState
-							message={feed.error}
-							onRetry={() => void feed.refresh()}
-						/>
-					)}
+					{feed.error &&
+						(feed.items.length === 0 ? (
+							<ErrorContent
+								variant="section"
+								title={t("notificationsLoadFailed")}
+								message={feed.error}
+								onRetry={() => void feed.refresh()}
+							/>
+						) : (
+							<NotificationErrorState
+								message={feed.error}
+								onRetry={() => void feed.refresh()}
+							/>
+						))}
 					{!feed.error && feed.loading && feed.items.length === 0 ? (
 						<NotificationListSkeleton />
 					) : feed.items.length === 0 && !feed.error ? (

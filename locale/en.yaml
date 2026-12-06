@@ -548,3 +548,10 @@ initialVideoAutoQualityDescription: Let Auto start video at a lower quality when
 continueInMiniPlayer: Continue in mini-player
 stopPlayback: Stop playback
 expandPlayer: Expand
+
+connectionServerTitle: "Could not connect to ZenStream"
+connectionServerHint: "Check that your ZenStream server is running, then try again."
+connectionOfflineTitle: "You're offline"
+connectionOfflineMessage: "Check your internet connection and try again."
+mediaNotFound: "Title not found"
+videoPlaybackFailedTitle: "Video could not be played"

@@ -1,5 +1,6 @@
 "use client";
 
+import { CatalogResponseError } from "@/lib/catalog";
 import {
 	useCallback,
 	useEffect,
@@ -225,7 +226,10 @@ export function AppShell() {
 		data: ArtistData;
 	} | null>(null);
 	const [status, setStatus] = useState<AppStatus>("checking");
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<string | Error | null>(null);
+	const errorMessage = error instanceof Error ? error.message : error;
+	const missingMedia =
+		error instanceof CatalogResponseError && error.status === 404;
 	const [errorPathname, setErrorPathname] = useState<string | null>(null);
 	const [locale, setLocale] = useState<Locale>("en");
 	const [localePreferenceLoaded, setLocalePreferenceLoaded] = useState(false);
@@ -600,9 +604,7 @@ export function AppShell() {
 				}
 				if (isCurrent()) {
 					setErrorPathname(pathname);
-					setError(
-						err instanceof Error ? err.message : "Could not load this title.",
-					);
+					setError(err instanceof Error ? err : "Could not load this title.");
 					setStatus("error");
 				}
 			} finally {
@@ -659,9 +661,7 @@ export function AppShell() {
 				if (!preserveCurrent && !controller.signal.aborted && isCurrent()) {
 					setErrorPathname(pathname);
 					setError(
-						loadError instanceof Error
-							? loadError.message
-							: "Could not load this album.",
+						loadError instanceof Error ? loadError : "Could not load this album.",
 					);
 					setStatus("error");
 				}
@@ -716,9 +716,7 @@ export function AppShell() {
 				if (!preserveCurrent && !controller.signal.aborted && isCurrent()) {
 					setErrorPathname(pathname);
 					setError(
-						loadError instanceof Error
-							? loadError.message
-							: "Could not load this artist.",
+						loadError instanceof Error ? loadError : "Could not load this artist.",
 					);
 					setStatus("error");
 				}
@@ -1227,8 +1225,8 @@ export function AppShell() {
 						<div className="min-h-screen bg-background" />
 					) : renderStatus === "bootstrap-error" ? (
 						<ErrorPanel
-							title="Could not connect to ZenStream"
-							message={error}
+							titleKey="connectionServerTitle"
+							messageKey="connectionServerHint"
 							onRetry={() => {
 								setStatus("checking");
 								setError(null);
@@ -1289,13 +1287,16 @@ export function AppShell() {
 												{routeError && (
 													<ErrorPanel
 														titleKey={
-															audioAlbumId || artistId
-																? "audioNotFound"
-																: detailId
+															missingMedia
+																? audioAlbumId || artistId
+																	? "audioNotFound"
+																	: "mediaNotFound"
+																: detailId || playId || audioAlbumId || artistId
 																	? "detailLoadFailed"
 																	: "libraryLoadFailed"
 														}
-														message={error}
+														message={missingMedia ? null : errorMessage}
+														kind={missingMedia ? "not-found" : "server-unavailable"}
 														onRetry={() => {
 															if (audioAlbumId) void loadAudioAlbum(session, audioAlbumId);
 															else if (artistId) void loadArtist(session, artistId);

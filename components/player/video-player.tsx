@@ -1,5 +1,7 @@
 "use client";
 
+import { StatusIllustration } from "@/components/status/status-illustration";
+import { ErrorContent } from "@/components/status/error-content";
 import { startHlsViewerControl } from "@/lib/hls-viewer-control";
 import {
 	useCallback,
@@ -4011,20 +4013,18 @@ export function VideoPlayer({
 							</div>
 						)}
 					{playbackError && (
-						<div
-							role="alert"
-							className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded bg-black/70 px-4 py-3 text-center text-sm text-red-200"
-						>
-							<p>{playbackError}</p>
-							{onRetryInitialPlayback && (
-								<button
-									type="button"
-									className="rounded-full bg-white px-4 py-2 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-									onClick={onRetryInitialPlayback}
-								>
-									{initialRetryLabel}
-								</button>
-							)}
+						<div className="pointer-events-none absolute inset-x-0 inset-y-12 z-20 grid place-items-center">
+							<ErrorContent
+								kind="playback-failed"
+								variant="player"
+								className="pointer-events-auto max-w-full rounded-xl bg-black/85"
+								title={t("videoPlaybackFailedTitle")}
+								message={
+									playbackError === mediaPlaybackFailedMessage ? null : playbackError
+								}
+								onRetry={onRetryInitialPlayback}
+								retryLabel={initialRetryLabel}
+							/>
 						</div>
 					)}
 					<SkipMarkerActions
@@ -4402,18 +4402,29 @@ export function VideoPlayer({
 					{playbackError && (
 						<div
 							role="alert"
-							className="pointer-events-none absolute inset-x-2 top-14 z-20 grid justify-items-center gap-1 bg-black/70 text-center text-xs text-red-200"
+							className="pointer-events-none absolute inset-0 z-20 grid place-items-center px-8 text-center"
 						>
-							<p>{playbackError}</p>
-							{onRetryInitialPlayback && (
-								<button
-									type="button"
-									className="pointer-events-auto rounded-full bg-white px-3 py-1 font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-									onClick={onRetryInitialPlayback}
-								>
-									{initialRetryLabel}
-								</button>
-							)}
+							<div className="pointer-events-auto flex max-h-full min-h-0 flex-col items-center gap-0.5 overflow-auto rounded-lg bg-black/85 px-1 py-0.5">
+								<StatusIllustration
+									kind="playback-failed"
+									className="h-8 w-12 shrink-0"
+								/>
+								<h2 className="text-xs font-semibold leading-tight">
+									{t("videoPlaybackFailedTitle")}
+								</h2>
+								{playbackError !== mediaPlaybackFailedMessage && (
+									<p className="sr-only">{playbackError}</p>
+								)}
+								{onRetryInitialPlayback && (
+									<button
+										type="button"
+										className="min-h-7 shrink-0 rounded-md bg-white px-2 text-xs font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2"
+										onClick={onRetryInitialPlayback}
+									>
+										{initialRetryLabel}
+									</button>
+								)}
+							</div>
 						</div>
 					)}
 				</>

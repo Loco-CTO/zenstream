@@ -548,3 +548,10 @@ initialVideoAutoQualityDescription: ブラウザーが低速な回線を検知�
 continueInMiniPlayer: ミニプレーヤーで再生を続ける
 stopPlayback: 再生を停止
 expandPlayer: 拡大
+
+connectionServerTitle: "ZenStreamに接続できませんでした"
+connectionServerHint: "ZenStreamサーバーが動作していることを確認して、もう一度お試しください。"
+connectionOfflineTitle: "オフラインです"
+connectionOfflineMessage: "インターネット接続を確認して、もう一度お試しください。"
+mediaNotFound: "タイトルが見つかりません"
+videoPlaybackFailedTitle: "動画を再生できませんでした"

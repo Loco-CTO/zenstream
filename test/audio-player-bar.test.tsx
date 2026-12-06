@@ -1168,12 +1168,21 @@ describe("AudioPlayerBar", () => {
 		if (!lyricsPanel) throw new Error("lyrics panel was not rendered");
 		fireEvent.scroll(lyricsPanel);
 		expect(
-			screen.queryByRole("button", { name: "Resume follow" }),
+			screen.queryByRole("button", { name: "Back to current lyric" }),
 		).not.toBeInTheDocument();
 		fireEvent.wheel(lyricsPanel, { deltaY: 120 });
-		expect(
-			screen.getByRole("button", { name: "Resume follow" }),
-		).toBeInTheDocument();
+		const returnButton = screen.getByRole("button", {
+			name: "Back to current lyric",
+		});
+		expect(overlay).toContainElement(returnButton);
+		expect(lyricsPanel).not.toContainElement(returnButton);
+		const audio = document.querySelector("audio")!;
+		audio.currentTime = 5;
+		fireEvent.timeUpdate(audio);
+		fireEvent.click(returnButton);
+		expect(returnButton).not.toBeInTheDocument();
+		expect(lyricsPanel).toHaveFocus();
+		expect(audio.currentTime).toBe(5);
 		fireEvent.click(screen.getByRole("tab", { name: "Queue" }));
 		expect(screen.getByTestId("audio-next-up-panel")).toHaveTextContent(
 			"Track Two",

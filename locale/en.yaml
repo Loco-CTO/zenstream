@@ -481,6 +481,23 @@ syncplayRemoveMember: Remove {member}
 syncplayAlreadyInGroup: You already belong to an active Syncplay group.
 syncplayMustLeaveGroup: Leave your current Syncplay group before joining another.
 syncplayHostDisconnected: The host disconnected. The room will close if they do not reconnect within five minutes.
+syncplayStatusPaused: "Room paused"
+syncplayStatusHostResumes: "The host can resume playback."
+syncplayStatusReconnecting: "Reconnecting to SyncPlay…"
+syncplayStatusUnreachable: "Can’t reach the SyncPlay server"
+syncplayStatusRetrying: "Trying to reconnect automatically."
+syncplayStatusHostDisconnected: "The host disconnected"
+syncplayStatusWaitingForHost: "Waiting for the host to reconnect."
+syncplayStatusViewerDisconnected: "{member} disconnected"
+syncplayStatusViewersDisconnected: "{count} viewers disconnected"
+syncplayStatusWaitingForViewers: "Waiting for viewers to return"
+syncplayStatusViewerAway: "{member} stepped away"
+syncplayStatusBuffering: "Waiting for {member} to buffer"
+syncplayStatusWaitingCount: "Waiting for {count} viewers"
+syncplayStatusSyncing: "Syncing playback…"
+syncplayStatusReady: "Ready to resume"
+syncplayStatusEnded: "SyncPlay room ended"
+syncplayStatusContinueSolo: "Continue solo"
 syncplayParticipantReplaced: You were disconnected from Syncplay because this account joined from another device or tab.
 lumi: Lumi
 lumiHeading: Ask Lumi

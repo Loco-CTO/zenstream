@@ -25,31 +25,33 @@ def job_block(workflow: str, name: str) -> str:
 class CandidateFirstWorkflowTest(unittest.TestCase):
     def test_release_pipeline_orders_validation_publish_and_promotion(self) -> None:
         workflow = RELEASE.read_text(encoding="utf-8")
-        names = ["candidate", "validate", "publish", "promote"]
+        names = ["candidate", "validate", "prepare-draft", "promote"]
         positions = [workflow.index(f"\n  {name}:") for name in names]
         self.assertEqual(positions, sorted(positions))
         self.assertRegex(job_block(workflow, "validate"), r"candidate_sha:")
-        self.assertRegex(job_block(workflow, "publish"), r"needs:.*validate")
-        self.assertRegex(job_block(workflow, "promote"), r"needs:.*publish")
+        self.assertRegex(job_block(workflow, "prepare-draft"), r"needs:.*validate")
+        self.assertIn("needs: candidate", job_block(workflow, "promote"))
+        self.assertIn("if: inputs.release_action == 'publish-draft'", job_block(workflow, "promote"))
+        self.assertIn("if: inputs.release_action != 'publish-draft'", job_block(workflow, "validate"))
         self.assertRegex(job_block(workflow, "candidate"), r"candidate_ref_present=")
-        self.assertRegex(job_block(workflow, "publish"), r"assert_candidate_ref_state")
+        self.assertRegex(job_block(workflow, "prepare-draft"), r"assert_candidate_ref_state")
         self.assertRegex(job_block(workflow, "promote"), r"assert_candidate_ref_state")
         self.assertRegex(job_block(workflow, "promote"), r"promote_refs?")
-        self.assertNotRegex(job_block(workflow, "publish"), r"promote_refs?")
+        self.assertNotRegex(job_block(workflow, "prepare-draft"), r"promote_refs?")
         self.assertRegex(workflow, r"release-candidate/")
         self.assertRegex(workflow, r"assert_ref_state")
         if "image-amd64" in workflow:
-            self.assertIn("image-amd64, image-arm64", job_block(workflow, "publish"))
+            self.assertIn("image-amd64, image-arm64", job_block(workflow, "prepare-draft"))
             self.assertIn("Smoke-test amd64", workflow)
             self.assertIn("Smoke-test arm64", workflow)
         if "smoke-release-apk.sh" in workflow:
-            publish = job_block(workflow, "publish")
+            publish = job_block(workflow, "prepare-draft")
             self.assertLess(
                 publish.index("scripts/smoke-release-apk.sh"),
                 publish.index("gh release upload"),
             )
         if "smoke-windows-backend.mjs" in workflow:
-            publish = job_block(workflow, "publish")
+            publish = job_block(workflow, "prepare-draft")
             self.assertIn("validate-windows", publish.splitlines()[0:8].__str__())
             self.assertLess(
                 publish.index("scripts/smoke-windows-backend.mjs"),
@@ -58,7 +60,7 @@ class CandidateFirstWorkflowTest(unittest.TestCase):
 
     def test_anonymous_image_check_replaces_visibility_api(self) -> None:
         workflow = RELEASE.read_text(encoding="utf-8")
-        publish = job_block(workflow, "publish")
+        publish = job_block(workflow, "prepare-draft")
         anonymous_verify = publish.split(
             "      - name: Verify the version tag is anonymously pullable", 1
         )[1].split("      - name:", 1)[0]
@@ -69,7 +71,7 @@ class CandidateFirstWorkflowTest(unittest.TestCase):
         self.assertIn("must be public before release", anonymous_verify)
         self.assertLess(
             publish.index("Verify the version tag is anonymously pullable"),
-            publish.index("Prepare and publish the verified release manifest"),
+            publish.index("Upload and verify the release manifest"),
         )
 
     def test_arm64_image_uses_a_native_arm64_runner(self) -> None:
@@ -86,13 +88,13 @@ class CandidateFirstWorkflowTest(unittest.TestCase):
         self.assertIn("tags: zenstream:amd64", amd64)
         self.assertIn("ZENSTREAM_IMAGE: zenstream:amd64", amd64)
         self.assertLess(amd64.index("smoke-docker.sh --prebuilt"), amd64.index("docker save"))
-        self.assertIn("image-amd64", job_block(workflow, "publish").splitlines()[0])
+        self.assertIn("image-amd64", job_block(workflow, "prepare-draft"))
 
     def test_candidate_ref_cleanup_receives_candidate_ref(self) -> None:
         workflow = RELEASE.read_text(encoding="utf-8")
         promote = job_block(workflow, "promote")
         cleanup_step = promote.split(
-            "      - name: Tag latest and stable after branch promotion", 1
+            "      - name: Clean up the verified candidate ref", 1
         )[1]
 
         self.assertIn(
@@ -122,6 +124,24 @@ class CandidateFirstWorkflowTest(unittest.TestCase):
                 self.assertRegex(workflow, r"candidate_sha:")
                 self.assertRegex(workflow, r"ref:.*inputs\.candidate_sha")
 
+    def test_reviewed_draft_publishes_verified_artifacts_without_rebuilding(self) -> None:
+        workflow = RELEASE.read_text(encoding="utf-8")
+        prepare = job_block(workflow, "prepare-draft")
+        publish = job_block(workflow, "promote")
+        self.assertIn("create_release_draft", prepare)
+        self.assertIn("seal_release_draft", prepare)
+        self.assertNotIn("publish_release_draft", prepare)
+        self.assertLess(
+            publish.index("verify_release_draft_assets"),
+            publish.index('publish_release_draft "$TAG"'),
+        )
+        self.assertIn("if: ${{ !contains(needs.candidate.outputs.tag, '-rc.') }}", publish)
+        self.assertIn('"image": "ghcr.io/loco-cto/zenstream:$TAG"', prepare)
+        self.assertEqual(publish.count("!contains(needs.candidate.outputs.tag, '-rc.')"), 3)
+        self.assertLess(
+            publish.index('publish_release_draft "$TAG"'),
+            publish.index("      - name: Promote"),
+        )
 
 class DockerSmokeScriptTest(unittest.TestCase):
     def run_smoke(self, expected_url, *args, orchestrator_url=None):
@@ -180,4 +200,3 @@ class DockerSmokeScriptTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

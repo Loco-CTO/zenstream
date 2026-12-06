@@ -136,6 +136,12 @@ pnpm build
 
 Tagged web releases are available on [GitHub Releases](https://github.com/Loco-CTO/zenstream/releases).
 
+Run **Version and Release** with **prepare-stable** or **prepare-rc**. Choose the version bump and, for a new RC, its sequence number. The Actions summary links to the draft after the artifacts pass verification.
+
+Edit and save the draft's highlights, upgrade notes, features, fixes, and known issues in GitHub. The generated PR history starts at the previous stable release and appears at the bottom. To publish the reviewed notes and verified artifacts, run **publish-draft** with the draft's tag in `retry_version`. To retry preparation while keeping edits, use the matching prepare action with the same tag.
+
+RC releases have their own image tag, such as `v1.8.0-rc.1`, and leave the stable branches and `latest` and `stable` images untouched. Preparation stages the versioned image for verification. Stable publication advances the stable channels only if the recorded branch bases still match.
+
 ## License
 
 AGPL-3.0-or-later. See [LICENSE](LICENSE).

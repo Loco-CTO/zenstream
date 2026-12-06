@@ -89,10 +89,6 @@ body {
 		visibility 0s ease-in-out 0s;
 }
 
-.zenstream-audio-lyrics-panel {
-	scroll-behavior: smooth;
-}
-
 .zenstream-audio-lyrics-overlay button:focus-visible,
 .zenstream-audio-lyrics-overlay a:focus-visible {
 	position: relative;

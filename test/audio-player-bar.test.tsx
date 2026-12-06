@@ -1185,6 +1185,116 @@ describe("AudioPlayerBar", () => {
 		await waitFor(() => expect(overlay).toHaveAttribute("data-open", "false"));
 	});
 
+	it.each([
+		[
+			"middle mouse",
+			(panel: HTMLElement) => {
+				fireEvent.mouseDown(
+					within(panel).getByRole("button", { name: "Seek to lyric First line" }),
+					{ button: 1 },
+				);
+			},
+		],
+		["touch", (panel: HTMLElement) => fireEvent.touchMove(panel)],
+		[
+			"keyboard",
+			(panel: HTMLElement) => fireEvent.keyDown(panel, { key: "PageDown" }),
+		],
+	])("suspends lyric follow on %s scroll input", async (_input, scroll) => {
+		vi.mocked(mediaApi.getAudioLyrics).mockResolvedValue({
+			source: "sidecar",
+			timed: true,
+			language: null,
+			lines: [{ text: "First line", startSeconds: 0 }],
+		});
+		renderBar();
+		await screen.findByTestId("audio-player-bar");
+		fireEvent.click(screen.getAllByRole("button", { name: "Open lyrics" })[0]);
+		await screen.findByRole("button", { name: "Seek to lyric First line" });
+		const panel = screen.getByLabelText("Lyrics", { selector: "div" });
+
+		fireEvent.mouseDown(panel, { button: 0 });
+		fireEvent.wheel(panel, { deltaX: 80 });
+		fireEvent.wheel(panel, { deltaY: 80, ctrlKey: true });
+		expect(
+			screen.queryByRole("button", { name: "Resume follow" }),
+		).not.toBeInTheDocument();
+
+		scroll(panel);
+		expect(
+			screen.getByRole("button", { name: "Resume follow" }),
+		).toBeInTheDocument();
+	});
+
+	it("preserves independent lyric scrolling across playback changes and resumes on request", async () => {
+		vi.mocked(mediaApi.getAudioLyrics).mockResolvedValue({
+			source: "sidecar",
+			timed: true,
+			language: null,
+			lines: [
+				{ text: "First line", startSeconds: 0 },
+				{ text: "Second line", startSeconds: 4 },
+				{ text: "Third line", startSeconds: 8 },
+			],
+		});
+		const view = renderBar();
+		await screen.findByTestId("audio-player-bar");
+		fireEvent.click(screen.getAllByRole("button", { name: "Open lyrics" })[0]);
+		const second = await screen.findByRole("button", {
+			name: "Seek to lyric Second line",
+		});
+		const third = screen.getByRole("button", {
+			name: "Seek to lyric Third line",
+		});
+		const panel = screen.getByLabelText("Lyrics", { selector: "div" });
+		const audio = view.container.querySelector("audio")!;
+		Object.defineProperties(panel, {
+			clientHeight: { value: 200 },
+			scrollHeight: { value: 1_200 },
+		});
+		vi
+			.spyOn(second, "getBoundingClientRect")
+			.mockImplementation(() => new DOMRect(0, 400 - panel.scrollTop, 300, 40));
+		vi
+			.spyOn(third, "getBoundingClientRect")
+			.mockImplementation(() => new DOMRect(0, 800 - panel.scrollTop, 300, 40));
+
+		vi.useFakeTimers();
+		audio.currentTime = 4;
+		fireEvent.timeUpdate(audio);
+		act(() => vi.advanceTimersByTime(120));
+		expect(panel.scrollTop).toBeGreaterThan(0);
+		fireEvent.scroll(panel);
+		expect(
+			screen.queryByRole("button", { name: "Resume follow" }),
+		).not.toBeInTheDocument();
+
+		panel.scrollTop = 35;
+		fireEvent.scroll(panel);
+		expect(
+			screen.getByRole("button", { name: "Resume follow" }),
+		).toBeInTheDocument();
+		audio.currentTime = 8;
+		fireEvent.timeUpdate(audio);
+		act(() => vi.advanceTimersByTime(800));
+		expect(third).toHaveAttribute("aria-current", "true");
+		expect(panel.scrollTop).toBe(35);
+
+		fireEvent.click(screen.getByRole("button", { name: "Resume follow" }));
+		// Simulate movement while the follow animation is queued and its scroll event is pending.
+		panel.scrollTop = 50;
+		act(() => vi.advanceTimersByTime(32));
+		expect(panel.scrollTop).toBe(50);
+		fireEvent.scroll(panel);
+		fireEvent.click(screen.getByRole("button", { name: "Resume follow" }));
+		act(() => vi.advanceTimersByTime(800));
+		fireEvent.scroll(panel);
+		expect(panel.scrollTop).toBe(720);
+		expect(
+			screen.queryByRole("button", { name: "Resume follow" }),
+		).not.toBeInTheDocument();
+	});
+
 	it("keeps next-up rows stable and uses the album playing indicator", async () => {
 		renderBar();
 		await screen.findByTestId("audio-player-bar");

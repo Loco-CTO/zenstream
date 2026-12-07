@@ -561,10 +561,10 @@ export function SkipMarkerActions({
 					aria-keyshortcuts={disabled ? undefined : SKIP_MARKER_SHORTCUTS.intro}
 					data-tooltip={labelIntro}
 					disabled={disabled}
-					className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/40 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
+					className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/60 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/75 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
 					onClick={() => onSkip(intro)}
 				>
-					<FastForward className="h-5 w-5 text-neutral-500" />
+					<FastForward className="h-5 w-5 icon-muted" />
 					{labelIntro}
 				</button>
 			)}
@@ -575,10 +575,10 @@ export function SkipMarkerActions({
 					aria-keyshortcuts={disabled ? undefined : SKIP_MARKER_SHORTCUTS.outro}
 					data-tooltip={labelOutro}
 					disabled={disabled}
-					className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/40 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
+					className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-black/60 px-3 py-2 text-sm font-medium text-white/90 shadow-xl shadow-black/20 backdrop-blur-xl transition hover:border-white/40 hover:bg-black/75 disabled:cursor-not-allowed disabled:opacity-45 sm:px-6 sm:py-3 sm:text-base"
 					onClick={() => onSkip(outro)}
 				>
-					<FastForward className="h-5 w-5 text-neutral-500" />
+					<FastForward className="h-5 w-5 icon-muted" />
 					{labelOutro}
 				</button>
 			)}
@@ -3557,7 +3557,7 @@ export function VideoPlayer({
 								onClick={closeKeyboardHelp}
 								className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/70 transition hover:bg-white/10 hover:text-white"
 							>
-								<X className="text-neutral-500 group-hover:text-white" />
+								<X className="icon-muted group-hover:opacity-100 group-focus-visible:opacity-100" />
 							</button>
 						</div>
 						<dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
@@ -3898,7 +3898,7 @@ export function VideoPlayer({
 							className="group pointer-events-auto rounded-full bg-black/30 p-2 text-white/70 hover:text-white"
 							onClick={onBack ?? handleClose}
 						>
-							<ArrowLeft className="text-neutral-500 group-hover:text-white" />
+							<ArrowLeft className="icon-muted group-hover:opacity-100 group-focus-visible:opacity-100" />
 						</button>
 						<div className="min-w-0">
 							{item.Type === "Episode" && (
@@ -4196,7 +4196,7 @@ export function VideoPlayer({
 									}}
 									className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-full p-2 text-white/70 transition hover:bg-white/10 hover:text-white md:h-auto md:w-auto"
 								>
-									<AudioLines className="text-neutral-500 group-hover:text-white" />
+									<AudioLines className="icon-muted group-hover:opacity-100 group-focus-visible:opacity-100" />
 								</button>
 							)}
 							{(info?.subtitles.length ?? 0) > 0 && (
@@ -4210,7 +4210,7 @@ export function VideoPlayer({
 									}}
 									className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-full p-2 text-white/70 transition hover:bg-white/10 hover:text-white md:h-auto md:w-auto"
 								>
-									<Captions className="text-neutral-500 group-hover:text-white" />
+									<Captions className="icon-muted group-hover:opacity-100 group-focus-visible:opacity-100" />
 								</button>
 							)}
 							<button
@@ -4273,7 +4273,7 @@ export function VideoPlayer({
 									data-player-context
 									onPointerDown={(event) => event.stopPropagation()}
 									onClick={(event) => event.stopPropagation()}
-									className="zenstream-player-panel absolute bottom-full right-0 z-30 mb-2 w-[min(16rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/20 bg-black/25 p-2 text-xs shadow-2xl backdrop-blur-xl"
+									className="zenstream-player-panel absolute bottom-full right-0 z-30 mb-2 w-[min(16rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/20 bg-black/60 p-2 text-xs shadow-2xl backdrop-blur-xl"
 								>
 									{settingsSection === "root" && (
 										<div className="grid gap-1">
@@ -4487,7 +4487,7 @@ function SettingsSubmenu({
 				onClick={onBack}
 				className="mb-1 flex items-center gap-1 rounded-lg px-2 py-2 text-left text-xs font-medium leading-5 text-white/85 transition hover:bg-white/10 hover:text-white"
 			>
-				<ChevronLeft className="h-4 w-4 text-neutral-500" />
+				<ChevronLeft className="h-4 w-4 icon-muted" />
 				{title}
 			</button>
 			{children}
@@ -4511,7 +4511,7 @@ function ChoicePanel({
 			data-player-context={floating ? true : undefined}
 			className={
 				floating
-					? "zenstream-player-panel absolute bottom-full right-0 z-20 mb-2 w-[min(14rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/20 bg-black/25 p-2 text-xs shadow-2xl backdrop-blur-xl"
+					? "zenstream-player-panel absolute bottom-full right-0 z-20 mb-2 w-[min(14rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/20 bg-black/60 p-2 text-xs shadow-2xl backdrop-blur-xl"
 					: "text-xs"
 			}
 		>
@@ -4523,7 +4523,7 @@ function ChoicePanel({
 					className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-xs font-normal leading-5 text-white/75 transition hover:bg-white/10 hover:text-white"
 				>
 					{option.value === value ? (
-						<Check className="h-4 w-4 shrink-0 text-neutral-500" />
+						<Check className="h-4 w-4 shrink-0 icon-muted" />
 					) : (
 						<span className="h-4 w-4 shrink-0" />
 					)}

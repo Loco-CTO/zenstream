@@ -198,7 +198,7 @@ export function AudioAlbumPage({
 				aria-label={t("back")}
 				className="absolute left-4 top-[calc(4rem+env(safe-area-inset-top))] z-10 flex items-center gap-1 rounded-md px-2 py-2 text-xs uppercase tracking-wider text-white/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 sm:left-5 md:left-8 md:top-20"
 			>
-				<ChevronLeft className="h-4 w-4 text-neutral-500" />
+				<ChevronLeft className="h-4 w-4 icon-muted" />
 				{t("back")}
 			</button>
 			<section className="flex flex-col items-start gap-6 px-6 pb-8 pt-32 sm:flex-row sm:items-end md:gap-8 md:px-10">
@@ -320,7 +320,7 @@ export function AudioAlbumPage({
 					className={`group inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${favorite ? "text-white" : "text-white/25 hover:text-white/55"}`}
 				>
 					<Heart
-						className={`h-5 w-5 ${favorite ? "text-white" : "text-neutral-500 group-hover:text-white/55"}`}
+						className={`h-5 w-5 ${favorite ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
 						fill={favorite ? "currentColor" : "none"}
 					/>
 				</button>
@@ -339,7 +339,7 @@ export function AudioAlbumPage({
 						aria-label={t("addToQueue")}
 						className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 disabled:cursor-not-allowed disabled:opacity-40"
 					>
-						<ListPlus className="h-5 w-5 text-neutral-500" />
+						<ListPlus className="h-5 w-5 icon-muted" />
 					</button>
 				</div>
 				<button
@@ -348,7 +348,7 @@ export function AudioAlbumPage({
 					aria-label={t("showMore")}
 					className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.06] hover:text-white md:hidden"
 				>
-					<MoreHorizontal className="h-5 w-5 text-neutral-500" />
+					<MoreHorizontal className="h-5 w-5 icon-muted" />
 				</button>
 				<AudioDetailPlaybackActions
 					className="ml-auto"
@@ -393,7 +393,7 @@ export function AudioAlbumPage({
 						triggerContent={
 							<>
 								<span className="flex h-9 w-9 shrink-0 items-center justify-center text-white/75">
-									<CirclePlus className="h-5 w-5 text-neutral-500" />
+									<CirclePlus className="h-5 w-5 icon-muted" />
 								</span>
 								<span>{t("addToPlaylist")}</span>
 							</>
@@ -636,7 +636,7 @@ function TrackRow({
 					className={`group rounded p-1 transition group-hover/track:opacity-100 focus:opacity-100 ${liked ? "text-white opacity-100" : "text-white/25 opacity-0 hover:text-white/60"}`}
 				>
 					<Heart
-						className={`h-3.5 w-3.5 ${liked ? "text-white" : "text-neutral-500 group-hover:text-white/60"}`}
+						className={`h-3.5 w-3.5 ${liked ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
 						fill={liked ? "currentColor" : "none"}
 					/>
 				</button>

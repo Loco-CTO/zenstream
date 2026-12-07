@@ -313,7 +313,7 @@ describe("AudioPlayerBar", () => {
 			screen.getAllByRole("button", { name: "Shuffle" }).length,
 		).toBeGreaterThan(0);
 		expect(screen.getAllByRole("button", { name: "Shuffle" })[0]).toHaveClass(
-			"text-neutral-500",
+			"[&>svg]:icon-muted",
 		);
 		expect(
 			screen.getAllByRole("button", { name: "Previous" }).length,
@@ -344,7 +344,7 @@ describe("AudioPlayerBar", () => {
 			screen.getAllByRole("button", { name: "Loop off" }).length,
 		).toBeGreaterThan(0);
 		expect(screen.getAllByRole("button", { name: "Loop off" })[0]).toHaveClass(
-			"text-neutral-500",
+			"[&>svg]:icon-muted",
 		);
 		expect(
 			screen.queryByRole("button", {

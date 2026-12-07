@@ -41,6 +41,7 @@ Reuse an existing component when it fits. Extend the shared component when a reu
 
 - Use the existing dark neutral surfaces, Noto Sans typography, CSS variables, and shared Tailwind patterns. Match button height, radius, icon size, stroke, and text weight to the corresponding role in adjacent screens.
 - Preserve the existing white primary media-action treatment and the accent roles of the owning component. Do not make every button violet or invent a feature-specific gradient, shadow, font scale, or palette.
+- Apply `icon-muted` to the complete SVG so intersecting strokes have uniform opacity. Provide a dark backing where muted controls sit over bright artwork or video.
 - Use Lucide icons from `lucide-react`. Keep the same icon and selected-state treatment for the same action. Add visible text when meaning is ambiguous; tooltips supplement labels.
 - Allow long titles and translated labels to wrap appropriately. Use truncation only when the full value remains available in an accessible detail view.
 - Use restrained motion to explain transitions. Respect reduced-motion preferences and avoid layout shifts or animation that delays interaction.

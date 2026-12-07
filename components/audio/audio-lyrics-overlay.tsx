@@ -287,7 +287,7 @@ export function AudioLyricsOverlay({
 							onClick={requestClose}
 							className="rounded-full p-2 text-white/65 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
 						>
-							<ChevronDown className="h-5 w-5 text-neutral-500" />
+							<ChevronDown className="h-5 w-5 icon-muted" />
 						</button>
 					</div>
 					<nav
@@ -514,7 +514,7 @@ const NextUpPanel = memo(
 						}}
 						className="rounded p-1 text-white/30 transition hover:bg-red-400/15 hover:text-red-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
 					>
-						<X className="h-3.5 w-3.5 text-neutral-500" />
+						<X className="h-3.5 w-3.5 icon-muted" />
 					</button>
 				</div>
 			);

@@ -50,6 +50,7 @@ const PILL =
 	"inline-flex min-h-9 min-w-0 items-center gap-2 rounded-full border border-white/15 bg-white/[0.035] px-3 py-1.5 text-left text-xs font-semibold text-white/80 transition hover:border-white/35 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70 disabled:opacity-40";
 const SELECTED = "border-white/55 bg-white/10 text-white";
 
+/** Create the filter state used by a new library or after clearing selections. */
 export function emptyCatalogFilters(): CatalogFilters {
 	return {
 		genres: [],
@@ -64,6 +65,7 @@ export function emptyCatalogFilters(): CatalogFilters {
 	};
 }
 
+/** Label a bounded, open-ended, or exact year selection. */
 function formatYearRange(filters: CatalogFilters, t: Translate): string | null {
 	const { yearFrom: from, yearTo: to } = filters;
 	if (from === null)
@@ -72,6 +74,7 @@ function formatYearRange(filters: CatalogFilters, t: Translate): string | null {
 	return from === to ? String(from) : `${from}–${to}`;
 }
 
+/** Build removable chips in the order the visible facets appear. */
 function collectSelections(
 	fields: readonly Facet[],
 	filters: CatalogFilters,
@@ -99,6 +102,7 @@ function collectSelections(
 	});
 }
 
+/** Render the filter controls and keep selections responsive during page transitions. */
 export function LibraryFilters({
 	options,
 	value,
@@ -134,6 +138,7 @@ export function LibraryFilters({
 	const parent = fromMore ? "more" : shownPanel;
 	const PanelIcon = shownPanel ? FACETS[shownPanel].icon : null;
 
+	/** Update the controls immediately while the page processes the new filters. */
 	function apply(next: CatalogFilters) {
 		startTransition(() => {
 			setOptimisticFilters(next);
@@ -141,6 +146,7 @@ export function LibraryFilters({
 		});
 	}
 
+	/** Add or remove a facet value while keeping the selection ordered. */
 	function toggle(field: ChoiceField, option: string) {
 		const selected = filters[field];
 		apply({
@@ -151,11 +157,13 @@ export function LibraryFilters({
 		});
 	}
 
+	/** Dismiss the open panel and restore focus to its toolbar control. */
 	function close() {
 		setPanel(null);
 		if (parent) triggers.current[parent]?.focus();
 	}
 
+	/** Remove an applied chip and focus the control for that facet. */
 	function clear(field: Facet, label: string) {
 		const facetTrigger = more.includes(field) ? "more" : field;
 		triggers.current[facetTrigger]?.focus();
@@ -195,10 +203,9 @@ export function LibraryFilters({
 							key={field}
 							type="button"
 							ref={(node) => {
-								if (node) triggers.current[field] = node;
-								else delete triggers.current[field];
+								triggers.current[field] = node ?? undefined;
 							}}
-							className={PILL + (open ? " " + SELECTED : "")}
+							className={open ? `${PILL} ${SELECTED}` : PILL}
 							aria-expanded={open}
 							aria-controls={open ? id : undefined}
 							disabled={disabled}
@@ -220,12 +227,12 @@ export function LibraryFilters({
 			{shownPanel && PanelIcon && (
 				<section
 					id={id}
-					aria-labelledby={id + "-title"}
+					aria-labelledby={`${id}-title`}
 					className="space-y-3 rounded-xl border border-white/15 bg-card px-4 pt-2 pb-4"
 				>
 					<div className="flex items-center justify-between gap-2">
 						<h2
-							id={id + "-title"}
+							id={`${id}-title`}
 							className="flex items-center gap-2 text-sm font-semibold"
 						>
 							<PanelIcon
@@ -281,14 +288,14 @@ export function LibraryFilters({
 				>
 					{selections.map(({ field, label }) => (
 						<button
-							key={field + ":" + label}
+							key={`${field}:${label}`}
 							type="button"
 							disabled={disabled}
 							aria-label={t("filterRemove", {
 								category: t(FACETS[field].label),
 								value: label,
 							})}
-							className={PILL + " border-transparent bg-white/10 text-white"}
+							className={`${PILL} border-transparent bg-white/10 text-white`}
 							onClick={() => clear(field, label)}
 						>
 							<span className="break-all">{label}</span>
@@ -312,6 +319,7 @@ export function LibraryFilters({
 	);
 }
 
+/** Render the choice controls for the active facet or the More filters menu. */
 function FilterPanelChoices({
 	panel,
 	more,
@@ -416,6 +424,7 @@ function FilterPanelChoices({
 	}
 }
 
+/** Render a toggle with a visible and accessible selected state. */
 function Choice({
 	label,
 	selected,
@@ -430,7 +439,7 @@ function Choice({
 			type="button"
 			aria-pressed={selected}
 			onClick={onClick}
-			className={PILL + (selected ? " " + SELECTED : "")}
+			className={selected ? `${PILL} ${SELECTED}` : PILL}
 		>
 			{selected && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
 			<span className="[overflow-wrap:anywhere]">{label}</span>
@@ -438,6 +447,7 @@ function Choice({
 	);
 }
 
+/** Search the facet choices while keeping already selected values available. */
 function FilterChoices({
 	field,
 	options,
@@ -491,6 +501,7 @@ function FilterChoices({
 	);
 }
 
+/** Offer decade presets alongside the custom year range form. */
 function YearChoices({
 	from,
 	to,
@@ -519,16 +530,12 @@ function YearChoices({
 					/>
 				))}
 			</div>
-			<YearRange
-				key={String(from) + ":" + String(to)}
-				from={from}
-				to={to}
-				onChange={onChange}
-			/>
+			<YearRange key={`${from}:${to}`} from={from} to={to} onChange={onChange} />
 		</div>
 	);
 }
 
+/** Apply custom years only when the entered range is in order. */
 function YearRange({
 	from,
 	to,

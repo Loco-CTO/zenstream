@@ -59,6 +59,7 @@ function parseFilterYear(value: string | null) {
 	return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+/** Normalize repeated URL parameters into a stable React dependency key. */
 function filterQueryKey(params: Pick<URLSearchParams, "getAll">, key: string) {
 	return JSON.stringify(
 		params

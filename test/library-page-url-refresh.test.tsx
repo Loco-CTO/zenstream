@@ -113,6 +113,7 @@ function installIntersectionObserver() {
 	return () => trigger?.();
 }
 
+/** Keep filter state controlled by the test so selections can be asserted after applying. */
 function FilterHarness({
 	options = null,
 	disabled = false,

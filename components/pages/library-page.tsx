@@ -20,7 +20,10 @@ import {
 	MediaPlaceholder,
 } from "@/components/ui/blurhash-image";
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
-import { LibraryFilters } from "@/components/pages/library-filters";
+import {
+	emptyCatalogFilters,
+	LibraryFilters,
+} from "@/components/pages/library-filters";
 import {
 	getLibraryItems,
 	getLibraryViews,
@@ -56,19 +59,6 @@ function parseFilterYear(value: string | null) {
 	return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-function emptyCatalogFilters(): CatalogFilters {
-	return {
-		genres: [],
-		officialRatings: [],
-		yearFrom: null,
-		yearTo: null,
-		watchState: null,
-		favoritesOnly: false,
-		artists: [],
-		albumArtists: [],
-		albumTypes: [],
-	};
-}
 const CARD_MIN_WIDTH = 200;
 const MOBILE_CARD_MIN_WIDTH = 132;
 const MUSIC_CARD_MIN_WIDTH = 184;
@@ -295,7 +285,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 				params.append("albumArtist", artist);
 			for (const albumType of applicableFilters.albumTypes)
 				params.append("albumType", albumType);
-			replaceQuery(params);
+			replaceQuery(params, { scroll: false });
 		},
 		[isMusicLibrary, replaceQuery],
 	);
@@ -728,26 +718,14 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 					<h1 className="text-3xl font-black leading-none tracking-tight text-white">
 						{activeLibrary?.Name ?? t("library")}
 					</h1>
-					<p className="mt-1 text-xs uppercase tracking-widest text-white/25">
+					<p
+						role="status"
+						className="mt-1 text-xs uppercase tracking-widest text-white/55"
+					>
 						{t("libraryItems", { count: total })}
 					</p>
 				</div>
 				<div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-					<LibraryFilters
-						options={
-							filterOptions ?? {
-								genres: [],
-								officialRatings: [],
-								artists: [],
-								albumArtists: [],
-								albumTypes: [],
-							}
-						}
-						value={selectedFilters}
-						isMusicLibrary={isMusicLibrary}
-						onApply={applyFilters}
-						disabled={!activeLibrary || filterOptions === null}
-					/>
 					<button
 						type="button"
 						aria-label={
@@ -781,6 +759,17 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 					/>
 				</div>
 			</div>
+
+			{activeLibrary && (
+				<LibraryFilters
+					key={activeLibrary.Id}
+					options={filterOptions}
+					value={selectedFilters}
+					isMusicLibrary={isMusicLibrary}
+					onApply={applyFilters}
+					disabled={filterOptions === null}
+				/>
+			)}
 
 			{error && items.length === 0 ? (
 				<ErrorPanel

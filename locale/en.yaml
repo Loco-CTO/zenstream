@@ -395,6 +395,14 @@ muteTrailer: Mute trailer
 unmuteTrailer: Unmute trailer
 sortBy: Sort by
 libraryFilters: Filters
+filterReleaseYear: Release year
+filterMore: More filters
+filterApplied: Applied filters
+filterRemove: "Remove {category}: {value}"
+filterDecade: "{year}s"
+filterYearSince: "{year} and later"
+filterYearThrough: "{year} and earlier"
+filterYearOrder: The end year must be the same as or later than the start year.
 filterGenre: Genre
 filterOfficialRating: Official rating
 filterSearchGenres: Search genres

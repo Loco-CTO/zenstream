@@ -6,6 +6,7 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryPage } from "@/components/pages/library-page";
 import { ProgressProvider } from "@/components/status/progress-indicator";
@@ -30,7 +31,13 @@ vi.mock("next/navigation", () => ({
 	usePathname: () => "/",
 	useSearchParams: () =>
 		new URLSearchParams(
-			navigationMock.useWindowSearch ? window.location.search : "",
+			useSyncExternalStore(
+				(listener) => {
+					window.addEventListener("popstate", listener);
+					return () => window.removeEventListener("popstate", listener);
+				},
+				() => (navigationMock.useWindowSearch ? window.location.search : ""),
+			),
 		),
 }));
 
@@ -151,6 +158,149 @@ describe("LibraryPage URL updates", () => {
 	afterEach(() => {
 		cleanup();
 		vi.unstubAllGlobals();
+	});
+
+	it("applies and clears video filters through the catalog URL", async () => {
+		navigationMock.useRouterReplace = true;
+		navigationMock.routerReplace.mockImplementation((url) => {
+			window.history.replaceState(null, "", url);
+			window.dispatchEvent(new PopStateEvent("popstate"));
+		});
+		navigationMock.useWindowSearch = true;
+		window.history.replaceState(null, "", "/library?libraryId=shows");
+		vi.mocked(getLibraryItems).mockImplementation(async () => ({
+			items: makeItems(1),
+			totalRecordCount: 1,
+			filterOptions: {
+				genres: ["Action", "Drama"],
+				officialRatings: ["PG"],
+				artists: [],
+				albumArtists: [],
+				albumTypes: [],
+			},
+		}));
+		render(libraryTree());
+
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Genre" })).toBeEnabled(),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Genre" }));
+		fireEvent.click(screen.getByRole("button", { name: "Action" }));
+		fireEvent.click(screen.getByRole("button", { name: "Drama" }));
+		await waitFor(() =>
+			expect(getLibraryItems).toHaveBeenLastCalledWith(
+				session,
+				expect.objectContaining({ genres: ["Action", "Drama"] }),
+			),
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Release year" }));
+		fireEvent.click(screen.getByRole("button", { name: "2010s" }));
+		fireEvent.click(screen.getByRole("button", { name: "Watch status" }));
+		fireEvent.click(screen.getByRole("button", { name: "Unwatched" }));
+		fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+		fireEvent.click(screen.getByRole("button", { name: /Official rating/ }));
+		fireEvent.click(screen.getByRole("button", { name: "PG" }));
+		fireEvent.click(screen.getByRole("button", { name: "Back" }));
+		fireEvent.click(screen.getByRole("button", { name: /Favorites only/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Favorites only" }));
+		await waitFor(() =>
+			expect(getLibraryItems).toHaveBeenLastCalledWith(
+				session,
+				expect.objectContaining({
+					genres: ["Action", "Drama"],
+					yearFrom: 2010,
+					yearTo: 2019,
+					watchState: "unwatched",
+					officialRatings: ["PG"],
+					favoritesOnly: true,
+				}),
+			),
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove Genre: Action" }));
+		expect(new URLSearchParams(window.location.search).getAll("genre")).toEqual([
+			"Drama",
+		]);
+		fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+		await waitFor(() =>
+			expect(getLibraryItems).toHaveBeenLastCalledWith(
+				session,
+				expect.objectContaining({
+					genres: [],
+					yearFrom: null,
+					yearTo: null,
+					watchState: null,
+					officialRatings: [],
+					favoritesOnly: false,
+				}),
+			),
+		);
+	});
+
+	it("applies the three music-specific facets and preserves an exact year", async () => {
+		navigationMock.useRouterReplace = true;
+		navigationMock.routerReplace.mockImplementation((url) => {
+			window.history.replaceState(null, "", url);
+			window.dispatchEvent(new PopStateEvent("popstate"));
+		});
+		navigationMock.useWindowSearch = true;
+		window.history.replaceState(null, "", "/library?libraryId=music");
+		vi
+			.mocked(getLibraryViews)
+			.mockResolvedValue([
+				{ Id: "music", Name: "Music", CollectionType: "music" },
+			]);
+		vi.mocked(getLibraryItems).mockResolvedValue({
+			items: [],
+			totalRecordCount: 0,
+			filterOptions: {
+				genres: ["Jazz"],
+				officialRatings: ["PG"],
+				artists: ["Fixture artist"],
+				albumArtists: ["Fixture ensemble"],
+				albumTypes: ["Album"],
+			},
+		});
+		render(libraryTree());
+
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Artist" })).toBeEnabled(),
+		);
+		expect(
+			screen.queryByRole("button", { name: "Watch status" }),
+		).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Artist" }));
+		fireEvent.click(screen.getByRole("button", { name: "Fixture artist" }));
+		fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+		fireEvent.click(screen.getByRole("button", { name: /Album artist/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Fixture ensemble" }));
+		fireEvent.click(screen.getByRole("button", { name: "Back" }));
+		fireEvent.click(screen.getByRole("button", { name: /Album type/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Album" }));
+		fireEvent.click(screen.getByRole("button", { name: "Release year" }));
+		fireEvent.change(screen.getByRole("spinbutton", { name: "From year" }), {
+			target: { value: "1984" },
+		});
+		fireEvent.change(screen.getByRole("spinbutton", { name: "To year" }), {
+			target: { value: "1984" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+
+		await waitFor(() =>
+			expect(getLibraryItems).toHaveBeenLastCalledWith(
+				session,
+				expect.objectContaining({
+					artists: ["Fixture artist"],
+					albumArtists: ["Fixture ensemble"],
+					albumTypes: ["Album"],
+					yearFrom: 1984,
+					yearTo: 1984,
+					watchState: null,
+					officialRatings: [],
+				}),
+			),
+		);
 	});
 
 	it("shows an error when the initial library lookup fails", async () => {

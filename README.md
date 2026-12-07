@@ -140,7 +140,9 @@ Run **Version and Release** with **prepare-stable** or **prepare-rc**. Choose th
 
 Edit and save the draft's highlights, upgrade notes, features, fixes, and known issues in GitHub. The generated PR history starts at the previous stable release and appears at the bottom. To publish the reviewed notes and verified artifacts, run **publish-draft** with the draft's tag in `retry_version`. To retry preparation while keeping edits, use the matching prepare action with the same tag.
 
-RC releases have their own image tag, such as `v1.8.0-rc.1`, and leave the stable branches and `latest` and `stable` images untouched. Preparation stages the versioned image for verification. Stable publication advances the stable channels only if the recorded branch bases still match.
+RC releases have their own image tag, such as `v1.12.0-rc.1`. To test a published RC, use its versioned image tag. Stable publication advances `main`, `stable`, and the `latest` and `stable` images after checking the recorded branch bases.
+
+After publication, the workflow updates the `prerelease` branch to the highest published RC that includes the current `stable` commit and has a higher version. When no RC qualifies, `prerelease` points to `stable`. Use this workflow-managed branch for source deployments and keep independent changes on a separate branch.
 
 ## License
 

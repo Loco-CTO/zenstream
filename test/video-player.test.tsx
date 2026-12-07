@@ -1652,7 +1652,7 @@ describe("video player controls", () => {
 		},
 	);
 
-	it("acknowledges a remote command in the next legacy heartbeat", async () => {
+	it("retries a remote command acknowledgment after a failed legacy heartbeat", async () => {
 		const streams = {
 			...defaultPlaybackStreams,
 			source: { Id: "source-1", mode: "direct", viewerSessionId: "viewer-1" },
@@ -1664,17 +1664,29 @@ describe("video player controls", () => {
 		});
 		renderEpisodePlayer({ withNext: false, initialStreams: streams });
 		await flushPlayerEffects();
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(2_000);
+		vi
+			.mocked(heartbeatPlaybackViewer)
+			.mockRejectedValueOnce(
+				new Error("Viewer connection temporarily unavailable."),
+			);
+		const acknowledgment = expect.objectContaining({
+			commandAcks: [
+				expect.objectContaining({ id: "pause-command", success: true }),
+			],
 		});
-		expect(heartbeatPlaybackViewer).toHaveBeenLastCalledWith(
+		await act(() => vi.advanceTimersByTimeAsync(2_000));
+		await act(() => vi.advanceTimersByTimeAsync(2_000));
+		expect(heartbeatPlaybackViewer).toHaveBeenNthCalledWith(
+			2,
 			expect.anything(),
 			"viewer-1",
-			expect.objectContaining({
-				commandAcks: [
-					expect.objectContaining({ id: "pause-command", success: true }),
-				],
-			}),
+			acknowledgment,
+		);
+		expect(heartbeatPlaybackViewer).toHaveBeenNthCalledWith(
+			3,
+			expect.anything(),
+			"viewer-1",
+			acknowledgment,
 		);
 	});
 

@@ -224,7 +224,7 @@ export function PlayerPage({
 			if (!signal.aborted) logPlaybackPreferenceFallback(itemId, error);
 			return DEFAULT_PLAYBACK_PREFERENCE;
 		});
-		void Promise.all([
+		Promise.all([
 			getPlaybackSource(session, itemId, signal),
 			preferenceRequest,
 			profileRequest,

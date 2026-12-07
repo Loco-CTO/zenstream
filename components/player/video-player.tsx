@@ -3071,7 +3071,7 @@ export function VideoPlayer({
 		const bitrate = Number(value);
 		const request = ++qualityRequestRef.current;
 		let pendingSessionId: string | undefined;
-		void getPlaybackInfo(session, item.Id, {
+		getPlaybackInfo(session, item.Id, {
 			viewerControl: "socket-v1",
 			...(bitrate ? { maxStreamingBitrate: bitrate } : {}),
 			sourceId: info?.source?.Id,
@@ -3149,7 +3149,7 @@ export function VideoPlayer({
 		resumeTimeRef.current = position;
 		setBuffering(true);
 		setError("");
-		void getPlaybackInfo(session, item.Id, {
+		getPlaybackInfo(session, item.Id, {
 			viewerControl: "socket-v1",
 			sourceId: info.source.Id,
 			audioStreamId: nextAudio ? Number(nextAudio) : undefined,

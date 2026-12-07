@@ -6,13 +6,21 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LibraryPage } from "@/components/pages/library-page";
+import {
+	emptyCatalogFilters,
+	LibraryFilters,
+} from "@/components/pages/library-filters";
 import { ProgressProvider } from "@/components/status/progress-indicator";
 import { I18nProvider } from "@/lib/i18n";
 import { getLibraryItems, getLibraryViews } from "@/lib/media-api";
-import type { MediaItem } from "@/lib/media-api";
+import type {
+	CatalogFilterOptions,
+	CatalogFilters,
+	MediaItem,
+} from "@/lib/media-api";
 
 const navigationMock = vi.hoisted(() => ({
 	useWindowSearch: false,
@@ -104,6 +112,160 @@ function installIntersectionObserver() {
 	);
 	return () => trigger?.();
 }
+
+function FilterHarness({
+	options = null,
+	disabled = false,
+	onApply,
+}: {
+	options?: CatalogFilterOptions | null;
+	disabled?: boolean;
+	onApply: (filters: CatalogFilters) => void;
+}) {
+	const [value, setValue] = useState(emptyCatalogFilters);
+	return (
+		<I18nProvider locale="en">
+			<LibraryFilters
+				value={value}
+				options={options}
+				isMusicLibrary={false}
+				disabled={disabled}
+				onApply={(filters) => {
+					setValue(filters);
+					onApply(filters);
+				}}
+			/>
+		</I18nProvider>
+	);
+}
+
+describe("Library filter choices", () => {
+	it("searches a long genre list and restores focus when dismissed", () => {
+		const onApply = vi.fn();
+		render(
+			<FilterHarness
+				onApply={onApply}
+				options={{
+					genres: [
+						"Action",
+						"Animated",
+						"Crime",
+						"Drama",
+						"Family",
+						"Horror",
+						"Mystery",
+						"Romance",
+						"Western",
+					],
+					officialRatings: [],
+					artists: [],
+					albumArtists: [],
+					albumTypes: [],
+				}}
+			/>,
+		);
+		const genre = screen.getByRole("button", { name: "Genre" });
+		fireEvent.click(genre);
+		const search = screen.getByRole("searchbox", { name: "Search genres" });
+		fireEvent.change(search, { target: { value: "not a genre" } });
+		expect(screen.getByText("No matching options")).toBeVisible();
+		fireEvent.change(search, { target: { value: " drama " } });
+		expect(
+			screen.queryByRole("button", { name: "Action" }),
+		).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Drama" }));
+		expect(onApply).toHaveBeenLastCalledWith(
+			expect.objectContaining({ genres: ["Drama"] }),
+		);
+		fireEvent.keyDown(search, { key: "ArrowDown" });
+		expect(search).toBeVisible();
+		fireEvent.keyDown(search, { key: "Escape" });
+		expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+		expect(genre).toHaveFocus();
+	});
+
+	it("shows unavailable choices and clears individual boolean filters", () => {
+		const onApply = vi.fn();
+		const { rerender } = render(<FilterHarness onApply={onApply} />);
+		fireEvent.click(screen.getByRole("button", { name: "Genre" }));
+		expect(screen.getByText("No genres available")).toBeVisible();
+
+		fireEvent.click(screen.getByRole("button", { name: "Watch status" }));
+		fireEvent.click(screen.getByRole("button", { name: "Watched" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remove Watch status: Watched" }),
+		);
+		expect(onApply).toHaveBeenLastCalledWith(
+			expect.objectContaining({ watchState: null }),
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+		fireEvent.click(screen.getByRole("button", { name: /Favorites only/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Favorites only" }));
+		fireEvent.click(screen.getByRole("button", { name: "Any" }));
+		expect(onApply).toHaveBeenLastCalledWith(
+			expect.objectContaining({ favoritesOnly: false }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Favorites only" }));
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Remove Favorites only: Favorites only",
+			}),
+		);
+		expect(onApply).toHaveBeenLastCalledWith(
+			expect.objectContaining({ favoritesOnly: false }),
+		);
+
+		rerender(<FilterHarness onApply={onApply} disabled />);
+		const more = screen.getByRole("button", { name: "More filters" });
+		expect(more).toBeDisabled();
+		expect(more).toHaveAttribute("aria-expanded", "false");
+		expect(
+			screen.queryByRole("button", { name: "Close" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("validates custom years and supports either range endpoint on its own", () => {
+		const onApply = vi.fn();
+		render(<FilterHarness onApply={onApply} />);
+		fireEvent.click(screen.getByRole("button", { name: "Release year" }));
+		const start = () => screen.getByRole("spinbutton", { name: "From year" });
+		const end = () => screen.getByRole("spinbutton", { name: "To year" });
+		const apply = () => screen.getByRole("button", { name: "Apply filters" });
+
+		fireEvent.change(start(), { target: { value: "2020" } });
+		fireEvent.change(end(), { target: { value: "2010" } });
+		expect(screen.getByRole("alert")).toHaveTextContent(/end year/);
+		expect(apply()).toBeDisabled();
+		fireEvent.submit(apply().closest("form")!);
+		expect(onApply).not.toHaveBeenCalled();
+
+		fireEvent.change(start(), { target: { value: "" } });
+		fireEvent.click(apply());
+		expect(onApply).toHaveBeenLastCalledWith(
+			expect.objectContaining({ yearFrom: null, yearTo: 2010 }),
+		);
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Remove Release year: 2010 and earlier",
+			}),
+		);
+		fireEvent.change(start(), { target: { value: "2005" } });
+		fireEvent.click(apply());
+		expect(onApply).toHaveBeenLastCalledWith(
+			expect.objectContaining({ yearFrom: 2005, yearTo: null }),
+		);
+		expect(
+			screen.getByRole("button", { name: "Remove Release year: 2005 and later" }),
+		).toBeVisible();
+		fireEvent.click(screen.getByRole("button", { name: "Any" }));
+		expect(onApply).toHaveBeenLastCalledWith(
+			expect.objectContaining({ yearFrom: null, yearTo: null }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Close" }));
+		expect(screen.getByRole("button", { name: "Release year" })).toHaveFocus();
+	});
+});
 
 describe("LibraryPage URL updates", () => {
 	let triggerIntersection: ReturnType<typeof installIntersectionObserver>;

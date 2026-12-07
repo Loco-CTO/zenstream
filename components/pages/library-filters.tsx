@@ -23,6 +23,8 @@ import type { CatalogFilterOptions, CatalogFilters } from "@/lib/media-api";
 type ChoiceField = keyof CatalogFilterOptions;
 type Facet = ChoiceField | "year" | "watchState" | "favoritesOnly";
 type Panel = Facet | "more";
+type Selection = { field: Facet; label: string };
+type Translate = ReturnType<typeof useI18n>["t"];
 
 const FACETS = {
 	genres: { label: "filterGenre", icon: Shapes },
@@ -62,6 +64,41 @@ export function emptyCatalogFilters(): CatalogFilters {
 	};
 }
 
+function formatYearRange(filters: CatalogFilters, t: Translate): string | null {
+	const { yearFrom: from, yearTo: to } = filters;
+	if (from === null)
+		return to === null ? null : t("filterYearThrough", { year: to });
+	if (to === null) return t("filterYearSince", { year: from });
+	return from === to ? String(from) : `${from}–${to}`;
+}
+
+function collectSelections(
+	fields: readonly Facet[],
+	filters: CatalogFilters,
+	t: Translate,
+): Selection[] {
+	return fields.flatMap<Selection>((field) => {
+		switch (field) {
+			case "year": {
+				const label = formatYearRange(filters, t);
+				return label ? [{ field, label }] : [];
+			}
+			case "watchState": {
+				if (filters.watchState === null) return [];
+				const label =
+					filters.watchState === "watched" ? "filterWatched" : "filterUnwatched";
+				return [{ field, label: t(label) }];
+			}
+			case "favoritesOnly":
+				return filters.favoritesOnly
+					? [{ field, label: t("filterFavoritesOnly") }]
+					: [];
+			default:
+				return filters[field].map((label) => ({ field, label }));
+		}
+	});
+}
+
 export function LibraryFilters({
 	options,
 	value,
@@ -86,38 +123,14 @@ export function LibraryFilters({
 	const more: Facet[] = isMusicLibrary
 		? ["albumArtists", "albumTypes", "favoritesOnly"]
 		: ["officialRatings", "favoritesOnly"];
-	const selections: { field: Facet; label: string }[] = [];
-	const watchLabel =
-		filters.watchState === "watched" ? t("filterWatched") : t("filterUnwatched");
-	const yearLabel =
-		filters.yearFrom !== null && filters.yearTo !== null
-			? filters.yearFrom === filters.yearTo
-				? String(filters.yearFrom)
-				: filters.yearFrom + "–" + filters.yearTo
-			: filters.yearFrom !== null
-				? t("filterYearSince", { year: filters.yearFrom })
-				: filters.yearTo !== null
-					? t("filterYearThrough", { year: filters.yearTo })
-					: null;
-
-	for (const field of [
-		...primary.filter((field): field is Facet => field !== "more"),
-		...more,
-	]) {
-		if (field === "year") {
-			if (yearLabel) selections.push({ field, label: yearLabel });
-		} else if (field === "watchState") {
-			if (filters.watchState) selections.push({ field, label: watchLabel });
-		} else if (field === "favoritesOnly") {
-			if (filters.favoritesOnly)
-				selections.push({ field, label: t("filterFavoritesOnly") });
-		} else {
-			for (const label of filters[field]) selections.push({ field, label });
-		}
-	}
-
-	const fromMore = panel !== null && panel !== "more" && more.includes(panel);
+	const selections = collectSelections(
+		[...primary.filter((field): field is Facet => field !== "more"), ...more],
+		filters,
+		t,
+	);
 	const shownPanel = disabled ? null : panel;
+	const fromMore =
+		shownPanel !== null && shownPanel !== "more" && more.includes(shownPanel);
 	const parent = fromMore ? "more" : shownPanel;
 	const PanelIcon = shownPanel ? FACETS[shownPanel].icon : null;
 
@@ -183,6 +196,7 @@ export function LibraryFilters({
 							type="button"
 							ref={(node) => {
 								if (node) triggers.current[field] = node;
+								else delete triggers.current[field];
 							}}
 							className={PILL + (open ? " " + SELECTED : "")}
 							aria-expanded={open}
@@ -244,77 +258,19 @@ export function LibraryFilters({
 						</div>
 					</div>
 
-					{shownPanel === "more" ? (
-						<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-							{more.map((field) => {
-								const { icon: Icon, label } = FACETS[field];
-								const summary = selections
-									.filter((selection) => selection.field === field)
-									.map((selection) => selection.label)
-									.join(", ");
-								return (
-									<button
-										key={field}
-										type="button"
-										className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.035] px-3 py-2 text-left text-xs hover:border-white/30"
-										onClick={() => {
-											setPanel(field);
-											triggers.current.more?.focus();
-										}}
-									>
-										<Icon aria-hidden="true" className="size-4 shrink-0 text-white/65" />
-										<span>{t(label)}</span>
-										<span className="ml-auto min-w-0 truncate text-white/65">
-											{summary || t("filterAny")}
-										</span>
-										<ChevronRight aria-hidden="true" className="size-3 shrink-0" />
-									</button>
-								);
-							})}
-						</div>
-					) : shownPanel === "year" ? (
-						<YearChoices
-							from={filters.yearFrom}
-							to={filters.yearTo}
-							onChange={(yearFrom, yearTo) => apply({ ...filters, yearFrom, yearTo })}
-						/>
-					) : shownPanel === "watchState" ? (
-						<div className="flex flex-wrap gap-2">
-							{([null, "unwatched", "watched"] as const).map((watchState) => (
-								<Choice
-									key={watchState ?? "any"}
-									label={
-										watchState === null
-											? t("filterAny")
-											: t(watchState === "watched" ? "filterWatched" : "filterUnwatched")
-									}
-									selected={filters.watchState === watchState}
-									onClick={() => apply({ ...filters, watchState })}
-								/>
-							))}
-						</div>
-					) : shownPanel === "favoritesOnly" ? (
-						<div className="flex flex-wrap gap-2">
-							<Choice
-								label={t("filterAny")}
-								selected={!filters.favoritesOnly}
-								onClick={() => apply({ ...filters, favoritesOnly: false })}
-							/>
-							<Choice
-								label={t("filterFavoritesOnly")}
-								selected={filters.favoritesOnly}
-								onClick={() => apply({ ...filters, favoritesOnly: true })}
-							/>
-						</div>
-					) : (
-						<FilterChoices
-							key={shownPanel}
-							field={shownPanel}
-							options={options?.[shownPanel] ?? []}
-							selected={filters[shownPanel]}
-							onToggle={(choice) => toggle(shownPanel, choice)}
-						/>
-					)}
+					<FilterPanelChoices
+						panel={shownPanel}
+						more={more}
+						selections={selections}
+						options={options}
+						filters={filters}
+						onApply={apply}
+						onToggle={toggle}
+						onOpenFacet={(field) => {
+							setPanel(field);
+							triggers.current.more?.focus();
+						}}
+					/>
 				</section>
 			)}
 
@@ -354,6 +310,110 @@ export function LibraryFilters({
 			)}
 		</section>
 	);
+}
+
+function FilterPanelChoices({
+	panel,
+	more,
+	selections,
+	options,
+	filters,
+	onApply,
+	onToggle,
+	onOpenFacet,
+}: {
+	panel: Panel;
+	more: Facet[];
+	selections: Selection[];
+	options: CatalogFilterOptions | null;
+	filters: CatalogFilters;
+	onApply: (filters: CatalogFilters) => void;
+	onToggle: (field: ChoiceField, value: string) => void;
+	onOpenFacet: (field: Facet) => void;
+}) {
+	const { t } = useI18n();
+
+	switch (panel) {
+		case "more":
+			return (
+				<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+					{more.map((field) => {
+						const { icon: Icon, label } = FACETS[field];
+						const summary = selections
+							.filter((selection) => selection.field === field)
+							.map((selection) => selection.label)
+							.join(", ");
+						return (
+							<button
+								key={field}
+								type="button"
+								className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.035] px-3 py-2 text-left text-xs hover:border-white/30"
+								onClick={() => onOpenFacet(field)}
+							>
+								<Icon aria-hidden="true" className="size-4 shrink-0 text-white/65" />
+								<span>{t(label)}</span>
+								<span className="ml-auto min-w-0 truncate text-white/65">
+									{summary || t("filterAny")}
+								</span>
+								<ChevronRight aria-hidden="true" className="size-3 shrink-0" />
+							</button>
+						);
+					})}
+				</div>
+			);
+		case "year":
+			return (
+				<YearChoices
+					from={filters.yearFrom}
+					to={filters.yearTo}
+					onChange={(yearFrom, yearTo) => onApply({ ...filters, yearFrom, yearTo })}
+				/>
+			);
+		case "watchState":
+			return (
+				<div className="flex flex-wrap gap-2">
+					{(
+						[
+							[null, "filterAny"],
+							["unwatched", "filterUnwatched"],
+							["watched", "filterWatched"],
+						] as const
+					).map(([watchState, label]) => (
+						<Choice
+							key={label}
+							label={t(label)}
+							selected={filters.watchState === watchState}
+							onClick={() => onApply({ ...filters, watchState })}
+						/>
+					))}
+				</div>
+			);
+		case "favoritesOnly":
+			return (
+				<div className="flex flex-wrap gap-2">
+					<Choice
+						label={t("filterAny")}
+						selected={!filters.favoritesOnly}
+						onClick={() => onApply({ ...filters, favoritesOnly: false })}
+					/>
+					<Choice
+						label={t("filterFavoritesOnly")}
+						selected={filters.favoritesOnly}
+						onClick={() => onApply({ ...filters, favoritesOnly: true })}
+					/>
+				</div>
+			);
+		default:
+			return (
+				<FilterChoices
+					key={panel}
+					field={panel}
+					options={options?.[panel] ?? []}
+					selected={filters[panel]}
+					onToggle={(choice) => onToggle(panel, choice)}
+				/>
+			);
+	}
 }
 
 function Choice({

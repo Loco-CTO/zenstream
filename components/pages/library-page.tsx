@@ -59,6 +59,15 @@ function parseFilterYear(value: string | null) {
 	return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+function filterQueryKey(params: Pick<URLSearchParams, "getAll">, key: string) {
+	return JSON.stringify(
+		params
+			.getAll(key)
+			.filter(Boolean)
+			.sort((left, right) => left.localeCompare(right)),
+	);
+}
+
 const CARD_MIN_WIDTH = 200;
 const MOBILE_CARD_MIN_WIDTH = 132;
 const MUSIC_CARD_MIN_WIDTH = 184;
@@ -131,36 +140,11 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 	const queryLibraryId = searchParams.get("libraryId") ?? "";
 	const querySortBy = searchParams.get("sortBy") as LibrarySortBy | null;
 	const querySortOrder = searchParams.get("sortOrder");
-	const queryGenresKey = JSON.stringify(
-		searchParams
-			.getAll("genre")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryRatingsKey = JSON.stringify(
-		searchParams
-			.getAll("officialRating")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryArtistsKey = JSON.stringify(
-		searchParams
-			.getAll("artist")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryAlbumArtistsKey = JSON.stringify(
-		searchParams
-			.getAll("albumArtist")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryAlbumTypesKey = JSON.stringify(
-		searchParams
-			.getAll("albumType")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
+	const queryGenresKey = filterQueryKey(searchParams, "genre");
+	const queryRatingsKey = filterQueryKey(searchParams, "officialRating");
+	const queryArtistsKey = filterQueryKey(searchParams, "artist");
+	const queryAlbumArtistsKey = filterQueryKey(searchParams, "albumArtist");
+	const queryAlbumTypesKey = filterQueryKey(searchParams, "albumType");
 	const activeLibrary = libraries.find((library) => library.Id === libraryId);
 	const isMusicLibrary = activeLibrary?.CollectionType === "music";
 	const selectedGenres = useMemo(

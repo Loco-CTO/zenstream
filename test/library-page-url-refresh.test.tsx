@@ -238,7 +238,9 @@ describe("Library filter choices", () => {
 		fireEvent.change(end(), { target: { value: "2010" } });
 		expect(screen.getByRole("alert")).toHaveTextContent(/end year/);
 		expect(apply()).toBeDisabled();
-		fireEvent.submit(apply().closest("form")!);
+		const form = apply().closest("form");
+		if (!form) throw new Error("The Apply button must be inside the year form");
+		fireEvent.submit(form);
 		expect(onApply).not.toHaveBeenCalled();
 
 		fireEvent.change(start(), { target: { value: "" } });
@@ -331,7 +333,7 @@ describe("LibraryPage URL updates", () => {
 		});
 		navigationMock.useWindowSearch = true;
 		window.history.replaceState(null, "", "/library?libraryId=shows");
-		vi.mocked(getLibraryItems).mockImplementation(async () => ({
+		vi.mocked(getLibraryItems).mockResolvedValue({
 			items: makeItems(1),
 			totalRecordCount: 1,
 			filterOptions: {
@@ -341,7 +343,7 @@ describe("LibraryPage URL updates", () => {
 				albumArtists: [],
 				albumTypes: [],
 			},
-		}));
+		});
 		render(libraryTree());
 
 		await waitFor(() =>
@@ -581,7 +583,13 @@ describe("LibraryPage URL updates", () => {
 		vi.mocked(getLibraryItems).mockImplementation((_session, options) => {
 			if (options.parentId === "movies") {
 				moviesSignal = options.signal;
-				return new Promise(() => {});
+				return new Promise((_resolve, reject) => {
+					options.signal?.addEventListener(
+						"abort",
+						() => reject(new DOMException("Library request aborted", "AbortError")),
+						{ once: true },
+					);
+				});
 			}
 			return Promise.resolve({
 				items: makeItems(40, options.startIndex ?? 0),

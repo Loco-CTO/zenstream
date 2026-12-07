@@ -5,6 +5,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { useState, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -466,6 +467,30 @@ describe("LibraryPage URL updates", () => {
 				}),
 			),
 		);
+		const heading = await screen.findByRole("heading", {
+			name: "No titles match these filters",
+		});
+		const emptyResults = heading.closest("section");
+		if (!emptyResults) throw new Error("Expected an empty results section");
+		fireEvent.click(
+			within(emptyResults).getByRole("button", { name: "Clear filters" }),
+		);
+		expect(
+			await screen.findByRole("heading", { name: "No music is available yet." }),
+		).toBeVisible();
+		expect(new URLSearchParams(window.location.search).getAll("artist")).toEqual(
+			[],
+		);
+	});
+
+	it("explains an empty catalog without requesting a library page", async () => {
+		vi.mocked(getLibraryViews).mockResolvedValue([]);
+		render(libraryTree());
+
+		expect(
+			await screen.findByRole("heading", { name: "No libraries found" }),
+		).toBeVisible();
+		expect(getLibraryItems).not.toHaveBeenCalled();
 	});
 
 	it("shows an error when the initial library lookup fails", async () => {

@@ -1059,6 +1059,7 @@ export function VideoPlayer({
 		handledViewerCommandsRef.current.clear();
 		viewerCommandAcksRef.current = [];
 		const acknowledged = new Map<string, ViewerCommandAck>();
+		/** Queues the command result for the next available connection. */
 		const sendCommandAck = (ack: ViewerCommandAck) => {
 			if (!viewerControlRef.current?.sendState([ack]))
 				viewerCommandAcksRef.current.push(ack);
@@ -1153,6 +1154,7 @@ export function VideoPlayer({
 		const stateEvents = ["play", "pause", "seeked", "ended"];
 		/** Reports a play, pause, seek, or end event over the viewer socket. */
 		const sendViewerState = () => viewerControlRef.current?.sendState();
+		/** Switches heartbeat transports when the viewer socket becomes ready or drops. */
 		const updateHeartbeat = (socketReady: boolean) => {
 			window.clearInterval(timer);
 			if (

@@ -1591,8 +1591,21 @@ describe("video player controls", () => {
 				expect.objectContaining({ id: "resume-command", success: true }),
 			]);
 			expect(getState()).toMatchObject({ positionSeconds: 51.25 });
+
 			onReadyChange?.(false);
-			await act(async () => vi.advanceTimersByTimeAsync(2_000));
+			sendState.mockReturnValue(false);
+			await act(() =>
+				applyCommands([{ id: "pause-while-reconnecting", action: "pause" }]),
+			);
+			sendState.mockClear();
+			sendState.mockReturnValue(true);
+			onReadyChange?.(true);
+			expect(sendState).toHaveBeenCalledExactlyOnceWith([
+				expect.objectContaining({ id: "pause-while-reconnecting", success: true }),
+			]);
+
+			onReadyChange?.(false);
+			await act(() => vi.advanceTimersByTimeAsync(2_000));
 			expect(heartbeatPlaybackViewer).toHaveBeenCalledWith(
 				expect.anything(),
 				"viewer-1",

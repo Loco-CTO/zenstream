@@ -54,6 +54,7 @@ export function startHlsViewerControl(
 			const connection = new WebSocket(url);
 			socket = connection;
 			let keepaliveTimeout: number | undefined;
+			/** Clears the active connection and lets the player resume HTTP heartbeats. */
 			const disconnect = (reconnect: boolean) => {
 				if (socket !== connection) return;
 				socket = undefined;
@@ -64,6 +65,7 @@ export function startHlsViewerControl(
 				}
 				if (reconnect) scheduleReconnect();
 			};
+			/** Requires a handshake or a fresh keepalive before this timer expires. */
 			const armTimeout = (delay: number) => {
 				window.clearTimeout(connectionTimeout);
 				connectionTimeout = window.setTimeout(() => {

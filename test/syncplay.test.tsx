@@ -726,19 +726,27 @@ describe("SyncplayProvider", () => {
 		lab.view.unmount();
 	});
 
-	it("probes after delayed browser timers before considering the room disconnected", async () => {
-		const lab = mountClockLab();
-		await lab.tick(1);
-		const socket = TestSocket.latest!;
-		lab.elapseWithoutTimers(120_000);
-		await lab.tick(30_000);
-		expect(socket.close).not.toHaveBeenCalled();
-		lab.reply(socket, latestClockProbe(socket), 0, 0);
-		await lab.tick(10_000);
-		expect(TestSocket.instances).toHaveLength(1);
-		expect(socket.close).not.toHaveBeenCalled();
-		lab.view.unmount();
-	});
+	it.each([true, false])(
+		"probes after delayed browser timers and closes only if unanswered (answered: %s)",
+		async (answered) => {
+			const lab = mountClockLab();
+			await lab.tick(1);
+			const socket = TestSocket.latest;
+			if (!socket) throw new Error("Expected a SyncPlay connection.");
+			lab.elapseWithoutTimers(120_000);
+			await lab.tick(30_000);
+			expect(socket.close).not.toHaveBeenCalled();
+			if (answered) lab.reply(socket, latestClockProbe(socket), 0, 0);
+			await lab.tick(10_000);
+			if (answered) {
+				expect(TestSocket.instances).toHaveLength(1);
+				expect(socket.close).not.toHaveBeenCalled();
+			} else {
+				expect(socket.close).toHaveBeenCalledOnce();
+			}
+			lab.view.unmount();
+		},
+	);
 
 	it("reconnects after 90 seconds without a valid clock reply and ignores late socket frames", async () => {
 		vi.useFakeTimers();

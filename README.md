@@ -142,7 +142,7 @@ Edit and save the draft's highlights, upgrade notes, features, fixes, and known 
 
 RC releases have their own image tag, such as `v1.12.0-rc.1`. To test a published RC, use its versioned image tag. Stable publication advances `main`, `stable`, and the `latest` and `stable` images after checking the recorded branch bases.
 
-After publication, the workflow updates the `prerelease` branch to the highest published RC that includes the current `stable` commit and has a higher version. When no RC qualifies, `prerelease` points to `stable`. Use this workflow-managed branch for source deployments and keep independent changes on a separate branch.
+After publication, the workflow updates the `preview` branch to the highest published RC that includes the current `stable` commit and has a higher version. When no RC qualifies, `preview` points to `stable`. Use this workflow-managed branch for source deployments and keep independent changes on a separate branch.
 
 ## License
 

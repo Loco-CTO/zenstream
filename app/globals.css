@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @source "../**/*.{ts,tsx}";
 
+/* Fade the complete SVG so overlapping strokes and fills blend only once. */
+@utility icon-muted {
+	color: var(--color-white);
+	opacity: 0.7;
+}
+
 :root {
 	--background: #080808;
 	--foreground: #f2f2f2;

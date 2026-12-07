@@ -727,7 +727,7 @@ function IconButton({
 			aria-pressed={pressed || undefined}
 			onClick={onClick}
 			disabled={disabled}
-			className={`flex shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-25 ${compact ? "h-7 w-7" : primary ? "h-9 w-9 md:h-10 md:w-10" : "h-8 w-8"} ${primary ? "bg-white text-black hover:bg-violet-200" : pressed ? "text-white" : "text-neutral-500 hover:bg-white/10 hover:text-white"}`}
+			className={`flex shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-25 ${compact ? "h-7 w-7" : primary ? "h-9 w-9 md:h-10 md:w-10" : "h-8 w-8"} ${primary ? "bg-white text-black hover:bg-violet-200" : pressed ? "text-white" : "text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 hover:bg-white/10"}`}
 		>
 			{children}
 		</button>

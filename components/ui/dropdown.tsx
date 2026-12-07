@@ -216,7 +216,7 @@ export function Dropdown({
 			>
 				<span className="truncate">{selected?.label ?? value}</span>
 				<ChevronDown
-					className={`h-3.5 w-3.5 shrink-0 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`}
+					className={`h-3.5 w-3.5 shrink-0 icon-muted transition-transform ${open ? "rotate-180" : ""}`}
 				/>
 			</button>
 			{open &&
@@ -264,9 +264,7 @@ export function Dropdown({
 									{option.leadingIcon}
 									<span className="truncate">{option.label}</span>
 								</span>
-								{option.value === value && (
-									<Check className="h-3.5 w-3.5 text-neutral-500" />
-								)}
+								{option.value === value && <Check className="h-3.5 w-3.5 icon-muted" />}
 							</button>
 						))}
 					</div>,

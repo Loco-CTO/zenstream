@@ -481,6 +481,23 @@ syncplayRemoveMember: "{member} を削除"
 syncplayAlreadyInGroup: すでにアクティブな Syncplay グループに参加しています。
 syncplayMustLeaveGroup: 別のグループに参加する前に、現在の Syncplay グループを退出してください。
 syncplayHostDisconnected: ホストが切断されました。5分以内に再接続しない場合、ルームは終了します。
+syncplayStatusPaused: "ルームは一時停止中です"
+syncplayStatusHostResumes: "ホストが再生を再開できます。"
+syncplayStatusReconnecting: "SyncPlay に再接続中…"
+syncplayStatusUnreachable: "SyncPlay サーバーに接続できません"
+syncplayStatusRetrying: "自動で再接続を試みています。"
+syncplayStatusHostDisconnected: "ホストが切断されました"
+syncplayStatusWaitingForHost: "ホストの再接続を待っています。"
+syncplayStatusViewerDisconnected: "{member} が切断されました"
+syncplayStatusViewersDisconnected: "{count} 人の視聴者が切断されました"
+syncplayStatusWaitingForViewers: "視聴者が戻るのを待っています"
+syncplayStatusViewerAway: "{member} が離席しました"
+syncplayStatusBuffering: "{member} のバッファリングを待っています"
+syncplayStatusWaitingCount: "{count} 人の視聴者を待っています"
+syncplayStatusSyncing: "再生を同期中…"
+syncplayStatusReady: "再開できます"
+syncplayStatusEnded: "SyncPlay ルームは終了しました"
+syncplayStatusContinueSolo: "一人で視聴を続ける"
 syncplayParticipantReplaced: このアカウントが別のデバイスまたはタブから参加したため、Syncplayから切断されました。
 lumi: Lumi
 lumiHeading: Lumiに質問

@@ -276,6 +276,7 @@ export type SyncplayGroup = {
 		watchingTogether?: boolean;
 		viewing: boolean;
 		loading: boolean;
+		disconnected?: boolean;
 		readyGeneration?: number;
 		role: "host" | "viewer";
 	}[];
@@ -316,6 +317,9 @@ type Context = {
 	active: SyncplayGroup | null;
 	currentMember: SyncplayGroup["members"][number] | null;
 	recoveryEpoch: number;
+	connectionInterrupted: boolean;
+	endedPlaybackItem: string | null;
+	dismissEndedPlayback: () => void;
 	create: () => Promise<void>;
 	join: (id: string) => Promise<SyncplayGroup | undefined>;
 	leave: () => Promise<void>;
@@ -338,6 +342,9 @@ const emptyContext: Context = {
 	active: null,
 	currentMember: null,
 	recoveryEpoch: 0,
+	connectionInterrupted: false,
+	endedPlaybackItem: null,
+	dismissEndedPlayback: () => undefined,
 	create: async () => undefined,
 	join: async () => undefined,
 	leave: async () => undefined,
@@ -563,6 +570,10 @@ function SyncplaySessionProvider({
 	const [groups, setGroups] = useState<SyncplayGroup[]>([]);
 	const [active, setActive] = useState<SyncplayGroup | null>(null);
 	const [recoveryEpoch, setRecoveryEpoch] = useState(0);
+	const [connectionInterrupted, setConnectionInterrupted] = useState(false);
+	const [endedPlaybackItem, setEndedPlaybackItem] = useState<string | null>(
+		null,
+	);
 	const sessionRef = useRef(session);
 	const recoveryControllerRef = useRef<AbortController | null>(null);
 	const recoveryJobRef = useRef<Promise<void> | null>(null);
@@ -662,6 +673,7 @@ function SyncplaySessionProvider({
 			if (controlsUpdateRef.current?.groupId === groupId)
 				controlsUpdateRef.current = null;
 			setGroups((old) => old.filter((entry) => entry.id !== groupId));
+			setEndedPlaybackItem(current.itemId);
 			setCurrent(null);
 			syncplayDebug("stale group cleared", { groupId });
 		},
@@ -795,10 +807,13 @@ function SyncplaySessionProvider({
 			)
 				return;
 			const revision = eventRevision ?? next?.revision ?? previous?.revision ?? -1;
-			if (previous && !next)
+			if (next) setEndedPlaybackItem(null);
+			if (previous && !next) {
+				setEndedPlaybackItem(previous.itemId);
 				announceOnce(`group:${previous.id}:${revision}:ended`, () =>
 					toast.success(t("syncplayGroupEnded", { group: previous.name })),
 				);
+			}
 			if (previous && next && previous.id === next.id) {
 				if (!previous.hostDisconnectedAt && next.hostDisconnectedAt)
 					announceOnce(`group:${next.id}:${next.revision}:host-disconnected`, () =>
@@ -1023,6 +1038,7 @@ function SyncplaySessionProvider({
 	useEffect(() => {
 		let disposed = false;
 		let firstConnection = true;
+		let transportReady = false;
 		presenceQueue.resume();
 		const recover = () => {
 			if (disposed || recoveryJobRef.current) return;
@@ -1050,7 +1066,10 @@ function SyncplaySessionProvider({
 						) {
 							throw new Error("Presence was not acknowledged");
 						}
-						if (!controller.signal.aborted) syncplayDebug("recovery complete");
+						if (!controller.signal.aborted) {
+							if (transportReady) setConnectionInterrupted(false);
+							syncplayDebug("recovery complete");
+						}
 						return;
 					} catch (error) {
 						if (disposed || controller.signal.aborted) return;
@@ -1123,6 +1142,7 @@ function SyncplaySessionProvider({
 			);
 		};
 		socket.on("connect", () => {
+			transportReady = true;
 			// Keep projecting the last server time until the new connection supplies a sample.
 			clock.best = null;
 			syncplayDebug("socket connected", { id: socket.id });
@@ -1144,6 +1164,9 @@ function SyncplaySessionProvider({
 			}),
 		);
 		socket.on<string>("disconnect", (reason) => {
+			if (disposed) return;
+			transportReady = false;
+			setConnectionInterrupted(true);
 			recoveryControllerRef.current?.abort();
 			recoveryJobRef.current = null;
 			syncplayDebug("socket disconnected", { reason });
@@ -1514,6 +1537,9 @@ function SyncplaySessionProvider({
 		groups,
 		active,
 		recoveryEpoch,
+		connectionInterrupted,
+		endedPlaybackItem,
+		dismissEndedPlayback: () => setEndedPlaybackItem(null),
 		currentMember:
 			active?.members.find((member) =>
 				isCurrentParticipant(member, currentParticipantId, session.userId),

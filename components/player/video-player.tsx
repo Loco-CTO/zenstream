@@ -67,6 +67,7 @@ import { useI18n } from "@/lib/i18n";
 import { useSubtitlePreferences } from "@/components/subtitle-preferences-provider";
 import { usePlaybackBehaviorPreferences } from "@/components/playback-behavior-preferences-provider";
 import { SyncplayGroupMenu } from "@/components/syncplay/group-menu";
+import { SyncplayStatusBanner } from "@/components/syncplay/status-banner";
 import {
 	parseWebVttCues,
 	SUBTITLE_FONT_STACKS,
@@ -3922,6 +3923,22 @@ export function VideoPlayer({
 							buttonClassName="flex h-10 w-10 items-center justify-center rounded-full bg-black/30 text-white/70 transition hover:bg-black/50 hover:text-white"
 						/>
 					</div>
+					<SyncplayStatusBanner
+						room={
+							syncplayActive?.itemId === item.Id &&
+							syncplay.currentMember?.watchingTogether !== false
+								? syncplayActive
+								: null
+						}
+						interrupted={syncplay.connectionInterrupted}
+						canControl={syncplayCanControl}
+						waitingForMembers={syncplayWaitingForMembers(syncplayActive, item.Id)}
+						ended={!syncplayActive && syncplay.endedPlaybackItem === item.Id}
+						onContinueSolo={() => {
+							syncplay.dismissEndedPlayback();
+							void videoRef.current?.play().catch(() => undefined);
+						}}
+					/>
 					{debugOpen && (
 						<div
 							data-testid="player-debug-panel"

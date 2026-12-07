@@ -8,12 +8,13 @@ type ViewerState = {
 	paused: boolean;
 };
 
-/** Keeps remote viewer control available independently of HLS segment requests. */
+/** Connects the player to its server-side viewer session. */
 export function startHlsViewerControl(
 	session: AuthSession,
 	viewerId: string,
 	getState: () => ViewerState,
 	applyCommands: (commands: ViewerCommand[]) => Promise<void>,
+	onReadyChange?: (ready: boolean) => void,
 ) {
 	const lifetime = new AbortController();
 	let socket: WebSocket | undefined;
@@ -25,9 +26,9 @@ export function startHlsViewerControl(
 
 	/** Reports the latest playhead once the server has accepted the connection. */
 	const sendState = (commandAcks?: ViewerCommandAck[]) => {
-		if (ready && socket?.readyState === WebSocket.OPEN) {
-			socket.send(JSON.stringify({ ...getState(), commandAcks }));
-		}
+		if (!ready || socket?.readyState !== WebSocket.OPEN) return false;
+		socket.send(JSON.stringify({ ...getState(), commandAcks }));
+		return true;
 	};
 
 	/** Retries temporary failures with bounded backoff. */
@@ -52,24 +53,48 @@ export function startHlsViewerControl(
 			url.search = new URLSearchParams({ ticket }).toString();
 			const connection = new WebSocket(url);
 			socket = connection;
-			connectionTimeout = window.setTimeout(() => connection.close(), 10_000);
-			connection.onclose = (event) => {
+			let keepaliveTimeout: number | undefined;
+			const disconnect = (reconnect: boolean) => {
+				if (socket !== connection) return;
+				socket = undefined;
 				window.clearTimeout(connectionTimeout);
-				ready = false;
-				if (event.code !== 1008) scheduleReconnect();
+				if (ready) {
+					ready = false;
+					if (!lifetime.signal.aborted) onReadyChange?.(false);
+				}
+				if (reconnect) scheduleReconnect();
 			};
+			const armTimeout = (delay: number) => {
+				window.clearTimeout(connectionTimeout);
+				connectionTimeout = window.setTimeout(() => {
+					disconnect(true);
+					connection.close();
+				}, delay);
+			};
+			armTimeout(10_000);
+			connection.onclose = (event) => disconnect(event.code !== 1008);
 			connection.onmessage = (event) => {
 				if (lifetime.signal.aborted || socket !== connection) return;
-				let message: { type?: string; commands?: ViewerCommand[] };
+				let message: {
+					type?: string;
+					commands?: ViewerCommand[];
+					keepaliveIntervalMs?: number;
+				};
 				try {
 					message = JSON.parse(String(event.data));
 				} catch {
 					return;
 				}
 				if (message?.type === "ready") {
+					const interval = message.keepaliveIntervalMs;
+					if (interval && interval >= 1_000 && interval <= 20_000)
+						keepaliveTimeout = interval * 2 + 5_000;
 					window.clearTimeout(connectionTimeout);
 					ready = true;
 					retryDelay = 1000;
+					sendState();
+					onReadyChange?.(true);
+				} else if (message?.type === "ping") {
 					sendState();
 				} else if (
 					message?.type === "commands" &&
@@ -80,6 +105,7 @@ export function startHlsViewerControl(
 						.then(() => applyCommands(batch))
 						.catch(() => undefined);
 				}
+				if (ready && keepaliveTimeout) armTimeout(keepaliveTimeout);
 			};
 		} catch {
 			scheduleReconnect();

@@ -257,6 +257,7 @@ export function PlayerPage({
 				// A failed or ambiguous POST is replayed only by an explicit Retry.
 				attempt?.negotiating();
 				const playback = await getPlaybackInfo(session, itemId, {
+					viewerControl: "socket-v1",
 					startPositionSeconds,
 					audioStreamId: attemptedTracks.audio,
 					...(attemptedSourceId ? { sourceId: attemptedSourceId } : {}),

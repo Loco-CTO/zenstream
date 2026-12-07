@@ -292,6 +292,9 @@ function mountClockLab() {
 	return {
 		view,
 		serverTime,
+		elapseWithoutTimers: (milliseconds: number) => {
+			monotonicMs += milliseconds;
+		},
 		jumpWall: (milliseconds: number) => {
 			wallSkew += milliseconds;
 		},
@@ -719,6 +722,20 @@ describe("SyncplayProvider", () => {
 			lab.reply(socket, sent, 1000, 0.75);
 			expect(lab.read()).toBeCloseTo(lab.serverTime(index >= 4 ? 0.75 : 0.125), 5);
 		}
+		expect(socket.close).not.toHaveBeenCalled();
+		lab.view.unmount();
+	});
+
+	it("probes after delayed browser timers before considering the room disconnected", async () => {
+		const lab = mountClockLab();
+		await lab.tick(1);
+		const socket = TestSocket.latest!;
+		lab.elapseWithoutTimers(120_000);
+		await lab.tick(30_000);
+		expect(socket.close).not.toHaveBeenCalled();
+		lab.reply(socket, latestClockProbe(socket), 0, 0);
+		await lab.tick(10_000);
+		expect(TestSocket.instances).toHaveLength(1);
 		expect(socket.close).not.toHaveBeenCalled();
 		lab.view.unmount();
 	});

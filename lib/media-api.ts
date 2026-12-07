@@ -169,6 +169,7 @@ export interface MediaSource {
 	sessionId?: string;
 	viewerSessionId?: string;
 	viewerTracking?: "hls-v1";
+	viewerControl?: "socket-v1";
 	startPositionSeconds?: number;
 	actualStartPositionSeconds?: number;
 	durationSeconds?: number;
@@ -1706,6 +1707,7 @@ export async function getPlaybackInfo(
 		requestedMode?: "video-transcode";
 		audioStreamingProfile?: typeof MUSIC_DATA_SAVER_PROFILE;
 		videoStreamingProfile?: InitialVideoProfile;
+		viewerControl?: "socket-v1";
 	} = {},
 ): Promise<PlaybackInfo> {
 	const profile = browserDeviceProfile();
@@ -1723,6 +1725,7 @@ export async function getPlaybackInfo(
 		sessionId?: string;
 		viewerSessionId?: string;
 		viewerTracking?: "hls-v1";
+		viewerControl?: "socket-v1";
 		startPositionSeconds?: number;
 		actualStartPositionSeconds?: number;
 		durationSeconds?: number;
@@ -1735,6 +1738,7 @@ export async function getPlaybackInfo(
 		body: JSON.stringify({
 			playbackAccessMode: "lease-v1",
 			viewerTracking: options.audioStreamingProfile ? undefined : "hls-v1",
+			viewerControl: options.viewerControl,
 			engine: "web",
 			device: browserDeviceMetadata(),
 			sourceId: options.sourceId,
@@ -1765,6 +1769,7 @@ export async function getPlaybackInfo(
 		sessionId: response.sessionId,
 		viewerSessionId: response.viewerSessionId,
 		viewerTracking: response.viewerTracking,
+		viewerControl: response.viewerControl,
 		startPositionSeconds: response.startPositionSeconds ?? 0,
 		actualStartPositionSeconds: response.actualStartPositionSeconds,
 		durationSeconds: response.durationSeconds,
@@ -1971,6 +1976,7 @@ function mediaSourceFromPayload(
 		| "durationSeconds"
 		| "viewerSessionId"
 		| "viewerTracking"
+		| "viewerControl"
 		| "accessExpiresIn"
 		| "playbackAccessMode"
 		| "playbackLeaseToken"

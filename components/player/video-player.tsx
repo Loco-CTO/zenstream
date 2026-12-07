@@ -877,6 +877,8 @@ export function VideoPlayer({
 	const playbackSessionId = info?.source?.sessionId;
 	const viewerSessionId = info?.source?.viewerSessionId;
 	const streamTracksViewer = info?.source?.viewerTracking === "hls-v1";
+	const socketControlsViewer =
+		streamTracksViewer || info?.source?.viewerControl === "socket-v1";
 	const viewerControlRef = useRef<ReturnType<
 		typeof startHlsViewerControl
 	> | null>(null);
@@ -1057,6 +1059,10 @@ export function VideoPlayer({
 		handledViewerCommandsRef.current.clear();
 		viewerCommandAcksRef.current = [];
 		const acknowledged = new Map<string, ViewerCommandAck>();
+		const sendCommandAck = (ack: ViewerCommandAck) => {
+			if (!viewerControlRef.current?.sendState([ack]))
+				viewerCommandAcksRef.current.push(ack);
+		};
 		const applyCommands = async (
 			commands: Array<{ id: string; action: "pause" | "resume" | "stop" }>,
 		) => {
@@ -1064,7 +1070,7 @@ export function VideoPlayer({
 				if (!active) return;
 				if (handledViewerCommandsRef.current.has(command.id)) {
 					const previous = acknowledged.get(command.id);
-					if (previous) viewerControlRef.current?.sendState([previous]);
+					if (previous) sendCommandAck(previous);
 					continue;
 				}
 				handledViewerCommandsRef.current.add(command.id);
@@ -1081,19 +1087,15 @@ export function VideoPlayer({
 					error = caught instanceof Error ? caught.message : String(caught);
 				}
 				const ack = { id: command.id, success, error };
-				if (streamTracksViewer) {
-					acknowledged.set(command.id, ack);
-					if (acknowledged.size > 64) {
-						const oldest = acknowledged.keys().next().value;
-						if (oldest !== undefined) {
-							acknowledged.delete(oldest);
-							handledViewerCommandsRef.current.delete(oldest);
-						}
+				acknowledged.set(command.id, ack);
+				if (acknowledged.size > 64) {
+					const oldest = acknowledged.keys().next().value;
+					if (oldest !== undefined) {
+						acknowledged.delete(oldest);
+						handledViewerCommandsRef.current.delete(oldest);
 					}
-					viewerControlRef.current?.sendState([ack]);
-				} else {
-					viewerCommandAcksRef.current.push(ack);
 				}
+				sendCommandAck(ack);
 			}
 		};
 		/** Reads the actual playhead from the active media element. */
@@ -1122,18 +1124,19 @@ export function VideoPlayer({
 				});
 				if (active) await applyCommands(response.commands ?? []);
 			} catch (error) {
+				if (!active) return;
 				if (isPlaybackViewerTerminalError(error)) {
 					active = false;
 					viewerEnded = true;
 					window.clearInterval(timer);
 					return;
 				}
-				viewerCommandAcksRef.current.unshift(...commandAcks);
-				if (active)
-					playerDebug("viewer heartbeat failed", {
-						viewerSessionId,
-						error: error instanceof Error ? error.message : String(error),
-					});
+				if (!viewerControlRef.current?.sendState(commandAcks))
+					viewerCommandAcksRef.current.unshift(...commandAcks);
+				playerDebug("viewer heartbeat failed", {
+					viewerSessionId,
+					error: error instanceof Error ? error.message : String(error),
+				});
 			} finally {
 				heartbeatInFlight = false;
 			}
@@ -1148,19 +1151,33 @@ export function VideoPlayer({
 		let timer: number | undefined;
 		const video = videoRef.current;
 		const stateEvents = ["play", "pause", "seeked", "ended"];
-		/** Reports a play, pause, seek, or end event over the HLS socket. */
+		/** Reports a play, pause, seek, or end event over the viewer socket. */
 		const sendViewerState = () => viewerControlRef.current?.sendState();
-		if (streamTracksViewer) {
+		const updateHeartbeat = (socketReady: boolean) => {
+			window.clearInterval(timer);
+			if (
+				active &&
+				socketReady &&
+				viewerCommandAcksRef.current.length &&
+				viewerControlRef.current?.sendState(viewerCommandAcksRef.current)
+			) {
+				viewerCommandAcksRef.current = [];
+			}
+			timer =
+				active && !socketReady ? window.setInterval(heartbeat, 2_000) : undefined;
+		};
+		updateHeartbeat(false);
+		if (socketControlsViewer) {
 			viewerControlRef.current = startHlsViewerControl(
 				session,
 				viewerSessionId,
 				viewerState,
 				applyCommands,
+				updateHeartbeat,
 			);
 			for (const event of stateEvents)
 				video?.addEventListener(event, sendViewerState);
 		} else {
-			timer = window.setInterval(heartbeat, 2_000);
 			heartbeat();
 		}
 		const endOnPageHide = () => {
@@ -1179,7 +1196,7 @@ export function VideoPlayer({
 			viewerControlRef.current = null;
 			endViewer();
 		};
-	}, [session, streamTracksViewer, viewerSessionId]);
+	}, [session, socketControlsViewer, viewerSessionId]);
 	useEffect(() => {
 		if (
 			viewerSessionId &&
@@ -1434,6 +1451,7 @@ export function VideoPlayer({
 			let playback: Awaited<ReturnType<typeof getPlaybackInfo>> | undefined;
 			try {
 				playback = await getPlaybackInfo(session, item.Id, {
+					viewerControl: "socket-v1",
 					sourceId: previousSource?.Id ?? sourceRef.current?.Id,
 					audioStreamId: audioStreamId ?? (audio ? Number(audio) : undefined),
 					requestedMode: "video-transcode",
@@ -1928,6 +1946,7 @@ export function VideoPlayer({
 			initialStreams
 				? Promise.resolve(initialStreams)
 				: getPlaybackInfo(session, item.Id, {
+						viewerControl: "socket-v1",
 						audioStreamId: initialAudioStreamId,
 						startPositionSeconds: savedPositionSeconds,
 						// Keep subtitles out of the media pipeline; the selected track is
@@ -3051,6 +3070,7 @@ export function VideoPlayer({
 		const request = ++qualityRequestRef.current;
 		let pendingSessionId: string | undefined;
 		void getPlaybackInfo(session, item.Id, {
+			viewerControl: "socket-v1",
 			...(bitrate ? { maxStreamingBitrate: bitrate } : {}),
 			sourceId: info?.source?.Id,
 			audioStreamId: audio ? Number(audio) : undefined,
@@ -3128,6 +3148,7 @@ export function VideoPlayer({
 		setBuffering(true);
 		setError("");
 		void getPlaybackInfo(session, item.Id, {
+			viewerControl: "socket-v1",
 			sourceId: info.source.Id,
 			audioStreamId: nextAudio ? Number(nextAudio) : undefined,
 		})
@@ -3681,7 +3702,7 @@ export function VideoPlayer({
 					});
 				}}
 				onSeeked={(event) => {
-					if (streamTracksViewer && event.currentTarget.paused) {
+					if (socketControlsViewer && event.currentTarget.paused) {
 						reportCurrentProgress(event.currentTarget);
 					}
 					const value = event.currentTarget.currentTime;

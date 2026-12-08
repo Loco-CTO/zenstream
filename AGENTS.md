@@ -31,7 +31,8 @@ This repository owns the ZenStream browser client. The Orchestrator owns catalog
 - `pnpm test` — run Vitest.
 - `pnpm build` — build the Next.js application.
 - Pull request CI runs the production Docker Compose smoke against its local CI image. The release workflow runs the same smoke against the exact amd64 image it publishes.
-- Release workflows prepare editable GitHub drafts with verified artifacts. Keep PR history at the bottom of the notes and require a separate `publish-draft` dispatch. RC publication skips stable promotion. See the Releases section of `README.md`.
+- Release workflows prepare editable GitHub drafts with verified artifacts. Keep PR history at the bottom of the notes and require a separate `publish-draft` dispatch. RC publication advances only the workflow-managed `preview` branch. Keep its tip on a published release that includes the current `stable` commit. See the Releases section of `README.md`.
+- Release candidates carry the RC suffix in `package.json` so the app, service-worker cache key, and verified image metadata identify the same candidate.
 
 ## Documentation conventions
 

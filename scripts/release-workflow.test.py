@@ -23,6 +23,14 @@ def job_block(workflow: str, name: str) -> str:
 
 
 class CandidateFirstWorkflowTest(unittest.TestCase):
+    def test_new_candidate_persists_the_version_with_its_rc_suffix(self) -> None:
+        workflow = RELEASE.read_text(encoding="utf-8")
+        candidate = job_block(workflow, "candidate")
+        tag = candidate.index('tag="$tag-rc.$RC_NUMBER"')
+        version = candidate.index('version="$(release_version_from_tag "$tag")"', tag)
+        self.assertGreater(candidate.index('VERSION="$version" node -e', version), version)
+        self.assertIn('"version": "$VERSION"', job_block(workflow, "prepare-draft"))
+
     def test_release_pipeline_orders_validation_publish_and_promotion(self) -> None:
         workflow = RELEASE.read_text(encoding="utf-8")
         names = ["candidate", "validate", "prepare-draft", "promote"]
@@ -131,6 +139,20 @@ class CandidateFirstWorkflowTest(unittest.TestCase):
         self.assertIn("create_release_draft", prepare)
         self.assertIn("seal_release_draft", prepare)
         self.assertNotIn("publish_release_draft", prepare)
+        self.assertNotIn("sync_preview_branch", prepare)
+        preview = publish.split(
+            "      - name: Update the preview branch", 1
+        )[1].split("      - name:", 1)[0]
+        self.assertIn("source .release-workflow/scripts/release-candidate.sh", preview)
+        self.assertNotIn("if:", preview)
+        self.assertLess(
+            publish.index('publish_release_draft "$TAG"'),
+            publish.index("sync_preview_branch"),
+        )
+        self.assertLess(
+            publish.index("      - name: Promote"),
+            publish.index("sync_preview_branch"),
+        )
         self.assertLess(
             publish.index("verify_release_draft_assets"),
             publish.index('publish_release_draft "$TAG"'),

@@ -141,10 +141,12 @@ jobs:
             fi
             git checkout --detach "$sha"
             actual_version="$(node -p "require('./package.json').version")"
-            [[ "$actual_version" == "$version" ]] || {
+            # Existing candidates may have been built before RC versions carried the suffix.
+            [[ "$actual_version" == "$version" || "$actual_version" == "${version%-rc.*}" ]] || {
               echo "Candidate $sha contains version $actual_version, not requested version $version." >&2
               exit 1
             }
+            version="$actual_version"
             base_main="$(release_trailer "$sha" main)"
             base_stable="$(release_trailer "$sha" stable)"
             if [[ -z "$base_main" || -z "$base_stable" ]]; then
@@ -206,6 +208,7 @@ jobs:
             if [[ "$RELEASE_ACTION" == prepare-rc ]]; then
               tag="$tag-rc.$RC_NUMBER"
             fi
+            version="$(release_version_from_tag "$tag")"
             candidate_ref="refs/heads/release-candidate/$tag"
             tag_ref="refs/tags/$tag"
             [[ -z "$(remote_ref_sha "$candidate_ref")" ]] || {
@@ -524,7 +527,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: .release-workflow
-          sparse-checkout: scripts/release-draft.sh
+          sparse-checkout: |
+            scripts/release-candidate.sh
+            scripts/release-draft.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -614,6 +619,13 @@ jobs:
               exit 1
             }
           done
+
+      - name: Update the preview branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .release-workflow/scripts/release-candidate.sh
+          sync_preview_branch
 
       - name: Clean up the verified candidate ref
         env:

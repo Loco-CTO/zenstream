@@ -386,6 +386,14 @@ muteTrailer: 予告編をミュート
 unmuteTrailer: 予告編のミュートを解除
 sortBy: 並び順
 libraryFilters: フィルター
+filterReleaseYear: 公開年
+filterMore: その他の絞り込み
+filterApplied: 適用中の絞り込み
+filterRemove: "「{category}」の「{value}」を解除"
+filterDecade: "{year}年代"
+filterYearSince: "{year}年以降"
+filterYearThrough: "{year}年以前"
+filterYearOrder: 終了年は開始年と同じか、それ以降にしてください。
 filterGenre: ジャンル
 filterOfficialRating: 年齢区分
 filterSearchGenres: ジャンルを検索

@@ -655,6 +655,14 @@ export function VideoPlayer({
 	});
 	const [trackMenu, setTrackMenu] = useState<"audio" | "subtitle" | null>(null);
 	const [playing, setPlaying] = useState(false);
+	const playbackPending =
+		syncplay.active?.itemId === item.Id &&
+		syncplay.pendingPlaybackAction === (playing ? "pause" : "play");
+	const playPauseLabel = playbackPending
+		? t(playing ? "syncplayPausing" : "syncplayResuming")
+		: playing
+			? "Pause"
+			: "Play";
 	const [preferences, setPreferences] = useState<VideoPlayerPreferences>(() =>
 		readStoredVideoPlayerPreferences(),
 	);
@@ -3849,12 +3857,19 @@ export function VideoPlayer({
 						>
 							<div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
 								<button
-									aria-label={playing ? "Pause" : "Play"}
+									aria-label={playPauseLabel}
+									aria-busy={playbackPending || undefined}
 									aria-keyshortcuts="Space K"
 									onClick={togglePlay}
 									className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10 md:h-auto md:w-auto"
 								>
-									{playing ? <Pause /> : <Play />}
+									{playbackPending ? (
+										<LoaderCircle className="motion-safe:animate-spin" />
+									) : playing ? (
+										<Pause />
+									) : (
+										<Play />
+									)}
 								</button>
 								<div className="group flex shrink-0 items-center gap-2">
 									<button
@@ -4106,13 +4121,20 @@ export function VideoPlayer({
 							<X size={20} />
 						</button>
 						<button
-							aria-label={playing ? "Pause" : "Play"}
+							aria-label={playPauseLabel}
+							aria-busy={playbackPending || undefined}
 							aria-keyshortcuts="Space K"
 							onClick={togglePlay}
 							disabled={Boolean(syncplay.active && !syncplay.canControl)}
 							className="pointer-events-auto absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent transition-colors hover:bg-white/20 focus-visible:bg-white/20"
 						>
-							{playing ? <Pause /> : <Play />}
+							{playbackPending ? (
+								<LoaderCircle className="motion-safe:animate-spin" />
+							) : playing ? (
+								<Pause />
+							) : (
+								<Play />
+							)}
 						</button>
 					</div>
 					<div className="zenstream-mini-controls absolute inset-x-2 bottom-0 opacity-0 transition-opacity duration-150">

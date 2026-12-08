@@ -163,6 +163,23 @@ function Controls({
 			</button>
 			<button
 				onClick={() =>
+					void syncplay
+						.command({
+							action: "pause",
+							itemId: "movie",
+							position: 0,
+							playing: false,
+						})
+						.catch(() => undefined)
+				}
+			>
+				Pause
+			</button>
+			<span data-testid="pending-playback">
+				{syncplay.pendingPlaybackAction ?? "none"}
+			</span>
+			<button
+				onClick={() =>
 					void syncplay.command({
 						action: "media",
 						itemId: "movie",
@@ -941,6 +958,132 @@ describe("SyncplayProvider", () => {
 		);
 		expect(screen.getByTestId("active-group")).toHaveTextContent("none");
 		TestSocket.openAutomatically = true;
+	});
+
+	it.each(["socket", "snapshot", "unconfirmed"])(
+		"coalesces repeated Play and checks the room after a stalled response body (%s)",
+		async (confirmation) => {
+			const paused = { ...joinedGroup(1), timelineRevision: 1 };
+			const playing: SyncplayGroup = {
+				...joinedGroup(2),
+				timelineRevision: 2,
+				anchorPosition: 0,
+				playbackState: "playing",
+				playing: true,
+			};
+			const stalled = new Response("");
+			const readBody = vi
+				.spyOn(stalled, "json")
+				.mockImplementation(() => new Promise(() => undefined));
+			const send = vi.fn(() => stalled);
+			// A revision change from presence alone must not confirm the Play.
+			const getSnapshot = vi.fn(
+				() =>
+					new Response(
+						JSON.stringify(
+							confirmation === "snapshot" ? playing : { ...paused, revision: 2 },
+						),
+					),
+			);
+			vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+				const url = String(input);
+				if (url.endsWith("/groups/group/command")) return send();
+				if (url.endsWith("/groups/group/join"))
+					return new Response(JSON.stringify(paused));
+				if (url.endsWith("/groups/group")) return getSnapshot();
+				if (url.endsWith("/groups"))
+					return new Response(JSON.stringify({ groups: [paused] }));
+				throw new Error("Unexpected request: " + url);
+			});
+			const settled = vi.fn();
+			render(
+				<SyncplayTestProvider>
+					<Controls onCommandSettled={settled} />
+				</SyncplayTestProvider>,
+			);
+			await waitFor(() =>
+				expect(screen.getByTestId("active-group")).toHaveTextContent("group"),
+			);
+			vi.useFakeTimers();
+			const play = screen.getByRole("button", { name: "Play" });
+			fireEvent.click(play);
+			fireEvent.click(play);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(readBody).toHaveBeenCalledOnce();
+			expect(screen.getByTestId("pending-playback")).toHaveTextContent("play");
+			expect(settled).not.toHaveBeenCalled();
+
+			await act(async () => {
+				if (confirmation === "socket") {
+					TestSocket.latest?.receive("syncplay:group", { group: playing });
+				}
+				await vi.advanceTimersByTimeAsync(8_000);
+			});
+
+			const confirmed = confirmation !== "unconfirmed";
+			expect(send).toHaveBeenCalledOnce();
+			expect(getSnapshot).toHaveBeenCalledTimes(confirmation === "socket" ? 0 : 1);
+			expect(settled.mock.calls).toEqual([
+				[confirmed ? "resolved" : "rejected"],
+				[confirmed ? "resolved" : "rejected"],
+			]);
+			expect(screen.getByTestId("pending-playback")).toHaveTextContent("none");
+			const warning = screen.queryByText("Could not update Syncplay playback.");
+			if (confirmed) expect(warning).not.toBeInTheDocument();
+			else expect(warning).toBeInTheDocument();
+		},
+	);
+
+	it("keeps a later Play after an intervening Pause", async () => {
+		const initial = joinedGroup(1);
+		let releasePlay!: (response: Response) => void;
+		const firstPlay = new Promise<Response>((resolve) => {
+			releasePlay = resolve;
+		});
+		const actions: string[] = [];
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url.endsWith("/groups/group/command")) {
+				const { action } = JSON.parse(String(init?.body)) as { action: string };
+				actions.push(action);
+				if (actions.length === 1) return firstPlay;
+				return new Response(
+					JSON.stringify({
+						...joinedGroup(actions.length + 1),
+						playing: action === "play",
+					}),
+				);
+			}
+			if (url.endsWith("/groups"))
+				return new Response(JSON.stringify({ groups: [initial] }));
+			throw new Error("Unexpected request: " + url);
+		});
+		const settled = vi.fn();
+		render(
+			<SyncplayTestProvider>
+				<Controls onCommandSettled={settled} />
+			</SyncplayTestProvider>,
+		);
+		await waitFor(() =>
+			expect(screen.getByTestId("active-group")).toHaveTextContent("group"),
+		);
+		const play = screen.getByRole("button", { name: "Play" });
+		const pause = screen.getByRole("button", { name: "Pause" });
+		fireEvent.click(play);
+		fireEvent.click(play);
+		fireEvent.click(pause);
+		fireEvent.click(play);
+		await waitFor(() => expect(actions).toEqual(["play"]));
+
+		await act(async () => {
+			releasePlay(
+				new Response(JSON.stringify({ ...joinedGroup(2), playing: true })),
+			);
+		});
+		expect(actions).toEqual(["play", "pause", "play"]);
+		expect(settled).toHaveBeenCalledTimes(3);
 	});
 
 	it("refreshes the revision and retries a stale playback command once", async () => {

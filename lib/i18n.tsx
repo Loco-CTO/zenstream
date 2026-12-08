@@ -482,6 +482,8 @@ export const TRANSLATION_KEYS = [
 	"syncplayViewerControlsEnabled",
 	"syncplayViewerControlsDisabled",
 	"syncplayPlaybackFailed",
+	"syncplayResuming",
+	"syncplayPausing",
 	"syncplayPresenceFailed",
 	"syncplayRemoveMember",
 	"syncplayAlreadyInGroup",

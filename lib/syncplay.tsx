@@ -30,6 +30,7 @@ class SyncplaySocket {
 	private openingTimer: ReturnType<typeof setTimeout> | null = null;
 	private livenessTimer: ReturnType<typeof setInterval> | null = null;
 	private lastClockReplyAt = 0;
+	private clockProbeTimer: ReturnType<typeof setTimeout> | null = null;
 	private clockReply: {
 		sent: number;
 		callback?: (value: unknown) => void;
@@ -109,10 +110,24 @@ class SyncplaySocket {
 		ws.onopen = () => {
 			if (isCurrent()) {
 				this.clearSocketTimers();
-				this.lastClockReplyAt = performance.now();
+				let lastCheckAt = performance.now();
+				this.lastClockReplyAt = lastCheckAt;
 				this.livenessTimer = setInterval(() => {
-					if (performance.now() - this.lastClockReplyAt >= 90_000)
-						abandon("clock timeout");
+					const now = performance.now();
+					const timerWasDelayed = now - lastCheckAt > 45_000;
+					lastCheckAt = now;
+					if (now - this.lastClockReplyAt < 90_000) return;
+
+					// A suspended tab may wake before its queued clock report runs.
+					if (timerWasDelayed) {
+						this.clockProbeTimer ??= setTimeout(
+							() => abandon("clock timeout"),
+							10_000,
+						);
+						this.fire("clock_probe");
+						return;
+					}
+					abandon("clock timeout");
 				}, 30_000);
 				this.reconnectAttempt = 0;
 				this.fire("connect");
@@ -152,6 +167,8 @@ class SyncplaySocket {
 				this.clockReply?.sent === message.clientSentAt
 			) {
 				this.lastClockReplyAt = performance.now();
+				if (this.clockProbeTimer !== null) clearTimeout(this.clockProbeTimer);
+				this.clockProbeTimer = null;
 				const callback = this.clockReply.callback;
 				this.clockReply = null;
 				callback?.(message);
@@ -211,7 +228,8 @@ class SyncplaySocket {
 	private clearSocketTimers() {
 		if (this.openingTimer !== null) clearTimeout(this.openingTimer);
 		if (this.livenessTimer !== null) clearInterval(this.livenessTimer);
-		this.openingTimer = this.livenessTimer = null;
+		if (this.clockProbeTimer !== null) clearTimeout(this.clockProbeTimer);
+		this.openingTimer = this.livenessTimer = this.clockProbeTimer = null;
 		this.clockReply = null;
 	}
 	disconnect() {
@@ -1141,6 +1159,7 @@ function SyncplaySessionProvider({
 				},
 			);
 		};
+		socket.on("clock_probe", syncClock);
 		socket.on("connect", () => {
 			transportReady = true;
 			// Keep projecting the last server time until the new connection supplies a sample.

@@ -21,6 +21,8 @@ The Watch History account preference controls playback reporting, not the active
 
 ## Video behavior
 
+- Direct Play and HLS share the authenticated viewer WebSocket. The video player reports live state and receives controls there, with an HTTP heartbeat fallback for older servers and unavailable sockets. Continue Watching and SyncPlay room presence remain independent of that connection.
+
 - A successfully completed HLS worker can be played if Orchestrator confirms its playlist exists. Short transcodes need not still be running when the client checks readiness.
 - Playback negotiation and media readiness determine whether a source is usable. Preference loading is best-effort and must not prevent playback when it fails or is aborted.
 - Attach the active media as soon as the negotiated source is ready. Skip markers and timeline previews load independently and must not restart or delay playback.

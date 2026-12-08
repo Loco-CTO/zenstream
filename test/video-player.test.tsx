@@ -1533,95 +1533,126 @@ describe("video player controls", () => {
 		}
 	});
 
-	it("uses HLS control without viewer polling and saves the player's paused position", async () => {
-		const sendState = vi.fn();
-		const close = vi.fn();
-		vi.mocked(startHlsViewerControl).mockReturnValue({ sendState, close });
-		const streams = {
-			...defaultPlaybackStreams,
-			source: {
-				Id: "source-1",
-				mode: "video-transcode",
-				url: "/episode.m3u8",
-				viewerSessionId: "viewer-hls",
-				viewerTracking: "hls-v1",
-			},
-		} satisfies ReturnType<typeof playbackStreams>;
-		vi.mocked(playbackStreams).mockReturnValue(streams);
-		const { view } = renderEpisodePlayer({
-			withNext: false,
-			initialStreams: streams,
-		});
-		await flushPlayerEffects();
-		const video = view.container.querySelector("video");
-		if (!video) throw new Error("Expected an HLS video element.");
-		Object.defineProperty(video, "currentTime", { value: 51.25, writable: true });
-		Object.defineProperty(video, "duration", { value: 120 });
-		const pause = vi
-			.spyOn(video, "pause")
-			.mockImplementation(() => fireEvent.pause(video));
-		const resume = vi.spyOn(video, "play").mockResolvedValue();
-		expect(startHlsViewerControl).toHaveBeenCalledExactlyOnceWith(
-			expect.anything(),
-			"viewer-hls",
-			expect.any(Function),
-			expect.any(Function),
-		);
-		const [, , getState, applyCommands] = vi.mocked(startHlsViewerControl).mock
-			.calls[0];
-		await act(async () => {
-			await applyCommands([{ id: "pause-command", action: "pause" }]);
-			await vi.advanceTimersByTimeAsync(20_000);
-			await applyCommands([{ id: "resume-command", action: "resume" }]);
-			await applyCommands([{ id: "resume-command", action: "resume" }]);
-		});
-		expect(heartbeatPlaybackViewer).not.toHaveBeenCalled();
-		expect(pause).toHaveBeenCalled();
-		expect(resume).toHaveBeenCalledOnce();
-		expect(sendState).toHaveBeenCalledWith([
-			expect.objectContaining({ id: "resume-command", success: true }),
-		]);
-		expect(getState()).toMatchObject({ positionSeconds: 51.25 });
-		expect(reportPlayback).toHaveBeenCalledWith(
-			expect.anything(),
-			"episode-1",
-			51.25,
-			true,
-			120,
-		);
-		video.currentTime = 62.75;
-		fireEvent.seeked(video);
-		expect(reportPlayback).toHaveBeenLastCalledWith(
-			expect.anything(),
-			"episode-1",
-			62.75,
-			true,
-			120,
-		);
-
-		await act(async () => {
-			await applyCommands(
-				Array.from({ length: 64 }, (_, index) => ({
-					id: `pause-${index}`,
-					action: "pause" as const,
-				})),
+	it.each([
+		{ mode: "video-transcode", url: "/episode.m3u8", viewerTracking: "hls-v1" },
+		{ mode: "direct", url: "/episode.mp4", viewerControl: "socket-v1" },
+	] as const)(
+		"uses viewer control for $mode and saves the actual paused position",
+		async (source) => {
+			const sendState = vi.fn().mockReturnValue(true);
+			const close = vi.fn();
+			vi.mocked(startHlsViewerControl).mockReturnValue({ sendState, close });
+			const streams = {
+				...defaultPlaybackStreams,
+				source: {
+					Id: "source-1",
+					...source,
+					viewerSessionId: "viewer-1",
+				},
+			} satisfies ReturnType<typeof playbackStreams>;
+			vi.mocked(playbackStreams).mockReturnValue(streams);
+			const { view } = renderEpisodePlayer({
+				withNext: false,
+				initialStreams: streams,
+			});
+			await flushPlayerEffects();
+			const video = view.container.querySelector("video");
+			if (!video) throw new Error("Expected a video element.");
+			Object.defineProperty(video, "currentTime", {
+				value: 51.25,
+				writable: true,
+			});
+			Object.defineProperty(video, "duration", { value: 120 });
+			const pause = vi
+				.spyOn(video, "pause")
+				.mockImplementation(() => fireEvent.pause(video));
+			const resume = vi.spyOn(video, "play").mockResolvedValue();
+			expect(startHlsViewerControl).toHaveBeenCalledExactlyOnceWith(
+				expect.anything(),
+				"viewer-1",
+				expect.any(Function),
+				expect.any(Function),
+				expect.any(Function),
 			);
-			pause.mockClear();
-			await applyCommands([{ id: "pause-command", action: "pause" }]);
-		});
-		expect(pause).toHaveBeenCalledOnce();
+			const [, , getState, applyCommands, onReadyChange] = vi.mocked(
+				startHlsViewerControl,
+			).mock.calls[0];
+			onReadyChange?.(true);
+			await act(async () => {
+				await applyCommands([{ id: "pause-command", action: "pause" }]);
+				await vi.advanceTimersByTimeAsync(20_000);
+				await applyCommands([{ id: "resume-command", action: "resume" }]);
+				await applyCommands([{ id: "resume-command", action: "resume" }]);
+			});
+			expect(heartbeatPlaybackViewer).not.toHaveBeenCalled();
+			expect(pause).toHaveBeenCalled();
+			expect(resume).toHaveBeenCalledOnce();
+			expect(sendState).toHaveBeenCalledWith([
+				expect.objectContaining({ id: "resume-command", success: true }),
+			]);
+			expect(getState()).toMatchObject({ positionSeconds: 51.25 });
 
-		fireEvent(window, new Event("pagehide"));
-		expect(close).toHaveBeenCalled();
-		expect(endPlaybackViewer).toHaveBeenCalledWith(
-			expect.anything(),
-			"viewer-hls",
-		);
-		view.unmount();
-		expect(endPlaybackViewer).toHaveBeenCalledOnce();
-	});
+			onReadyChange?.(false);
+			sendState.mockReturnValue(false);
+			await act(() =>
+				applyCommands([{ id: "pause-while-reconnecting", action: "pause" }]),
+			);
+			sendState.mockClear();
+			sendState.mockReturnValue(true);
+			onReadyChange?.(true);
+			expect(sendState).toHaveBeenCalledExactlyOnceWith([
+				expect.objectContaining({ id: "pause-while-reconnecting", success: true }),
+			]);
 
-	it("acknowledges a remote command in the next legacy heartbeat", async () => {
+			onReadyChange?.(false);
+			await act(() => vi.advanceTimersByTimeAsync(2_000));
+			expect(heartbeatPlaybackViewer).toHaveBeenCalledWith(
+				expect.anything(),
+				"viewer-1",
+				expect.objectContaining({ positionSeconds: 51.25 }),
+			);
+			onReadyChange?.(true);
+			expect(reportPlayback).toHaveBeenCalledWith(
+				expect.anything(),
+				"episode-1",
+				51.25,
+				true,
+				120,
+			);
+			video.currentTime = 62.75;
+			fireEvent.seeked(video);
+			expect(reportPlayback).toHaveBeenLastCalledWith(
+				expect.anything(),
+				"episode-1",
+				62.75,
+				true,
+				120,
+			);
+
+			await act(async () => {
+				await applyCommands(
+					Array.from({ length: 64 }, (_, index) => ({
+						id: `pause-${index}`,
+						action: "pause" as const,
+					})),
+				);
+				pause.mockClear();
+				await applyCommands([{ id: "pause-command", action: "pause" }]);
+			});
+			expect(pause).toHaveBeenCalledOnce();
+
+			fireEvent(window, new Event("pagehide"));
+			expect(close).toHaveBeenCalled();
+			expect(endPlaybackViewer).toHaveBeenCalledWith(
+				expect.anything(),
+				"viewer-1",
+			);
+			view.unmount();
+			expect(endPlaybackViewer).toHaveBeenCalledOnce();
+		},
+	);
+
+	it("retries a remote command acknowledgment after a failed legacy heartbeat", async () => {
 		const streams = {
 			...defaultPlaybackStreams,
 			source: { Id: "source-1", mode: "direct", viewerSessionId: "viewer-1" },
@@ -1633,17 +1664,29 @@ describe("video player controls", () => {
 		});
 		renderEpisodePlayer({ withNext: false, initialStreams: streams });
 		await flushPlayerEffects();
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(2_000);
+		vi
+			.mocked(heartbeatPlaybackViewer)
+			.mockRejectedValueOnce(
+				new Error("Viewer connection temporarily unavailable."),
+			);
+		const acknowledgment = expect.objectContaining({
+			commandAcks: [
+				expect.objectContaining({ id: "pause-command", success: true }),
+			],
 		});
-		expect(heartbeatPlaybackViewer).toHaveBeenLastCalledWith(
+		await act(() => vi.advanceTimersByTimeAsync(2_000));
+		await act(() => vi.advanceTimersByTimeAsync(2_000));
+		expect(heartbeatPlaybackViewer).toHaveBeenNthCalledWith(
+			2,
 			expect.anything(),
 			"viewer-1",
-			expect.objectContaining({
-				commandAcks: [
-					expect.objectContaining({ id: "pause-command", success: true }),
-				],
-			}),
+			acknowledgment,
+		);
+		expect(heartbeatPlaybackViewer).toHaveBeenNthCalledWith(
+			3,
+			expect.anything(),
+			"viewer-1",
+			acknowledgment,
 		);
 	});
 

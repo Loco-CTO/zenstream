@@ -551,6 +551,7 @@ describe("PlayerPage playback startup", () => {
 				{
 					audioStreamId: 3,
 					startPositionSeconds: 12,
+					viewerControl: "socket-v1",
 				},
 			);
 			expect(
@@ -579,6 +580,7 @@ describe("PlayerPage playback startup", () => {
 				{
 					audioStreamId: 3,
 					startPositionSeconds: 12,
+					viewerControl: "socket-v1",
 					sourceId: "source-1",
 					videoStreamingProfile: profile,
 				},
@@ -617,6 +619,7 @@ describe("PlayerPage playback startup", () => {
 				retryMovie.Id,
 				{
 					maxStreamingBitrate: 4_000_000,
+					viewerControl: "socket-v1",
 					sourceId: "source-1",
 					audioStreamId: 3,
 				},
@@ -686,6 +689,7 @@ describe("PlayerPage playback startup", () => {
 				{
 					audioStreamId: 3,
 					startPositionSeconds: 12,
+					viewerControl: "socket-v1",
 					sourceId: "source-1",
 				},
 			);
@@ -739,6 +743,7 @@ describe("PlayerPage playback startup", () => {
 			{
 				audioStreamId: 3,
 				startPositionSeconds: 12,
+				viewerControl: "socket-v1",
 			},
 		);
 	});
@@ -777,7 +782,7 @@ describe("PlayerPage playback startup", () => {
 				expect(call).toEqual([
 					session,
 					retryMovie.Id,
-					{ audioStreamId: 3, startPositionSeconds: 12 },
+					{ audioStreamId: 3, startPositionSeconds: 12, viewerControl: "socket-v1" },
 				]);
 		},
 	);
@@ -799,6 +804,7 @@ describe("PlayerPage playback startup", () => {
 		expect(mocks.getPlaybackInfo).toHaveBeenCalledWith(session, retryMovie.Id, {
 			audioStreamId: 3,
 			startPositionSeconds: 12,
+			viewerControl: "socket-v1",
 		});
 	});
 
@@ -923,7 +929,7 @@ describe("PlayerPage playback startup", () => {
 			expect(call).toEqual([
 				session,
 				retryMovie.Id,
-				{ audioStreamId: 7, startPositionSeconds: 12 },
+				{ audioStreamId: 7, startPositionSeconds: 12, viewerControl: "socket-v1" },
 			]);
 	});
 

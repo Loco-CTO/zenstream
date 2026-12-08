@@ -115,6 +115,29 @@ describe("HLS viewer control", () => {
 		control.close();
 	});
 
+	it("reports state on a ping and falls back when the server goes quiet", async () => {
+		const onReadyChange = vi.fn();
+		const control = startHlsViewerControl(
+			session,
+			"viewer",
+			readState,
+			vi.fn(),
+			onReadyChange,
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		const [socket] = TestWebSocket.instances;
+		socket.emit('{"type":"ready","keepaliveIntervalMs":15000}');
+		await vi.advanceTimersByTimeAsync(15_000);
+		socket.emit('{"type":"ping"}');
+		expect(socket.send).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(34_999);
+		expect(onReadyChange.mock.calls).toEqual([[true]]);
+		await vi.advanceTimersByTimeAsync(1_001);
+		expect(onReadyChange.mock.calls).toEqual([[true], [false]]);
+		expect(TestWebSocket.instances).toHaveLength(2);
+		control.close();
+	});
+
 	it("aborts a pending ticket without opening a socket", async () => {
 		const ticket = Promise.withResolvers<{ ticket: string }>();
 		vi.mocked(catalogRequest).mockReturnValueOnce(ticket.promise);

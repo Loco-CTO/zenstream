@@ -19,6 +19,7 @@ This repository owns the ZenStream browser client. The Orchestrator owns catalog
 - The persistent app shell owns browse-route prefetch and document scroll restoration. Keep speculative catalog reads in the in-memory client cache, and route interactions in the page components.
 - Private artwork uses the authenticated Orchestrator image routes and a session-bound in-memory capability. Do not add private artwork to a persistent browser or service-worker cache.
 - Browser-local sound and playback-behavior preferences remain separate from account preferences; see `docs/playback.md`.
+- Direct Play and HLS use the same video viewer connection with an HTTP fallback. See `docs/playback.md`.
 - Audio and video have separate route and player ownership. Read `docs/playback.md` before changing either player or queue behavior.
 - Use Lucide icons from `lucide-react` for new or changed controls.
 - Before interface changes, read `docs/ui-design.md` and inspect the closest existing screen. Reuse its visual system and navigation patterns, and review the changed flow against that reference.

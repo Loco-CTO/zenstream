@@ -38,6 +38,7 @@ const track = {
 	Id: "track",
 	Type: "Audio",
 	Name: "First Track",
+	DurationSeconds: 214,
 	AlbumId: album.Id,
 } satisfies MediaItem;
 const secondTrack = { ...track, Id: "track-2", Name: "Second Track" };
@@ -117,30 +118,57 @@ it.each([
 	{ item: album, selected: track },
 	{ item: secondTrack, selected: secondTrack },
 ])(
-	"opens the audio bar while the album for $item.Name is loading",
+	"keeps the audio controls visible while $item.Name loads",
 	async ({ item, selected }) => {
 		const response = Promise.withResolvers<AudioAlbumData>();
 		vi.spyOn(api, "fetchAudioAlbumData").mockReturnValue(response.promise);
+		const playback = Promise.withResolvers<PlaybackInfo>();
 		const negotiate = vi
 			.spyOn(api, "getPlaybackInfo")
-			.mockReturnValue(Promise.withResolvers<PlaybackInfo>().promise);
+			.mockReturnValue(playback.promise);
+		vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
 		renderAudioCards(item);
 		clickPlay(item);
 
-		const bar = within(screen.getByTestId("audio-player-bar"));
-		expect(bar.getByText(item.Name)).toBeVisible();
-		expect(bar.getByRole("status", { name: "Loading…" })).toBeVisible();
+		const element = screen.getByTestId("audio-player-bar");
+		const bar = within(element);
+		expect(bar.getAllByText(item.Name)).toHaveLength(2);
+		expect(bar.getByRole("status", { name: "Loading…" })).toBeInTheDocument();
+		expect(bar.getAllByText("--")).toHaveLength(4);
+		const seekControls = bar.getAllByTestId("audio-seek");
+		expect(seekControls).toHaveLength(2);
+		for (const seek of seekControls) expect(seek).toBeDisabled();
+		for (const next of bar.getAllByRole("button", { name: "Next" })) {
+			expect(next).toBeDisabled();
+		}
+		for (const cancel of bar.getAllByRole("button", { name: "Cancel" })) {
+			expect(cancel).toBeEnabled();
+		}
 		expect(negotiate).not.toHaveBeenCalled();
 
 		await act(async () => {
 			response.resolve(albumData);
 		});
 		expect(negotiate.mock.calls[0]?.[1]).toBe(selected.Id);
-		const player = within(screen.getByTestId("audio-player-bar"));
-		expect(
-			player.getAllByRole("link", { name: selected.Name })[0],
-		).toBeInTheDocument();
-		expect(player.queryByRole("button", { name: "Cancel" })).toBeNull();
+		expect(screen.getByTestId("audio-player-bar")).toBe(element);
+		expect(bar.getAllByRole("link", { name: selected.Name })).toHaveLength(2);
+		expect(bar.queryByRole("button", { name: "Cancel" })).toBeNull();
+		expect(bar.getAllByText("--")).toHaveLength(4);
+		for (const seek of seekControls) expect(seek).toBeDisabled();
+
+		await act(async () => {
+			playback.resolve({
+				source: { url: "/api/catalog/audio/track", mode: "direct" },
+				sessionId: undefined,
+				startPositionSeconds: 0,
+				viewerSessionId: undefined,
+			});
+		});
+		expect(bar.queryByRole("status", { name: "Loading…" })).toBeNull();
+		expect(bar.getAllByText("0:00")).toHaveLength(2);
+		expect(bar.getAllByText("3:34")).toHaveLength(2);
+		expect(bar.getAllByTestId("audio-seek")).toEqual(seekControls);
+		for (const seek of seekControls) expect(seek).toBeEnabled();
 	},
 );
 
@@ -154,7 +182,7 @@ it("opens the audio bar immediately while an artist card fetches its tracks", as
 	clickPlay(artist);
 
 	const bar = within(screen.getByTestId("audio-player-bar"));
-	expect(bar.getByText(artist.Name)).toBeVisible();
+	expect(bar.getAllByText(artist.Name)).toHaveLength(2);
 	expect(bar.getByRole("status", { name: "Loading…" })).toBeVisible();
 
 	await act(async () => {
@@ -169,7 +197,7 @@ it("does not start a cancelled album after its request completes", async () => {
 	const negotiate = vi.spyOn(api, "getPlaybackInfo");
 	renderAudioCards(album);
 	clickPlay(album);
-	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	fireEvent.click(screen.getAllByRole("button", { name: "Cancel" })[0]);
 	await act(async () => {
 		response.resolve(albumData);
 	});

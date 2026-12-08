@@ -131,6 +131,56 @@ const NEXT_UP_WINDOW_SECONDS = 10;
 
 const PLAYER_TIME_DISPLAY_STORAGE_KEY = "zenstream:player:time-display";
 
+function NextUpProgress({
+	videoRef,
+	duration,
+	playing,
+}: {
+	videoRef: { current: HTMLVideoElement | null };
+	duration: number;
+	playing: boolean;
+}) {
+	const fillRef = useRef<HTMLDivElement>(null);
+
+	useLayoutEffect(() => {
+		const video = videoRef.current;
+		const fill = fillRef.current;
+		if (!video || !fill) return;
+
+		const update = () => {
+			const remaining = duration - video.currentTime;
+			const fraction = Math.max(
+				0,
+				Math.min(1, remaining / NEXT_UP_WINDOW_SECONDS),
+			);
+			fill.style.transform = `scaleX(${fraction})`;
+		};
+		update();
+
+		if (!playing) {
+			video.addEventListener("timeupdate", update);
+			return () => video.removeEventListener("timeupdate", update);
+		}
+
+		let frame = window.requestAnimationFrame(draw);
+		function draw() {
+			update();
+			frame = window.requestAnimationFrame(draw);
+		}
+		return () => window.cancelAnimationFrame(frame);
+	}, [videoRef, duration, playing]);
+
+	return (
+		<div aria-hidden="true" className="h-0.5 bg-white/10">
+			<div
+				ref={fillRef}
+				data-testid="next-up-progress"
+				className="h-full origin-left bg-violet-300"
+			/>
+		</div>
+	);
+}
+
 function isTimeDisplayMode(value: string | null): value is TimeDisplayMode {
 	return value === "elapsed" || value === "remaining";
 }
@@ -4136,14 +4186,11 @@ export function VideoPlayer({
 								</div>
 							</div>
 							{nextUpWillAutoplay && (
-								<div aria-hidden="true" className="h-0.5 bg-white/10">
-									<div
-										className="h-full origin-left bg-violet-300"
-										style={{
-											transform: `scaleX(${nextUpRemaining / NEXT_UP_WINDOW_SECONDS})`,
-										}}
-									/>
-								</div>
+								<NextUpProgress
+									videoRef={videoRef}
+									duration={duration}
+									playing={playing}
+								/>
 							)}
 						</section>
 					)}

@@ -774,15 +774,17 @@ describe("video player controls", () => {
 	function renderSyncplaySeekBarrierPlayer(
 		failReadyOnce = false,
 		streamsOverride?: ReturnType<typeof playbackStreams>,
+		{ canControl = true } = {},
 	) {
 		const session = { token: "token", userId: "user", username: "Alex" };
 		const active = {
 			id: "group",
 			name: "Alex's group",
-			hostUserId: "user",
+			hostUserId: canControl ? "user" : "host",
 			hostName: "Alex",
 			allowViewerControls: false,
 			itemId: "movie",
+			playbackRate: canControl ? 1 : 1.5,
 			position: 45,
 			playing: false,
 			resumeWhenReady: true,
@@ -802,7 +804,7 @@ describe("video player controls", () => {
 					viewing: true,
 					loading: true,
 					readyGeneration: 1,
-					role: "host" as const,
+					role: canControl ? ("host" as const) : ("viewer" as const),
 				},
 			],
 		} satisfies SyncplayGroup;
@@ -828,6 +830,12 @@ describe("video player controls", () => {
 					return new Response(JSON.stringify({ groups: [active] }));
 				if (url.endsWith("/api/auth/socket-ticket"))
 					return new Response(JSON.stringify({ ticket: "socket-ticket" }));
+				if (url.endsWith("/api/syncplay/groups/group/command")) {
+					const body = JSON.parse(String(init?.body));
+					active.playbackRate = body.playbackRate;
+					active.revision += 1;
+					return new Response(JSON.stringify(active));
+				}
 				if (url.endsWith("/api/syncplay/groups/group/presence")) {
 					const body = JSON.parse(String(init?.body));
 					presenceBodies.push(body);
@@ -864,6 +872,44 @@ describe("video player controls", () => {
 			view,
 		};
 	}
+
+	it.each([true, false])(
+		"applies room playback speed with control permission %s",
+		async (canControl) => {
+			const { fetchMock, view } = renderSyncplaySeekBarrierPlayer(
+				false,
+				undefined,
+				{ canControl },
+			);
+			try {
+				for (let attempt = 0; attempt < 8; attempt++) await flushPlayerEffects();
+				const video = view.container.querySelector("video")!;
+				const player = view.container.firstElementChild as HTMLElement;
+				player.focus();
+				fireEvent.keyDown(player, { key: ">", shiftKey: true });
+				await flushPlayerEffects();
+				const commands = fetchMock.mock.calls.filter(([url]) =>
+					String(url).endsWith("/command"),
+				);
+				expect(commands).toHaveLength(canControl ? 1 : 0);
+				if (canControl) {
+					expect(JSON.parse(String(commands[0][1]?.body))).toMatchObject({
+						action: "speed",
+						itemId: "movie",
+						playbackRate: 1.25,
+					});
+				}
+				expect(video.playbackRate).toBe(canControl ? 1.25 : 1.5);
+				await act(async () => {
+					await vi.advanceTimersByTimeAsync(1200);
+				});
+				expect(video.playbackRate).toBe(canControl ? 1.25 : 1.5);
+			} finally {
+				view.unmount();
+				fetchMock.mockRestore();
+			}
+		},
+	);
 
 	it("retries a lost ready report without a new media event or source reload", async () => {
 		const { fetchMock, loadInitialStreams, presenceBodies, view } =
@@ -3252,6 +3298,12 @@ describe("video player controls", () => {
 			shouldPlay: true,
 			startsAt: 110,
 		});
+		const faster = { ...state, playbackRate: 1.5 };
+		expect(syncplayTimelineTarget(faster, 109).position).toBe(30);
+		expect(syncplayTimelineTarget(faster, 112).position).toBe(33);
+		expect(
+			syncplayTimelineTarget({ ...faster, playbackState: "paused" }, 112).position,
+		).toBe(30);
 	});
 
 	it("keeps the seek initiator on their chosen position while the command is in flight", () => {

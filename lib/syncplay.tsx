@@ -282,6 +282,7 @@ export type SyncplayGroup = {
 	timelineRevision?: number;
 	anchorPosition?: number;
 	anchorServerTime?: number;
+	playbackRate?: number;
 	effectiveAt?: number;
 	playbackState?: "playing" | "paused";
 	pauseReason?: string | null;
@@ -324,12 +325,14 @@ export function syncplayPresenceReportIsCurrent(
 		report.timelineRevision === (active.timelineRevision ?? active.revision),
 	);
 }
-type Command = {
-	action: string;
-	itemId?: string;
-	position: number;
-	playing: boolean;
-};
+type Command = { itemId?: string } & (
+	| {
+			action: "media" | "play" | "pause" | "seek";
+			position: number;
+			playing: boolean;
+	  }
+	| { action: "speed"; playbackRate: number }
+);
 type Context = {
 	groups: SyncplayGroup[];
 	active: SyncplayGroup | null;

@@ -86,6 +86,7 @@ function makeItems(count: number, offset = 0): MediaItem[] {
 
 function installIntersectionObserver() {
 	let trigger: (() => void) | null = null;
+	let isObserving: (element: Element) => boolean = () => false;
 	vi.stubGlobal(
 		"IntersectionObserver",
 		class {
@@ -97,6 +98,7 @@ function installIntersectionObserver() {
 				this.active = true;
 				if (element.getAttribute("data-testid") !== "library-load-more-sentinel")
 					return;
+				isObserving = (target) => this.active && target === element;
 				trigger = () => {
 					if (!this.active) return;
 					this.callback(
@@ -111,7 +113,9 @@ function installIntersectionObserver() {
 			}
 		},
 	);
-	return () => trigger?.();
+	return Object.assign(() => trigger?.(), {
+		isObserving: (element: Element) => isObserving(element),
+	});
 }
 
 /** Keep filter state controlled by the test so selections can be asserted after applying. */
@@ -633,6 +637,13 @@ describe("LibraryPage URL updates", () => {
 
 		await screen.findByText("Title 0");
 		expect(moviesSignal?.aborted).toBe(true);
+		await waitFor(() =>
+			expect(
+				triggerIntersection.isObserving(
+					screen.getByTestId("library-load-more-sentinel"),
+				),
+			).toBe(true),
+		);
 		act(() => triggerIntersection());
 		await waitFor(() =>
 			expect(getLibraryItems).toHaveBeenCalledWith(

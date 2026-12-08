@@ -175,12 +175,11 @@ describe("AudioPlayerBar", () => {
 
 	it("toggles audio from the page and consumes repeated Space without toggling again", async () => {
 		renderBarWithStateProbe();
-		await waitFor(() =>
-			expect(screen.getByTestId("player-state")).toHaveAttribute(
-				"data-playing",
-				"true",
-			),
-		);
+		await waitFor(() => {
+			for (const control of screen.getAllByRole("button", { name: "Pause" })) {
+				expect(control).toBeEnabled();
+			}
+		});
 		const audio = document.querySelector("audio")!;
 		const isPaused = vi.spyOn(audio, "paused", "get").mockReturnValue(false);
 		const pause = vi.mocked(HTMLMediaElement.prototype.pause);

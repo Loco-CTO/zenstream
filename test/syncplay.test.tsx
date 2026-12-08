@@ -195,24 +195,28 @@ function Controls({
 			</button>
 			<button
 				onClick={() =>
-					void syncplay.command({
-						action: "seek",
-						itemId: "movie",
-						position: 10,
-						playing: true,
-					})
+					void syncplay
+						.command({
+							action: "seek",
+							itemId: "movie",
+							position: 10,
+							playing: true,
+						})
+						.catch(() => undefined)
 				}
 			>
 				Seek 10
 			</button>
 			<button
 				onClick={() =>
-					void syncplay.command({
-						action: "seek",
-						itemId: "movie",
-						position: 20,
-						playing: true,
-					})
+					void syncplay
+						.command({
+							action: "seek",
+							itemId: "movie",
+							position: 20,
+							playing: true,
+						})
+						.catch(() => undefined)
 				}
 			>
 				Seek 20
@@ -1033,6 +1037,73 @@ describe("SyncplayProvider", () => {
 			const warning = screen.queryByText("Could not update Syncplay playback.");
 			if (confirmed) expect(warning).not.toBeInTheDocument();
 			else expect(warning).toBeInTheDocument();
+		},
+	);
+
+	it.each(["confirmed", "superseded", "different position"])(
+		"does not replay a stalled Seek (%s)",
+		async (result) => {
+			const initial = { ...joinedGroup(1), timelineRevision: 1 };
+			const roomAt = (position: number) => ({
+				...joinedGroup(2),
+				timelineRevision: 2,
+				anchorPosition: position,
+				pauseReason: "seek",
+			});
+			const stalled = new Response("");
+			const readBody = vi
+				.spyOn(stalled, "json")
+				.mockImplementation(() => new Promise(() => undefined));
+			const positions: number[] = [];
+			const snapshot = vi.fn(
+				() =>
+					new Response(JSON.stringify(roomAt(result === "confirmed" ? 10 : 45))),
+			);
+			vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+				const url = String(input);
+				if (url.endsWith("/groups/group/command")) {
+					const { position } = JSON.parse(String(init?.body)) as {
+						position: number;
+					};
+					positions.push(position);
+					return positions.length === 1
+						? stalled
+						: new Response(JSON.stringify(roomAt(position)));
+				}
+				if (url.endsWith("/groups/group")) return snapshot();
+				if (url.endsWith("/groups"))
+					return new Response(JSON.stringify({ groups: [initial] }));
+				throw new Error("Unexpected request: " + url);
+			});
+			render(
+				<SyncplayTestProvider>
+					<Controls />
+				</SyncplayTestProvider>,
+			);
+			await waitFor(() =>
+				expect(screen.getByTestId("active-group")).toHaveTextContent("group"),
+			);
+			vi.useFakeTimers();
+			const seek = screen.getByRole("button", { name: "Seek 10" });
+			fireEvent.click(seek);
+			fireEvent.click(seek);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(readBody).toHaveBeenCalledOnce();
+			if (result === "superseded")
+				fireEvent.click(screen.getByRole("button", { name: "Seek 20" }));
+
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(8_000);
+			});
+
+			expect(positions).toEqual(result === "superseded" ? [10, 20] : [10]);
+			expect(snapshot).toHaveBeenCalledTimes(result === "superseded" ? 0 : 1);
+			expect(screen.getByTestId("active-revision")).toHaveTextContent("2");
+			const warning = screen.queryByText("Could not update Syncplay playback.");
+			if (result === "different position") expect(warning).toBeInTheDocument();
+			else expect(warning).not.toBeInTheDocument();
 		},
 	);
 

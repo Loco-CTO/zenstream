@@ -1245,6 +1245,59 @@ describe("video player controls", () => {
 		}
 	});
 
+	it.each(["confirmed", "different episode"])(
+		"checks the room before navigating after a stalled Next Episode (%s)",
+		async (result) => {
+			const stalled = new Response("");
+			const readBody = vi
+				.spyOn(stalled, "json")
+				.mockImplementation(() => new Promise(() => undefined));
+			const test = renderSyncplayEpisodePlayer(stalled);
+			const fetch = test.fetchMock.getMockImplementation()!;
+			const snapshot = vi.fn(
+				() =>
+					new Response(
+						JSON.stringify({
+							...test.active,
+							itemId: result === "confirmed" ? test.next.Id : "episode-3",
+							revision: 2,
+							mediaGeneration: 1,
+							timelineRevision: 2,
+							playing: false,
+							resumeWhenReady: true,
+						}),
+					),
+			);
+			test.fetchMock.mockImplementation((input, init) =>
+				String(input).endsWith("/api/syncplay/groups/group")
+					? Promise.resolve(snapshot())
+					: fetch(input, init),
+			);
+			for (let attempt = 0; attempt < 12; attempt += 1) await flushPlayerEffects();
+			const video = test.view.container.querySelector("video")!;
+			fireEvent.ended(video);
+			fireEvent.ended(video);
+			await flushPlayerEffects();
+			expect(readBody).toHaveBeenCalledOnce();
+			expect(test.onNext).not.toHaveBeenCalled();
+
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(8_000);
+			});
+
+			expect(snapshot).toHaveBeenCalledOnce();
+			expect(test.commandBodies).toHaveLength(1);
+			const warning = test.view.queryByText("Could not update Syncplay playback.");
+			if (result === "confirmed") {
+				expect(test.onNext).toHaveBeenCalledExactlyOnceWith(test.next);
+				expect(warning).not.toBeInTheDocument();
+			} else {
+				expect(test.onNext).not.toHaveBeenCalled();
+				expect(warning).toBeInTheDocument();
+			}
+		},
+	);
+
 	it("tears down the old Syncplay source only after the media command succeeds", async () => {
 		let resolveCommand!: (response: Response) => void;
 		const commandResponse = new Promise<Response>((resolve) => {

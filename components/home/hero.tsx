@@ -723,6 +723,7 @@ function YouTubeTrailer({
 			src={`${trailer.url}?${params}`}
 			title={title}
 			allow="autoplay; encrypted-media; picture-in-picture"
+			sandbox="allow-scripts allow-same-origin"
 			referrerPolicy="strict-origin-when-cross-origin"
 			onLoad={() => {
 				iframeRef.current?.contentWindow?.postMessage(

@@ -7,6 +7,11 @@ on:
         description: Exact candidate commit to validate
         required: true
         type: string
+      coverage_only:
+        description: Run only the jobs and steps needed to report coverage
+        required: false
+        default: false
+        type: boolean
       skip_coverage_upload:
         description: Skip the external coverage report for release validation
         required: false
@@ -27,7 +32,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: web-ci-${{ github.workflow }}-${{ github.ref }}
+  group: web-ci-${{ github.workflow }}-${{ inputs.coverage_only && inputs.candidate_sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -94,17 +99,20 @@ jobs:
 
       - name: Upload JavaScript coverage
         if: ${{ !inputs.skip_coverage_upload }}
-        run: ./bin/deepsource report --analyzer test-coverage --key javascript --value-file coverage/lcov.info --use-oidc
+        run: |
+          ./bin/deepsource report --analyzer test-coverage --key javascript --value-file coverage/lcov.info --use-oidc \
+            --commit "$(git rev-parse HEAD)"
 
       - name: Build web client
+        if: ${{ !inputs.coverage_only }}
         run: pnpm build
 
       - name: Set up Docker Buildx
-        if: ${{ !inputs.release_image_runs_compose_smoke }}
+        if: ${{ !inputs.coverage_only && !inputs.release_image_runs_compose_smoke }}
         uses: docker/setup-buildx-action@v4
 
       - name: Build the production image from Docker Compose
-        if: ${{ !inputs.release_image_runs_compose_smoke }}
+        if: ${{ !inputs.coverage_only && !inputs.release_image_runs_compose_smoke }}
         uses: docker/bake-action@v7
         env:
           DOCKER_BUILD_RECORD_UPLOAD: 'false'
@@ -120,7 +128,7 @@ jobs:
             zenstream.cache-to=type=gha,scope=web-amd64,mode=max,ignore-error=true
 
       - name: Smoke production Docker Compose image
-        if: ${{ !inputs.release_image_runs_compose_smoke }}
+        if: ${{ !inputs.coverage_only && !inputs.release_image_runs_compose_smoke }}
         env:
           ZENSTREAM_IMAGE: zenstream:ci-smoke
           ZENSTREAM_ORCHESTRATOR_URL: http://127.0.0.1:9088

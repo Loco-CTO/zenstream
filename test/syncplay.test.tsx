@@ -569,6 +569,26 @@ describe("SyncplayProvider", () => {
 		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
 		view.unmount();
 	});
+	it("stops retrying the group snapshot when the provider unmounts", async () => {
+		vi.useFakeTimers();
+		TestSocket.openAutomatically = false;
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async () => new Response("{}", { status: 503 }));
+		const groupReads = () =>
+			fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/groups"));
+		const view = render(
+			<SyncplayTestProvider>
+				<GroupCount />
+			</SyncplayTestProvider>,
+		);
+		await act(async () => vi.advanceTimersByTimeAsync(0));
+		expect(groupReads()).toHaveLength(1);
+
+		view.unmount();
+		await act(async () => vi.advanceTimersByTimeAsync(5_000));
+		expect(groupReads()).toHaveLength(1);
+	});
 	it("retains a failed ready report with its operation and sequence until acknowledged", async () => {
 		TestSocket.openAutomatically = false;
 		const room = joinedGroup(1);

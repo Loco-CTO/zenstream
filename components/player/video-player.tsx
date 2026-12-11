@@ -420,7 +420,12 @@ export function advanceToNextEpisode(
 }
 
 export function nextEpisodeSyncplayCommand(item: MediaItem) {
-	return { action: "media", itemId: item.Id, position: 0, playing: true };
+	return {
+		action: "media" as const,
+		itemId: item.Id,
+		position: 0,
+		playing: true,
+	};
 }
 
 export function advanceToNextEpisodeWithSyncplay(
@@ -445,7 +450,7 @@ export function syncplayTimelineTarget(state: SyncplayGroup, now: number) {
 	return {
 		position:
 			(state.anchorPosition ?? state.position) +
-			(shouldPlay ? Math.max(0, now - anchorAt) : 0),
+			(shouldPlay ? Math.max(0, now - anchorAt) * (state.playbackRate ?? 1) : 0),
 		shouldPlay,
 		startsAt,
 	};
@@ -781,7 +786,11 @@ export function VideoPlayer({
 		readStoredVideoPlayerPreferences(),
 	);
 	const { muted, volume } = preferences;
-	const [speed, setSpeed] = useState("1");
+	const [personalSpeed, setPersonalSpeed] = useState(1);
+	const speedRoom = syncplayItemId === item.Id ? syncplayActive : null;
+	const speed = speedRoom ? (speedRoom.playbackRate ?? 1) : personalSpeed;
+	const canChangeSpeed =
+		!speedRoom || (syncplayCanControl && speedRoom.playbackRate != null);
 	const [quality, setQuality] = useState("0");
 	const [audio, setAudio] = useState(
 		initialAudioStreamId == null ? "" : String(initialAudioStreamId),
@@ -2121,6 +2130,11 @@ export function VideoPlayer({
 		acknowledgeMediaReady,
 	]);
 	useEffect(() => {
+		const video = videoRef.current;
+		if (video && syncplayItemId !== item.Id) video.playbackRate = personalSpeed;
+	}, [item.Id, personalSpeed, syncplayItemId]);
+
+	useEffect(() => {
 		const state = syncplayActive;
 		const video = videoRef.current;
 		if (!state || !video || state.itemId !== item.Id) {
@@ -2160,23 +2174,27 @@ export function VideoPlayer({
 				"authoritative timeline changed",
 			);
 		}
+		const roomRate = state.playbackRate ?? 1;
 		const apply = () => {
 			const now = syncplayServerNow();
 			const timeline = syncplayTimelineTarget(state, now);
 			const error = video.currentTime - timeline.position;
 			if (timeline.shouldPlay && !syncplayMediaIsReady(video)) {
-				video.playbackRate = 1;
+				video.playbackRate = roomRate;
 				return;
 			}
 			applyingSyncRef.current = true;
-			if (forceSeek || Math.abs(error) > 2) video.currentTime = timeline.position;
-			else if (Math.abs(error) <= 0.25) video.playbackRate = 1;
-			else video.playbackRate = Math.max(0.95, Math.min(1.05, 1 - error / 12));
+			const shouldSeek = forceSeek || Math.abs(error) > 2;
+			if (shouldSeek) video.currentTime = timeline.position;
+			const correction =
+				timeline.shouldPlay && !shouldSeek && Math.abs(error) > 0.25
+					? Math.max(0.95, Math.min(1.05, 1 - error / 12))
+					: 1;
+			video.playbackRate = roomRate * correction;
 			if (timeline.shouldPlay && video.paused) startSyncedPlayback(video);
 			if (!timeline.shouldPlay && !video.paused) {
 				suppressSyncPauseRef.current = true;
 				video.pause();
-				video.playbackRate = 1;
 			}
 			window.setTimeout(() => {
 				applyingSyncRef.current = false;
@@ -2191,7 +2209,6 @@ export function VideoPlayer({
 		return () => {
 			window.clearInterval(interval);
 			window.clearTimeout(startTimer);
-			video.playbackRate = 1;
 		};
 	}, [
 		syncplayActive,
@@ -3284,15 +3301,25 @@ export function VideoPlayer({
 		setSettingsSection("quality");
 		setSettingsOpen(true);
 	}
+	function changePlaybackSpeed(value: number) {
+		if (!canChangeSpeed || value === speed) return;
+		if (speedRoom) {
+			void syncplayCommand({
+				action: "speed",
+				itemId: item.Id,
+				playbackRate: value,
+			}).catch(() => undefined);
+		} else {
+			setPersonalSpeed(value);
+		}
+	}
 	function adjustPlaybackSpeed(direction: -1 | 1) {
-		const currentIndex = Math.max(0, speeds.indexOf(Number(speed)));
+		const currentIndex = speeds.indexOf(speed);
 		const nextIndex = Math.max(
 			0,
 			Math.min(speeds.length - 1, currentIndex + direction),
 		);
-		const nextSpeed = speeds[nextIndex];
-		setSpeed(String(nextSpeed));
-		if (videoRef.current) videoRef.current.playbackRate = nextSpeed;
+		changePlaybackSpeed(speeds[nextIndex]);
 	}
 	function adjustSubtitleOffset(direction: -1 | 1) {
 		setOffset(
@@ -3669,8 +3696,10 @@ export function VideoPlayer({
 				onClick={handleVideoClick}
 				onDoubleClick={minimized ? undefined : toggleFullscreen}
 				muted={muted}
-				onLoadedMetadata={() => {
-					const value = videoRef.current?.duration ?? 0;
+				onLoadedMetadata={(event) => {
+					const video = event.currentTarget;
+					video.playbackRate = speed;
+					const value = video.duration;
 					const mediaDuration = Number.isFinite(value) && value > 0 ? value : 0;
 					setDuration(mediaDuration > 0 ? mediaDuration : knownDuration);
 				}}
@@ -4418,12 +4447,9 @@ export function VideoPlayer({
 													value: String(value),
 													label: `${value}x`,
 												}))}
-												value={speed}
-												onChange={(value) => {
-													setSpeed(value);
-													if (videoRef.current)
-														videoRef.current.playbackRate = Number(value);
-												}}
+												value={String(speed)}
+												disabled={!canChangeSpeed}
+												onChange={(value) => changePlaybackSpeed(Number(value))}
 											/>
 										</SettingsSubmenu>
 									)}
@@ -4592,11 +4618,13 @@ function ChoicePanel({
 	value,
 	onChange,
 	floating = true,
+	disabled = false,
 }: {
 	options: Array<{ value: string; label: string }>;
 	value: string;
 	onChange: (value: string) => void;
 	floating?: boolean;
+	disabled?: boolean;
 }) {
 	return (
 		<div
@@ -4611,8 +4639,9 @@ function ChoicePanel({
 				<button
 					key={option.value}
 					type="button"
+					disabled={disabled}
 					onClick={() => onChange(option.value)}
-					className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-xs font-normal leading-5 text-white/75 transition hover:bg-white/10 hover:text-white"
+					className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-xs font-normal leading-5 text-white/75 transition enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-60"
 				>
 					{option.value === value ? (
 						<Check className="h-4 w-4 shrink-0 icon-muted" />

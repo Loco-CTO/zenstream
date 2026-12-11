@@ -7,7 +7,7 @@ import type { AuthSession } from "@/lib/session";
 import { useSyncplay } from "@/lib/syncplay";
 
 export function syncplayMediaStartCommand(itemId: string) {
-	return { action: "media", itemId, position: 0, playing: true };
+	return { action: "media" as const, itemId, position: 0, playing: true };
 }
 
 export async function resolvePlaybackTarget(

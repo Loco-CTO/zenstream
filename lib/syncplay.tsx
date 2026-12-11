@@ -282,6 +282,7 @@ export type SyncplayGroup = {
 	timelineRevision?: number;
 	anchorPosition?: number;
 	anchorServerTime?: number;
+	playbackRate?: number;
 	effectiveAt?: number;
 	playbackState?: "playing" | "paused";
 	pauseReason?: string | null;
@@ -324,12 +325,14 @@ export function syncplayPresenceReportIsCurrent(
 		report.timelineRevision === (active.timelineRevision ?? active.revision),
 	);
 }
-type Command = {
-	action: string;
-	itemId?: string;
-	position: number;
-	playing: boolean;
-};
+type Command = { itemId?: string } & (
+	| {
+			action: "media" | "play" | "pause" | "seek";
+			position: number;
+			playing: boolean;
+	  }
+	| { action: "speed"; playbackRate: number }
+);
 type PlaybackAction = "play" | "pause";
 type PendingCommand = {
 	command: Command;
@@ -366,6 +369,9 @@ function playbackCommandReachedRoom(
 		room.mediaGeneration !== before.mediaGeneration
 	)
 		return false;
+
+	if (command.action === "speed")
+		return room.playbackRate === command.playbackRate;
 
 	const atRequestedPosition =
 		(room.anchorPosition ?? room.position) === command.position;
@@ -1513,8 +1519,12 @@ function SyncplaySessionProvider({
 			(value.action === "media" ||
 				pending.mediaGeneration === group.mediaGeneration) &&
 			(playbackAction ||
-				(pending.command.position === value.position &&
-					pending.command.playing === value.playing))
+				(value.action === "speed"
+					? pending.command.action === "speed" &&
+						pending.command.playbackRate === value.playbackRate
+					: pending.command.action !== "speed" &&
+						pending.command.position === value.position &&
+						pending.command.playing === value.playing))
 		) {
 			return pending.promise;
 		}

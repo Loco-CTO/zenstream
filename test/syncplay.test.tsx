@@ -175,6 +175,21 @@ function Controls({
 			>
 				Pause
 			</button>
+			<button
+				onClick={() => {
+					const request = syncplay.command({
+						action: "speed",
+						playbackRate: 1.25,
+					});
+					if (onCommandSettled)
+						void request.then(
+							() => onCommandSettled("resolved"),
+							() => onCommandSettled("rejected"),
+						);
+				}}
+			>
+				Set speed
+			</button>
 			<span data-testid="pending-playback">
 				{syncplay.pendingPlaybackAction ?? "none"}
 			</span>
@@ -1141,29 +1156,39 @@ describe("SyncplayProvider", () => {
 		TestSocket.openAutomatically = true;
 	});
 
-	it.each(["socket", "snapshot", "unconfirmed"])(
-		"coalesces repeated Play and checks the room after a stalled response body (%s)",
-		async (confirmation) => {
-			const paused = { ...joinedGroup(1), timelineRevision: 1 };
-			const playing: SyncplayGroup = {
-				...joinedGroup(2),
-				timelineRevision: 2,
-				anchorPosition: 0,
-				playbackState: "playing",
-				playing: true,
-			};
+	it.each([
+		{ action: "Play", confirmation: "socket" },
+		{ action: "Play", confirmation: "snapshot" },
+		{ action: "Play", confirmation: "unconfirmed" },
+		{ action: "Set speed", confirmation: "socket" },
+		{ action: "Set speed", confirmation: "snapshot" },
+		{ action: "Set speed", confirmation: "unconfirmed" },
+	])(
+		"coalesces repeated $action and checks the room after a stalled response body ($confirmation)",
+		async ({ action, confirmation }) => {
+			const isPlay = action === "Play";
+			const paused = { ...joinedGroup(1), timelineRevision: 1, playbackRate: 1 };
+			const updated: SyncplayGroup = isPlay
+				? {
+						...joinedGroup(2),
+						timelineRevision: 2,
+						anchorPosition: 0,
+						playbackState: "playing",
+						playing: true,
+					}
+				: { ...paused, revision: 2, timelineRevision: 2, playbackRate: 1.25 };
+			const unrelatedUpdate = isPlay
+				? { ...paused, revision: 2 }
+				: { ...paused, revision: 2, timelineRevision: 2, playbackRate: 1.5 };
 			const stalled = new Response("");
 			const readBody = vi
 				.spyOn(stalled, "json")
 				.mockImplementation(() => new Promise(() => undefined));
 			const send = vi.fn(() => stalled);
-			// A revision change from presence alone must not confirm the Play.
 			const getSnapshot = vi.fn(
 				() =>
 					new Response(
-						JSON.stringify(
-							confirmation === "snapshot" ? playing : { ...paused, revision: 2 },
-						),
+						JSON.stringify(confirmation === "snapshot" ? updated : unrelatedUpdate),
 					),
 			);
 			vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -1186,19 +1211,21 @@ describe("SyncplayProvider", () => {
 				expect(screen.getByTestId("active-group")).toHaveTextContent("group"),
 			);
 			vi.useFakeTimers();
-			const play = screen.getByRole("button", { name: "Play" });
-			fireEvent.click(play);
-			fireEvent.click(play);
+			const button = screen.getByRole("button", { name: action });
+			fireEvent.click(button);
+			fireEvent.click(button);
 			await act(async () => {
 				await vi.advanceTimersByTimeAsync(1);
 			});
 			expect(readBody).toHaveBeenCalledOnce();
-			expect(screen.getByTestId("pending-playback")).toHaveTextContent("play");
+			expect(screen.getByTestId("pending-playback")).toHaveTextContent(
+				isPlay ? "play" : "none",
+			);
 			expect(settled).not.toHaveBeenCalled();
 
 			await act(async () => {
 				if (confirmation === "socket") {
-					TestSocket.latest?.receive("syncplay:group", { group: playing });
+					TestSocket.latest?.receive("syncplay:group", { group: updated });
 				}
 				await vi.advanceTimersByTimeAsync(8_000);
 			});

@@ -3157,6 +3157,39 @@ describe("video player controls", () => {
 		expect(onClose).not.toHaveBeenCalled();
 	});
 
+	it("draws Next Up progress between time updates and follows a paused seek", async () => {
+		const { view } = renderEpisodePlayer();
+		await flushPlayerEffects();
+		const video = view.container.querySelector("video")!;
+		let paused = false;
+		Object.defineProperties(video, {
+			duration: { configurable: true, value: 120 },
+			currentTime: { configurable: true, writable: true, value: 113.75 },
+			paused: { configurable: true, get: () => paused },
+		});
+		fireEvent.loadedMetadata(video);
+		fireEvent.timeUpdate(video);
+
+		const progress = view.getByTestId("next-up-progress");
+		expect(progress).toHaveStyle({ transform: "scaleX(0.625)" });
+		expect(view.getByText("In 7s")).toBeInTheDocument();
+
+		video.currentTime = 114.25;
+		act(() => vi.advanceTimersToNextFrame());
+		expect(progress).toHaveStyle({ transform: "scaleX(0.575)" });
+		expect(view.getByText("In 7s")).toBeInTheDocument();
+
+		paused = true;
+		fireEvent.pause(video);
+		act(() => vi.advanceTimersToNextFrame());
+		expect(progress).toHaveStyle({ transform: "scaleX(0.575)" });
+
+		video.currentTime = 117.5;
+		fireEvent.timeUpdate(video);
+		expect(progress).toHaveStyle({ transform: "scaleX(0.25)" });
+		expect(view.getByText("In 3s")).toBeInTheDocument();
+	});
+
 	it("lets the viewer finish the episode after dismissing Next Up", async () => {
 		const { view, onNext, onClose } = renderEpisodePlayer();
 		await flushPlayerEffects();

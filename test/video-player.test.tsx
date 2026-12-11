@@ -2630,53 +2630,90 @@ describe("video player controls", () => {
 		second.unmount();
 	});
 
-	it("adds the selected VTT stream as a native subtitle track", () => {
-		const { container } = render(
-			<I18nProvider locale="en">
-				<SubtitlePreferencesProvider>
-					<VideoPlayer
-						item={{ Id: "movie", Name: "Movie", Type: "Movie" } as MediaItem}
-						session={{ token: "token", userId: "user", username: "Alex" }}
-						initialSubtitleStreamIndex={3}
-						initialStreams={
-							{
-								source: {
-									Id: "source",
-									MediaStreams: [
-										{
-											Index: 3,
-											Type: "Subtitle",
-											FileId: "subtitle-file",
-											Language: "en",
-											DisplayTitle: "English",
-										},
-									],
-								},
-								audio: [],
-								subtitles: [
-									{
-										Index: 3,
-										Type: "Subtitle",
-										FileId: "subtitle-file",
-										Language: "en",
-										DisplayTitle: "English",
-									},
-								],
-								qualities: [],
-							} as never
-						}
-						onClose={vi.fn()}
-					/>
-				</SubtitlePreferencesProvider>
-			</I18nProvider>,
+	it("keeps a native subtitle choice made during startup and retains the track after loading", async () => {
+		const subtitle = {
+			Index: 3,
+			Type: "Subtitle",
+			FileId: "subtitle-file",
+			Language: "en",
+			DisplayTitle: "English",
+		};
+		const streams = {
+			source: {
+				Id: "source",
+				mode: "direct",
+				url: "/movie.mp4",
+				MediaStreams: [subtitle],
+			},
+			audio: [],
+			subtitles: [subtitle],
+			lyrics: [],
+			qualities: [],
+		} as never;
+		vi.mocked(playbackStreams).mockReturnValue(streams);
+		const request = Promise.withResolvers<Response>();
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockReturnValue(request.promise);
+		const createObjectURL = vi.fn().mockReturnValue("blob:native-subtitles");
+		const revokeObjectURL = vi.fn();
+		vi.stubGlobal(
+			"URL",
+			class extends URL {
+				static createObjectURL = createObjectURL;
+				static revokeObjectURL = revokeObjectURL;
+			},
 		);
 
-		const track = container.querySelector("track");
-		expect(track).toHaveAttribute("kind", "subtitles");
-		expect(track?.getAttribute("src")).toContain("/subtitles/subtitle-file.vtt");
+		try {
+			const { container, getByRole, unmount } = render(
+				<I18nProvider locale="en">
+					<SubtitlePreferencesProvider>
+						<VideoPlayer
+							item={{ Id: "movie", Name: "Movie", Type: "Movie" } as MediaItem}
+							session={{ token: "token", userId: "user", username: "Alex" }}
+							initialStreams={streams}
+							onClose={vi.fn()}
+						/>
+					</SubtitlePreferencesProvider>
+				</I18nProvider>,
+			);
+			fireEvent.click(getByRole("button", { name: "Subtitles" }));
+			fireEvent.click(getByRole("button", { name: "English" }));
+			expect(container.querySelector("track")).toBeNull();
+			expect(fetchMock).toHaveBeenCalledWith(
+				expect.stringContaining("/subtitles/subtitle-file.vtt"),
+				expect.objectContaining({ credentials: "include" }),
+			);
+
+			await act(async () => {
+				request.resolve(
+					new Response("WEBVTT\n\n00:00:00.000 --> 00:00:10.000\nNative cue\n"),
+				);
+			});
+			const track = container.querySelector("track");
+			expect(track).toHaveAttribute("kind", "subtitles");
+			expect(track).toHaveAttribute("src", "blob:native-subtitles");
+
+			const video = container.querySelector("video")!;
+			video.currentTime = 2;
+			fireEvent.timeUpdate(video);
+			fireEvent(window, new Event("resize"));
+			fireEvent(document, new Event("fullscreenchange"));
+			expect(container.querySelector("track")).toBe(track);
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+			expect(createObjectURL).toHaveBeenCalledTimes(1);
+			expect(revokeObjectURL).not.toHaveBeenCalled();
+
+			unmount();
+			expect(revokeObjectURL).toHaveBeenCalledWith("blob:native-subtitles");
+		} finally {
+			vi.unstubAllGlobals();
+			fetchMock.mockRestore();
+		}
 	});
 
-	it("keeps overlay subtitles when the active track is selected again", async () => {
+	it("keeps the selected overlay and displays a short cue between time updates", async () => {
 		const streams = {
 			source: {
 				Id: "source",
@@ -2708,8 +2745,19 @@ describe("video player controls", () => {
 		const fetchMock = vi
 			.spyOn(globalThis, "fetch")
 			.mockResolvedValue(
-				new Response("WEBVTT\n\n00:00:00.000 --> 00:00:10.000\nStill here\n"),
+				new Response(
+					"WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nStill here\n\n" +
+						"00:00:01.100 --> 00:00:01.200\nBrief cue\n",
+				),
 			);
+
+		let frame: FrameRequestCallback | undefined;
+		const animationFrame = vi
+			.spyOn(window, "requestAnimationFrame")
+			.mockImplementation((callback) => {
+				frame = callback;
+				return 1;
+			});
 
 		try {
 			window.localStorage.setItem(
@@ -2752,7 +2800,24 @@ describe("video player controls", () => {
 			fireEvent.click(view.getByRole("button", { name: "English" }));
 
 			expect(view.getByTestId("subtitle-cue")).toHaveTextContent("Still here");
+
+			const video = view.container.querySelector("video")!;
+			Object.defineProperty(video, "paused", { configurable: true, value: false });
+			fireEvent.play(video);
+			video.currentTime = 1.15;
+			expect(frame).toBeDefined();
+			act(() => frame?.(16));
+			expect(view.getByTestId("subtitle-cue")).toHaveTextContent("Brief cue");
+
+			video.currentTime = 1.25;
+			act(() => frame?.(32));
+			expect(view.queryByTestId("subtitle-cue")).not.toBeInTheDocument();
+
+			video.currentTime = 1.15;
+			fireEvent.seeked(video);
+			expect(view.getByTestId("subtitle-cue")).toHaveTextContent("Brief cue");
 		} finally {
+			animationFrame.mockRestore();
 			fetchMock.mockRestore();
 		}
 	});

@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
+import { ErrorContent } from "@/components/status/error-content";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Heart, Plus, Trash2 } from "lucide-react";
@@ -231,9 +233,9 @@ export function FavoritesPage({
 							className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.035] text-white/45 hover:text-white"
 						>
 							{sortOrder === "Ascending" ? (
-								<ArrowUp className="h-3.5 w-3.5 text-neutral-500" />
+								<ArrowUp className="h-3.5 w-3.5 icon-muted" />
 							) : (
-								<ArrowDown className="h-3.5 w-3.5 text-neutral-500" />
+								<ArrowDown className="h-3.5 w-3.5 icon-muted" />
 							)}
 						</button>
 						<Dropdown
@@ -257,7 +259,8 @@ export function FavoritesPage({
 				<PlaylistsSection session={session} />
 			) : error ? (
 				<ErrorPanel
-					message={t("favoritesLoadFailed")}
+					titleKey="favoritesLoadFailed"
+					variant="section"
 					onRetry={() => setRetryKey((value) => value + 1)}
 				/>
 			) : loading ? null : items.length === 0 ? (
@@ -451,18 +454,19 @@ function WatchlistSection({ session }: { session: AuthSession }) {
 	if (error && visibleItems.length === 0)
 		return (
 			<ErrorPanel
-				message={t("watchlistLoadFailed")}
+				titleKey="watchlistLoadFailed"
+				variant="section"
 				onRetry={() => setRetry((value) => value + 1)}
 			/>
 		);
 	if (visibleItems.length === 0)
 		return (
-			<div className="rounded-xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center">
-				<h2 className="text-lg font-semibold text-white/80">
-					{t("watchlistEmpty")}
-				</h2>
-				<p className="mt-2 text-sm text-white/40">{t("watchlistEmptyHint")}</p>
-			</div>
+			<ErrorContent
+				kind="empty-watchlist"
+				variant="section"
+				title={t("watchlistEmpty")}
+				message={t("watchlistEmptyHint")}
+			/>
 		);
 	return (
 		<div className="divide-y divide-white/[0.08]">
@@ -559,7 +563,7 @@ function WatchlistSection({ session }: { session: AuthSession }) {
 							className={`group rounded p-2 transition hover:bg-white/[0.06] ${item.UserData?.IsFavorite ? "text-violet-300" : "text-white/40 hover:text-white"}`}
 						>
 							<Heart
-								className={`h-4 w-4 ${item.UserData?.IsFavorite ? "text-violet-300" : "text-neutral-500 group-hover:text-white"}`}
+								className={`h-4 w-4 ${item.UserData?.IsFavorite ? "text-violet-300" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
 								fill={item.UserData?.IsFavorite ? "currentColor" : "none"}
 							/>
 						</button>
@@ -570,7 +574,7 @@ function WatchlistSection({ session }: { session: AuthSession }) {
 							onClick={() => void unfollow(item)}
 							className="rounded p-2 text-white/35 transition hover:bg-white/[0.06] hover:text-white"
 						>
-							<Trash2 className="h-4 w-4 text-neutral-500" />
+							<Trash2 className="h-4 w-4 icon-muted" />
 						</button>
 					</div>
 				);
@@ -599,7 +603,10 @@ function PlaylistsSection({ session }: { session: AuthSession }) {
 		};
 		void fetchPlaylists(session)
 			.then((value) => {
-				if (active) setPlaylists(value);
+				if (active) {
+					setPlaylists(value);
+					setError(false);
+				}
 			})
 			.catch(() => {
 				if (active) setError(true);
@@ -623,19 +630,26 @@ function PlaylistsSection({ session }: { session: AuthSession }) {
 	if (loading) return null;
 	return (
 		<>
-			{error && (
-				<ErrorPanel
-					message={t("playlistsLoadFailed")}
-					onRetry={() => setRetry((value) => value + 1)}
-				/>
-			)}
+			{error &&
+				(playlists.length === 0 ? (
+					<ErrorPanel
+						titleKey="playlistsLoadFailed"
+						variant="section"
+						onRetry={() => setRetry((value) => value + 1)}
+					/>
+				) : (
+					<InlineRetry
+						message={t("playlistsLoadFailed")}
+						onRetry={() => setRetry((value) => value + 1)}
+					/>
+				))}
 			<div className="flex flex-wrap gap-5">
 				<button
 					type="button"
 					onClick={() => setCreating(true)}
 					className="flex h-[148px] w-[148px] shrink-0 flex-col items-center justify-center gap-3 rounded-sm border border-dashed border-white/20 bg-white/[0.02] text-white/45 transition hover:border-white/40 hover:bg-white/[0.05] hover:text-white sm:h-[180px] sm:w-[180px] md:h-[200px] md:w-[200px]"
 				>
-					<Plus className="h-6 w-6 text-neutral-500" />
+					<Plus className="h-6 w-6 icon-muted" />
 					<span className="text-[10px] font-semibold uppercase tracking-wider">
 						{t("newPlaylist")}
 					</span>

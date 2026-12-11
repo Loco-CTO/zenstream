@@ -103,6 +103,38 @@ describe("SettingsPage", () => {
 		await waitFor(() => expect(onLocaleChange).toHaveBeenCalledWith("ja"));
 	});
 
+	it("stores the default-off network-aware video preference only for this browser account", () => {
+		render(
+			<PlaybackBehaviorPreferencesProvider userId={session.userId}>
+				<SettingsPage
+					displayName={session.username}
+					userId={session.userId}
+					locale="en"
+					onLocaleChange={vi.fn()}
+					onLogout={() => undefined}
+				/>
+			</PlaybackBehaviorPreferencesProvider>,
+		);
+		openSection("Playback");
+		const auto = screen.getByRole("switch", { name: "Network-aware Video Auto" });
+		expect(auto).toHaveAttribute("aria-checked", "false");
+		fireEvent.click(auto);
+		expect(auto).toHaveAttribute("aria-checked", "true");
+		const value = window.localStorage.getItem(
+			playbackBehaviorStorageKey(session.userId),
+		);
+		expect(JSON.parse(value ?? "{}")).toMatchObject({
+			initialVideoAutoQuality: true,
+		});
+		expect(
+			window.localStorage.getItem(playbackBehaviorStorageKey("other")),
+		).toBeNull();
+		fireEvent.click(auto);
+		expect(
+			window.localStorage.getItem(playbackBehaviorStorageKey(session.userId)),
+		).not.toContain("initialVideoAutoQuality");
+	});
+
 	it("returns to the index from a category and keeps logout on the index", () => {
 		const onLogout = vi.fn();
 		render(
@@ -253,7 +285,7 @@ describe("SettingsPage", () => {
 		);
 	});
 
-	it("uses the persisted Watch History toggle and removes Data Saver", async () => {
+	it("uses the persisted Watch History toggle without exposing Music Data Saver in Privacy", async () => {
 		const onWatchHistoryChange = vi.fn().mockResolvedValue(undefined);
 		render(
 			<SettingsPage
@@ -273,7 +305,33 @@ describe("SettingsPage", () => {
 		fireEvent.click(toggle);
 		await waitFor(() => expect(onWatchHistoryChange).toHaveBeenCalledWith(false));
 		expect(toggle).toHaveAttribute("aria-checked", "true");
-		expect(screen.queryByText("Data Saver")).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole("switch", { name: "Music Data Saver" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("makes Music Data Saver an opt-in Playback setting saved in this browser", () => {
+		render(
+			<PlaybackBehaviorPreferencesProvider userId="user-1">
+				<SettingsPage
+					displayName="Alex"
+					userId="user-1"
+					locale="en"
+					onLocaleChange={vi.fn()}
+					onLogout={() => undefined}
+				/>
+			</PlaybackBehaviorPreferencesProvider>,
+		);
+		openSection("Playback");
+		const setting = screen.getByRole("switch", { name: "Music Data Saver" });
+		expect(setting).toHaveAttribute("aria-checked", "false");
+		fireEvent.click(setting);
+		expect(setting).toHaveAttribute("aria-checked", "true");
+		expect(
+			JSON.parse(
+				window.localStorage.getItem(playbackBehaviorStorageKey("user-1"))!,
+			),
+		).toMatchObject({ musicDataSaver: true });
 	});
 
 	it("requires confirmation before clearing watch history", async () => {

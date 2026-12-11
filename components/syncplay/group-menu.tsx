@@ -108,7 +108,7 @@ export function SyncplayGroupMenu({
 					"flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
 				}
 			>
-				<Users className="h-[22px] w-[22px] text-neutral-500" />
+				<Users className="h-[22px] w-[22px] icon-muted" />
 			</button>
 			{open && (
 				<div
@@ -197,7 +197,7 @@ export function SyncplayGroupMenu({
 															onClick={() => setShowGroupList(false)}
 															className="rounded-md p-1.5 text-white/45 transition hover:bg-white/10 hover:text-white"
 														>
-															<ChevronRight className="h-4 w-4 text-neutral-500" />
+															<ChevronRight className="h-4 w-4 icon-muted" />
 														</button>
 													)}
 													<button
@@ -211,7 +211,7 @@ export function SyncplayGroupMenu({
 													>
 														{isActive ? (
 															<>
-																<X className="h-3 w-3 text-neutral-500 group-hover:text-red-200" />
+																<X className="h-3 w-3 icon-muted group-hover:text-red-200 group-hover:opacity-100" />
 																{t("leaveGroup")}
 															</>
 														) : (
@@ -350,7 +350,7 @@ function ActiveGroupView({
 					aria-label={t("syncplayBackToGroups")}
 					className="rounded-md p-1 text-white/45 transition hover:bg-white/10 hover:text-white"
 				>
-					<ChevronLeft className="h-4 w-4 text-neutral-500" />
+					<ChevronLeft className="h-4 w-4 icon-muted" />
 				</button>
 				<div className="min-w-0 flex-1">
 					<p className="truncate text-sm font-semibold text-white">{group.name}</p>

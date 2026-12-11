@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
+import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Star } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +20,10 @@ import {
 	MediaPlaceholder,
 } from "@/components/ui/blurhash-image";
 import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
-import { LibraryFilters } from "@/components/pages/library-filters";
+import {
+	emptyCatalogFilters,
+	LibraryFilters,
+} from "@/components/pages/library-filters";
 import {
 	getLibraryItems,
 	getLibraryViews,
@@ -54,19 +59,81 @@ function parseFilterYear(value: string | null) {
 	return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-function emptyCatalogFilters(): CatalogFilters {
-	return {
-		genres: [],
-		officialRatings: [],
-		yearFrom: null,
-		yearTo: null,
-		watchState: null,
-		favoritesOnly: false,
-		artists: [],
-		albumArtists: [],
-		albumTypes: [],
-	};
+/** Normalize repeated URL parameters into a stable React dependency key. */
+function filterQueryKey(params: Pick<URLSearchParams, "getAll">, key: string) {
+	return JSON.stringify(
+		params
+			.getAll(key)
+			.filter(Boolean)
+			.sort((left, right) => left.localeCompare(right)),
+	);
 }
+
+/** Read the library filters from the URL with stable dependencies across navigation. */
+function useCatalogFilters(
+	searchParams: Pick<URLSearchParams, "get" | "getAll">,
+	isMusicLibrary: boolean,
+): CatalogFilters {
+	const queryGenresKey = filterQueryKey(searchParams, "genre");
+	const queryRatingsKey = filterQueryKey(searchParams, "officialRating");
+	const queryArtistsKey = filterQueryKey(searchParams, "artist");
+	const queryAlbumArtistsKey = filterQueryKey(searchParams, "albumArtist");
+	const queryAlbumTypesKey = filterQueryKey(searchParams, "albumType");
+	const selectedGenres = useMemo(
+		() => JSON.parse(queryGenresKey) as string[],
+		[queryGenresKey],
+	);
+	const selectedOfficialRatings = useMemo(
+		() => JSON.parse(queryRatingsKey) as string[],
+		[queryRatingsKey],
+	);
+	const selectedArtists = useMemo(
+		() => JSON.parse(queryArtistsKey) as string[],
+		[queryArtistsKey],
+	);
+	const selectedAlbumArtists = useMemo(
+		() => JSON.parse(queryAlbumArtistsKey) as string[],
+		[queryAlbumArtistsKey],
+	);
+	const selectedAlbumTypes = useMemo(
+		() => JSON.parse(queryAlbumTypesKey) as string[],
+		[queryAlbumTypesKey],
+	);
+	const selectedYearFrom = parseFilterYear(searchParams.get("yearFrom"));
+	const selectedYearTo = parseFilterYear(searchParams.get("yearTo"));
+	const watchStateParam = searchParams.get("watchState");
+	const selectedWatchState =
+		watchStateParam === "watched" || watchStateParam === "unwatched"
+			? watchStateParam
+			: null;
+	const selectedFavoritesOnly = searchParams.get("favoritesOnly") === "true";
+	return useMemo<CatalogFilters>(
+		() => ({
+			genres: selectedGenres,
+			officialRatings: isMusicLibrary ? [] : selectedOfficialRatings,
+			yearFrom: selectedYearFrom,
+			yearTo: selectedYearTo,
+			watchState: isMusicLibrary ? null : selectedWatchState,
+			favoritesOnly: selectedFavoritesOnly,
+			artists: isMusicLibrary ? selectedArtists : [],
+			albumArtists: isMusicLibrary ? selectedAlbumArtists : [],
+			albumTypes: isMusicLibrary ? selectedAlbumTypes : [],
+		}),
+		[
+			isMusicLibrary,
+			selectedGenres,
+			selectedOfficialRatings,
+			selectedYearFrom,
+			selectedYearTo,
+			selectedWatchState,
+			selectedFavoritesOnly,
+			selectedArtists,
+			selectedAlbumArtists,
+			selectedAlbumTypes,
+		],
+	);
+}
+
 const CARD_MIN_WIDTH = 200;
 const MOBILE_CARD_MIN_WIDTH = 132;
 const MUSIC_CARD_MIN_WIDTH = 184;
@@ -139,102 +206,13 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 	const queryLibraryId = searchParams.get("libraryId") ?? "";
 	const querySortBy = searchParams.get("sortBy") as LibrarySortBy | null;
 	const querySortOrder = searchParams.get("sortOrder");
-	const queryGenresKey = JSON.stringify(
-		searchParams
-			.getAll("genre")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryRatingsKey = JSON.stringify(
-		searchParams
-			.getAll("officialRating")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryArtistsKey = JSON.stringify(
-		searchParams
-			.getAll("artist")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryAlbumArtistsKey = JSON.stringify(
-		searchParams
-			.getAll("albumArtist")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
-	const queryAlbumTypesKey = JSON.stringify(
-		searchParams
-			.getAll("albumType")
-			.filter(Boolean)
-			.sort((left, right) => left.localeCompare(right)),
-	);
 	const activeLibrary = libraries.find((library) => library.Id === libraryId);
 	const isMusicLibrary = activeLibrary?.CollectionType === "music";
-	const selectedGenres = useMemo(
-		() => JSON.parse(queryGenresKey) as string[],
-		[queryGenresKey],
-	);
-	const selectedOfficialRatings = useMemo(
-		() => JSON.parse(queryRatingsKey) as string[],
-		[queryRatingsKey],
-	);
-	const selectedArtists = useMemo(
-		() => JSON.parse(queryArtistsKey) as string[],
-		[queryArtistsKey],
-	);
-	const selectedAlbumArtists = useMemo(
-		() => JSON.parse(queryAlbumArtistsKey) as string[],
-		[queryAlbumArtistsKey],
-	);
-	const selectedAlbumTypes = useMemo(
-		() => JSON.parse(queryAlbumTypesKey) as string[],
-		[queryAlbumTypesKey],
-	);
-	const selectedYearFrom = parseFilterYear(searchParams.get("yearFrom"));
-	const selectedYearTo = parseFilterYear(searchParams.get("yearTo"));
-	const watchStateParam = searchParams.get("watchState");
-	const selectedWatchState =
-		watchStateParam === "watched" || watchStateParam === "unwatched"
-			? watchStateParam
-			: null;
-	const selectedFavoritesOnly = searchParams.get("favoritesOnly") === "true";
-	const selectedFilters = useMemo<CatalogFilters>(
-		() => ({
-			genres: selectedGenres,
-			officialRatings: isMusicLibrary ? [] : selectedOfficialRatings,
-			yearFrom: selectedYearFrom,
-			yearTo: selectedYearTo,
-			watchState: isMusicLibrary ? null : selectedWatchState,
-			favoritesOnly: selectedFavoritesOnly,
-			artists: isMusicLibrary ? selectedArtists : [],
-			albumArtists: isMusicLibrary ? selectedAlbumArtists : [],
-			albumTypes: isMusicLibrary ? selectedAlbumTypes : [],
-		}),
-		[
-			isMusicLibrary,
-			selectedGenres,
-			selectedOfficialRatings,
-			selectedYearFrom,
-			selectedYearTo,
-			selectedWatchState,
-			selectedFavoritesOnly,
-			selectedArtists,
-			selectedAlbumArtists,
-			selectedAlbumTypes,
-		],
-	);
+	const selectedFilters = useCatalogFilters(searchParams, isMusicLibrary);
 	const queryFilterKey = JSON.stringify(selectedFilters);
-	const hasActiveFilters =
-		selectedFilters.genres.length > 0 ||
-		selectedFilters.officialRatings.length > 0 ||
-		selectedFilters.yearFrom !== null ||
-		selectedFilters.yearTo !== null ||
-		selectedFilters.watchState !== null ||
-		selectedFilters.favoritesOnly ||
-		selectedFilters.artists.length > 0 ||
-		selectedFilters.albumArtists.length > 0 ||
-		selectedFilters.albumTypes.length > 0;
+	const hasActiveFilters = Object.values(selectedFilters).some((value) =>
+		Array.isArray(value) ? value.length > 0 : value !== null && value !== false,
+	);
 	const validQuerySort = SORTS.some((item) => item.value === querySortBy);
 	const [filterOptionsState, setFilterOptions] = useState<{
 		libraryId: string;
@@ -293,7 +271,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 				params.append("albumArtist", artist);
 			for (const albumType of applicableFilters.albumTypes)
 				params.append("albumType", albumType);
-			replaceQuery(params);
+			replaceQuery(params, { scroll: false });
 		},
 		[isMusicLibrary, replaceQuery],
 	);
@@ -555,6 +533,9 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		// Invalidate the previous request immediately. Sort preferences are
 		// hydrated asynchronously when a library changes, so the next request
 		// may not start until the following render.
+		// Returning to the old query must reload it if the new query already
+		// discarded its rows, or was canceled before it could finish.
+		loadedQueryRef.current = "";
 		itemRequestGenerationRef.current += 1;
 		itemRequestRef.current?.abort();
 		itemRequestRef.current = null;
@@ -562,7 +543,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		loadingMoreRef.current = false;
 		loadMoreBlockedRef.current = true;
 		requestedOffsetsRef.current.clear();
-	}, [activeLibrary?.Id, queryFilterKey, selectedFilters, sortBy, sortOrder]);
+	}, [activeLibrary?.Id, queryFilterKey, sortBy, sortOrder]);
 
 	useEffect(() => {
 		// A library or sort change replaces the current result set.
@@ -701,6 +682,94 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 
 	return (
 		<main className="min-h-screen px-4 pb-24 pt-24 sm:px-6 md:px-10 md:pb-8">
+			<LibraryHeader
+				libraries={libraries}
+				libraryId={libraryId}
+				activeLibrary={activeLibrary}
+				total={total}
+				sortBy={sortBy}
+				sortOrder={sortOrder}
+				sortOptions={sortOptions}
+				filterOptions={filterOptions}
+				selectedFilters={selectedFilters}
+				isMusicLibrary={isMusicLibrary}
+				selectLibrary={selectLibrary}
+				onFlipSort={() =>
+					setSort((value) => ({
+						...value,
+						sortOrder: value.sortOrder === "Ascending" ? "Descending" : "Ascending",
+					}))
+				}
+				onChangeSortBy={(value) =>
+					setSort((current) => ({ ...current, sortBy: value as LibrarySortBy }))
+				}
+				applyFilters={applyFilters}
+			/>
+
+			<LibraryResults
+				session={session}
+				items={items}
+				loading={loading}
+				hasLibraries={libraries.length > 0}
+				error={error}
+				isMusicLibrary={isMusicLibrary}
+				hasActiveFilters={hasActiveFilters}
+				onRetry={libraries.length ? () => loadFirstPage(true) : loadLibraries}
+				onClear={() => applyFilters(emptyCatalogFilters())}
+				onLoadMore={loadMore}
+				loadingMore={loadingMore}
+				hasMore={loadedCount < total}
+				loadedCount={loadedCount}
+				blocked={loadMoreError !== null || error !== null}
+			/>
+
+			<LibraryFeedback
+				loadMoreError={loadMoreError}
+				error={error}
+				hasItems={items.length > 0}
+				loadingMore={loadingMore}
+				onRetryLoadMore={retryLoadMore}
+				onRetryPage={() => loadFirstPage(true)}
+			/>
+		</main>
+	);
+}
+
+/** Render the library tabs, item count, sorting controls, and available filters. */
+function LibraryHeader({
+	libraries,
+	libraryId,
+	activeLibrary,
+	total,
+	sortBy,
+	sortOrder,
+	sortOptions,
+	filterOptions,
+	selectedFilters,
+	isMusicLibrary,
+	selectLibrary,
+	onFlipSort,
+	onChangeSortBy,
+	applyFilters,
+}: {
+	libraries: LibraryView[];
+	libraryId: string;
+	activeLibrary: LibraryView | undefined;
+	total: number;
+	sortBy: LibrarySortBy;
+	sortOrder: "Ascending" | "Descending";
+	sortOptions: DropdownOption[];
+	filterOptions: CatalogFilterOptions | null;
+	selectedFilters: CatalogFilters;
+	isMusicLibrary: boolean;
+	selectLibrary: (libraryId: string) => void;
+	onFlipSort: () => void;
+	onChangeSortBy: (value: string) => void;
+	applyFilters: (filters: CatalogFilters) => void;
+}) {
+	const { t } = useI18n();
+	return (
+		<>
 			<div className="mb-8 flex w-full max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-white/10 bg-white/[0.035] p-1 sm:mb-10 sm:w-fit">
 				{libraries.map((library) => (
 					<button
@@ -723,105 +792,76 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 					<h1 className="text-3xl font-black leading-none tracking-tight text-white">
 						{activeLibrary?.Name ?? t("library")}
 					</h1>
-					<p className="mt-1 text-xs uppercase tracking-widest text-white/25">
+					<p
+						role="status"
+						className="mt-1 text-xs uppercase tracking-widest text-white/55"
+					>
 						{t("libraryItems", { count: total })}
 					</p>
 				</div>
 				<div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-					<LibraryFilters
-						options={
-							filterOptions ?? {
-								genres: [],
-								officialRatings: [],
-								artists: [],
-								albumArtists: [],
-								albumTypes: [],
-							}
-						}
-						value={selectedFilters}
-						isMusicLibrary={isMusicLibrary}
-						onApply={applyFilters}
-						disabled={!activeLibrary || filterOptions === null}
-					/>
 					<button
 						type="button"
 						aria-label={
 							sortOrder === "Ascending" ? t("sortAscending") : t("sortDescending")
 						}
-						onClick={() =>
-							setSort((value) => ({
-								...value,
-								sortOrder: value.sortOrder === "Ascending" ? "Descending" : "Ascending",
-							}))
-						}
+						onClick={onFlipSort}
 						className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.035] text-white/45 transition hover:border-white/20 hover:text-white"
 					>
 						{sortOrder === "Ascending" ? (
-							<ArrowUp className="h-3.5 w-3.5 text-neutral-500" />
+							<ArrowUp className="h-3.5 w-3.5 icon-muted" />
 						) : (
-							<ArrowDown className="h-3.5 w-3.5 text-neutral-500" />
+							<ArrowDown className="h-3.5 w-3.5 icon-muted" />
 						)}
 					</button>
 					<Dropdown
 						aria-label={t("sortBy")}
 						value={sortBy}
 						options={sortOptions}
-						onChange={(value) =>
-							setSort((current) => ({
-								...current,
-								sortBy: value as LibrarySortBy,
-							}))
-						}
+						onChange={onChangeSortBy}
 						className="w-full min-w-0 rounded-full py-1.5 uppercase tracking-wider sm:w-auto sm:min-w-36"
 					/>
 				</div>
 			</div>
 
-			{error && items.length === 0 ? (
-				<ErrorPanel
-					message={t("libraryLoadPageFailed")}
-					onRetry={libraries.length ? () => loadFirstPage(true) : loadLibraries}
+			{activeLibrary && (
+				<LibraryFilters
+					key={activeLibrary.Id}
+					options={filterOptions}
+					value={selectedFilters}
+					isMusicLibrary={isMusicLibrary}
+					onApply={applyFilters}
+					disabled={filterOptions === null}
 				/>
-			) : !loading && libraries.length === 0 ? (
-				<EmptyState title={t("noLibraries")} detail={t("noLibrariesHint")} />
-			) : !loading && items.length === 0 && hasActiveFilters ? (
-				<div className="flex flex-col items-center gap-3 py-16 text-center">
-					<EmptyState
-						title={t("filterNoResults")}
-						detail={t("filterNoResultsHint")}
-					/>
-					<button
-						type="button"
-						onClick={() => applyFilters(emptyCatalogFilters())}
-						className="rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-white/70 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
-					>
-						{t("clearFilters")}
-					</button>
-				</div>
-			) : !loading && items.length === 0 ? (
-				<EmptyState
-					title={isMusicLibrary ? t("audioEmpty") : t("emptyLibrary")}
-					detail={isMusicLibrary ? t("audioEmpty") : t("emptyLibraryHint")}
-				/>
-			) : (
-				<>
-					<VirtualMediaGrid items={items} session={session} music={isMusicLibrary} />
-					<LibraryLoadMoreSentinel
-						hasMore={loadedCount < total}
-						blocked={loadMoreError !== null || error !== null}
-						loading={loading}
-						loadingMore={loadingMore}
-						loadedCount={loadedCount}
-						onLoadMore={loadMore}
-					/>
-				</>
 			)}
+		</>
+	);
+}
 
-			{(loadMoreError || error) && items.length > 0 && (
+/** Show a retry without replacing loaded items and announce background pagination. */
+function LibraryFeedback({
+	loadMoreError,
+	error,
+	hasItems,
+	loadingMore,
+	onRetryLoadMore,
+	onRetryPage,
+}: {
+	loadMoreError: string | null;
+	error: string | null;
+	hasItems: boolean;
+	loadingMore: boolean;
+	onRetryLoadMore: () => void;
+	onRetryPage: () => void;
+}) {
+	const { t } = useI18n();
+	return (
+		<>
+			{(loadMoreError || error) && hasItems && (
 				<div className="mt-5">
-					<ErrorPanel
-						message={loadMoreError ?? t("libraryLoadMoreFailed")}
-						onRetry={loadMoreError ? retryLoadMore : () => loadFirstPage(true)}
+					<InlineRetry
+						message={loadMoreError ?? t("libraryLoadPageFailed")}
+						onRetry={loadMoreError ? onRetryLoadMore : onRetryPage}
 					/>
 				</div>
 			)}
@@ -830,7 +870,125 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 					<span className="sr-only">{t("loadingMore")}</span>
 				</div>
 			)}
-		</main>
+		</>
+	);
+}
+
+/** Render the results, retry, or empty state for the current catalog query. */
+function LibraryResults({
+	session,
+	items,
+	loading,
+	hasLibraries,
+	error,
+	isMusicLibrary,
+	hasActiveFilters,
+	onRetry,
+	onClear,
+	onLoadMore,
+	loadingMore,
+	hasMore,
+	loadedCount,
+	blocked,
+}: {
+	session: AuthSession;
+	items: MediaItem[];
+	loading: boolean;
+	hasLibraries: boolean;
+	error: string | null;
+	isMusicLibrary: boolean;
+	hasActiveFilters: boolean;
+	onRetry: () => void;
+	onClear: () => void;
+	onLoadMore: () => void;
+	loadingMore: boolean;
+	hasMore: boolean;
+	loadedCount: number;
+	blocked: boolean;
+}) {
+	if (error && items.length === 0) {
+		return (
+			<ErrorPanel
+				titleKey="libraryLoadPageFailed"
+				variant="section"
+				onRetry={onRetry}
+			/>
+		);
+	}
+	if (items.length > 0 || loading) {
+		return (
+			<>
+				<VirtualMediaGrid items={items} session={session} music={isMusicLibrary} />
+				<LibraryLoadMoreSentinel
+					hasMore={hasMore}
+					blocked={blocked}
+					loading={loading}
+					loadingMore={loadingMore}
+					loadedCount={loadedCount}
+					onLoadMore={onLoadMore}
+				/>
+			</>
+		);
+	}
+	return (
+		<EmptyLibraryResults
+			hasLibraries={hasLibraries}
+			music={isMusicLibrary}
+			hasActiveFilters={hasActiveFilters}
+			onClear={onClear}
+		/>
+	);
+}
+
+/** Explain whether the catalog, library, or filtered query returned no items. */
+function EmptyLibraryResults({
+	hasLibraries,
+	music,
+	hasActiveFilters,
+	onClear,
+}: {
+	hasLibraries: boolean;
+	music: boolean;
+	hasActiveFilters: boolean;
+	onClear: () => void;
+}) {
+	const { t } = useI18n();
+	if (!hasLibraries) {
+		return (
+			<ErrorContent
+				kind="empty-library"
+				variant="section"
+				title={t("noLibraries")}
+				message={t("noLibrariesHint")}
+			/>
+		);
+	}
+	if (hasActiveFilters) {
+		return (
+			<ErrorContent
+				kind="no-results"
+				variant="section"
+				title={t("filterNoResults")}
+				message={t("filterNoResultsHint")}
+				action={
+					<button
+						type="button"
+						onClick={onClear}
+						className="min-h-11 rounded-md border border-white/20 px-4 text-sm font-medium text-white/80 transition hover:border-white/40 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2"
+					>
+						{t("clearFilters")}
+					</button>
+				}
+			/>
+		);
+	}
+	return (
+		<ErrorContent
+			kind="empty-library"
+			variant="section"
+			title={music ? t("audioEmpty") : t("emptyLibrary")}
+			message={music ? undefined : t("emptyLibraryHint")}
+		/>
 	);
 }
 
@@ -1115,15 +1273,6 @@ function LibraryCard({
 				/>
 			</div>
 		</article>
-	);
-}
-
-function EmptyState({ title, detail }: { title: string; detail: string }) {
-	return (
-		<div className="rounded-xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center">
-			<h2 className="text-lg font-semibold text-white/80">{title}</h2>
-			<p className="mt-2 text-sm text-white/35">{detail}</p>
-		</div>
 	);
 }
 

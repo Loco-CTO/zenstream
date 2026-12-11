@@ -1,4 +1,5 @@
-import { act, fireEvent, render } from "@testing-library/react";
+import { startHlsViewerControl } from "@/lib/hls-viewer-control";
+import { act, fireEvent, render, within } from "@testing-library/react";
 import Hls from "hls.js";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -48,6 +49,7 @@ import {
 import { SubtitlePreferencesProvider } from "@/components/subtitle-preferences-provider";
 import { SyncplayProvider } from "@/lib/syncplay";
 import { ToastProvider } from "@/components/ui/toast";
+import { Tooltip } from "@/components/ui/tooltip";
 import {
 	AUDIO_PLAYER_PREFERENCES_STORAGE_KEY,
 	VIDEO_PLAYER_PREFERENCES_STORAGE_KEY,
@@ -67,6 +69,10 @@ import {
 	type MediaItem,
 } from "@/lib/media-api";
 import type { SyncplayGroup } from "@/lib/syncplay";
+
+vi.mock("@/lib/hls-viewer-control", () => ({
+	startHlsViewerControl: vi.fn(),
+}));
 
 vi.mock("@/lib/media-api", async () => {
 	const actual =
@@ -452,6 +458,8 @@ describe("video player controls", () => {
 		const dialog = view.getByRole("dialog", { name: "Keyboard shortcuts" });
 		expect(dialog).toHaveTextContent("Space / K");
 		expect(dialog).toHaveTextContent("0–9, Home / End");
+		expect(within(dialog).queryByText("Skip intro")).not.toBeInTheDocument();
+		expect(within(dialog).queryByText("Skip outro")).not.toBeInTheDocument();
 		const closeButton = view.getByRole("button", { name: "Close" });
 		expect(closeButton).toHaveFocus();
 		fireEvent.keyDown(closeButton, { key: "Escape" });
@@ -475,6 +483,32 @@ describe("video player controls", () => {
 			view.getByRole("dialog", { name: "Keyboard shortcuts" }),
 		).toBeInTheDocument();
 	});
+
+	it.each([
+		{ type: "intro", label: "Skip intro", key: "I", otherLabel: "Skip outro" },
+		{ type: "outro", label: "Skip outro", key: "O", otherLabel: "Skip intro" },
+	])(
+		"lists the $type shortcut when only that marker exists",
+		async ({ type, label, key, otherLabel }) => {
+			vi.mocked(playbackStreams).mockImplementation((value) => value as never);
+			vi.mocked(getPlaybackMarkers).mockResolvedValue({
+				[type]: { start: 10, end: 20 },
+			});
+			const { view } = renderEpisodePlayer({ withNext: false });
+			await flushPlayerEffects();
+			const player = view.container.firstElementChild as HTMLElement;
+			player.focus();
+
+			fireEvent.keyDown(player, { key: "?", shiftKey: true });
+			const dialog = within(
+				view.getByRole("dialog", { name: "Keyboard shortcuts" }),
+			);
+			expect(dialog.getByText(label).previousElementSibling).toHaveTextContent(
+				key,
+			);
+			expect(dialog.queryByText(otherLabel)).not.toBeInTheDocument();
+		},
+	);
 
 	it("closes keyboard help on backdrop clicks but not dialog clicks", async () => {
 		const { view } = renderEpisodePlayer({ withNext: false });
@@ -595,6 +629,14 @@ describe("video player controls", () => {
 		await flushPlayerEffects();
 		player.focus();
 
+		fireEvent.keyDown(player, { key: "o" });
+		expect(video.currentTime).toBe(15);
+		fireEvent.keyDown(player, { key: "i" });
+		expect(video.currentTime).toBe(20);
+		fireEvent.timeUpdate(video);
+		expect(
+			view.queryByRole("button", { name: "Skip intro" }),
+		).not.toBeInTheDocument();
 		fireEvent.keyDown(player, { key: "i" });
 		expect(video.currentTime).toBe(20);
 		Object.defineProperty(video, "currentTime", {
@@ -729,7 +771,10 @@ describe("video player controls", () => {
 		return { active, commandBodies, fetchMock, next, onClose, onNext, view };
 	}
 
-	function renderSyncplaySeekBarrierPlayer(failReadyOnce = false) {
+	function renderSyncplaySeekBarrierPlayer(
+		failReadyOnce = false,
+		streamsOverride?: ReturnType<typeof playbackStreams>,
+	) {
 		const session = { token: "token", userId: "user", username: "Alex" };
 		const active = {
 			id: "group",
@@ -761,12 +806,14 @@ describe("video player controls", () => {
 				},
 			],
 		} satisfies SyncplayGroup;
-		const streams = {
-			source: { Id: "source", mode: "direct", url: "/movie.mp4" },
-			audio: [],
-			subtitles: [],
-			qualities: [],
-		} as ReturnType<typeof playbackStreams>;
+		const streams =
+			streamsOverride ??
+			({
+				source: { Id: "source", mode: "direct", url: "/movie.mp4" },
+				audio: [],
+				subtitles: [],
+				qualities: [],
+			} as ReturnType<typeof playbackStreams>);
 		vi.mocked(playbackStreams).mockReturnValue(streams);
 		vi.mocked(playbackUrl).mockImplementation((source) => source?.url ?? "");
 		const presenceBodies: Array<{ loading?: boolean; viewing?: boolean }> = [];
@@ -1539,6 +1586,163 @@ describe("video player controls", () => {
 		}
 	});
 
+	it.each([
+		{ mode: "video-transcode", url: "/episode.m3u8", viewerTracking: "hls-v1" },
+		{ mode: "direct", url: "/episode.mp4", viewerControl: "socket-v1" },
+	] as const)(
+		"uses viewer control for $mode and saves the actual paused position",
+		async (source) => {
+			const sendState = vi.fn().mockReturnValue(true);
+			const close = vi.fn();
+			vi.mocked(startHlsViewerControl).mockReturnValue({ sendState, close });
+			const streams = {
+				...defaultPlaybackStreams,
+				source: {
+					Id: "source-1",
+					...source,
+					viewerSessionId: "viewer-1",
+				},
+			} satisfies ReturnType<typeof playbackStreams>;
+			vi.mocked(playbackStreams).mockReturnValue(streams);
+			const { view } = renderEpisodePlayer({
+				withNext: false,
+				initialStreams: streams,
+			});
+			await flushPlayerEffects();
+			const video = view.container.querySelector("video");
+			if (!video) throw new Error("Expected a video element.");
+			Object.defineProperty(video, "currentTime", {
+				value: 51.25,
+				writable: true,
+			});
+			Object.defineProperty(video, "duration", { value: 120 });
+			const pause = vi
+				.spyOn(video, "pause")
+				.mockImplementation(() => fireEvent.pause(video));
+			const resume = vi.spyOn(video, "play").mockResolvedValue();
+			expect(startHlsViewerControl).toHaveBeenCalledExactlyOnceWith(
+				expect.anything(),
+				"viewer-1",
+				expect.any(Function),
+				expect.any(Function),
+				expect.any(Function),
+			);
+			const [, , getState, applyCommands, onReadyChange] = vi.mocked(
+				startHlsViewerControl,
+			).mock.calls[0];
+			onReadyChange?.(true);
+			await act(async () => {
+				await applyCommands([{ id: "pause-command", action: "pause" }]);
+				await vi.advanceTimersByTimeAsync(20_000);
+				await applyCommands([{ id: "resume-command", action: "resume" }]);
+				await applyCommands([{ id: "resume-command", action: "resume" }]);
+			});
+			expect(heartbeatPlaybackViewer).not.toHaveBeenCalled();
+			expect(pause).toHaveBeenCalled();
+			expect(resume).toHaveBeenCalledOnce();
+			expect(sendState).toHaveBeenCalledWith([
+				expect.objectContaining({ id: "resume-command", success: true }),
+			]);
+			expect(getState()).toMatchObject({ positionSeconds: 51.25 });
+
+			onReadyChange?.(false);
+			sendState.mockReturnValue(false);
+			await act(() =>
+				applyCommands([{ id: "pause-while-reconnecting", action: "pause" }]),
+			);
+			sendState.mockClear();
+			sendState.mockReturnValue(true);
+			onReadyChange?.(true);
+			expect(sendState).toHaveBeenCalledExactlyOnceWith([
+				expect.objectContaining({ id: "pause-while-reconnecting", success: true }),
+			]);
+
+			onReadyChange?.(false);
+			await act(() => vi.advanceTimersByTimeAsync(2_000));
+			expect(heartbeatPlaybackViewer).toHaveBeenCalledWith(
+				expect.anything(),
+				"viewer-1",
+				expect.objectContaining({ positionSeconds: 51.25 }),
+			);
+			onReadyChange?.(true);
+			expect(reportPlayback).toHaveBeenCalledWith(
+				expect.anything(),
+				"episode-1",
+				51.25,
+				true,
+				120,
+			);
+			video.currentTime = 62.75;
+			fireEvent.seeked(video);
+			expect(reportPlayback).toHaveBeenLastCalledWith(
+				expect.anything(),
+				"episode-1",
+				62.75,
+				true,
+				120,
+			);
+
+			await act(async () => {
+				await applyCommands(
+					Array.from({ length: 64 }, (_, index) => ({
+						id: `pause-${index}`,
+						action: "pause" as const,
+					})),
+				);
+				pause.mockClear();
+				await applyCommands([{ id: "pause-command", action: "pause" }]);
+			});
+			expect(pause).toHaveBeenCalledOnce();
+
+			fireEvent(window, new Event("pagehide"));
+			expect(close).toHaveBeenCalled();
+			expect(endPlaybackViewer).toHaveBeenCalledWith(
+				expect.anything(),
+				"viewer-1",
+			);
+			view.unmount();
+			expect(endPlaybackViewer).toHaveBeenCalledOnce();
+		},
+	);
+
+	it("retries a remote command acknowledgment after a failed legacy heartbeat", async () => {
+		const streams = {
+			...defaultPlaybackStreams,
+			source: { Id: "source-1", mode: "direct", viewerSessionId: "viewer-1" },
+		} satisfies ReturnType<typeof playbackStreams>;
+		vi.mocked(playbackStreams).mockReturnValue(streams);
+		vi.mocked(heartbeatPlaybackViewer).mockResolvedValueOnce({
+			viewerSessionId: "viewer-1",
+			commands: [{ id: "pause-command", action: "pause" }],
+		});
+		renderEpisodePlayer({ withNext: false, initialStreams: streams });
+		await flushPlayerEffects();
+		vi
+			.mocked(heartbeatPlaybackViewer)
+			.mockRejectedValueOnce(
+				new Error("Viewer connection temporarily unavailable."),
+			);
+		const acknowledgment = expect.objectContaining({
+			commandAcks: [
+				expect.objectContaining({ id: "pause-command", success: true }),
+			],
+		});
+		await act(() => vi.advanceTimersByTimeAsync(2_000));
+		await act(() => vi.advanceTimersByTimeAsync(2_000));
+		expect(heartbeatPlaybackViewer).toHaveBeenNthCalledWith(
+			2,
+			expect.anything(),
+			"viewer-1",
+			acknowledgment,
+		);
+		expect(heartbeatPlaybackViewer).toHaveBeenNthCalledWith(
+			3,
+			expect.anything(),
+			"viewer-1",
+			acknowledgment,
+		);
+	});
+
 	it("stops terminal viewer heartbeats without a redundant teardown", async () => {
 		vi
 			.mocked(heartbeatPlaybackViewer)
@@ -1608,6 +1812,116 @@ describe("video player controls", () => {
 		expect(vi.mocked(video.load).mock.calls.length).toBe(initialLoadCalls);
 		expect(video.currentTime).toBe(37);
 		expect(refreshPlaybackAccess).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		[33.375, 32, 32],
+		[31.99, 28, 28],
+		[33.375, 0, -1],
+		[33.375, undefined, -1],
+		[33.375, 36, -1],
+		[120, 120, -1],
+		[33.375, 32, null],
+	])(
+		"selects the negotiated worker start for resume %s and worker %s",
+		async (requested, actual, expected) => {
+			vi.stubGlobal("MediaSource", expected === null ? undefined : {});
+			const supported = vi.spyOn(Hls, "isSupported").mockReturnValue(true);
+			const loadSource = vi
+				.spyOn(Hls.prototype, "loadSource")
+				.mockImplementation(() => undefined);
+			const attachMedia = vi
+				.spyOn(Hls.prototype, "attachMedia")
+				.mockImplementation(() => undefined);
+			try {
+				const streams = {
+					...defaultPlaybackStreams,
+					source: {
+						Id: "video",
+						mode: "video-transcode",
+						sessionId: "worker",
+						url: "/video.m3u8",
+						startPositionSeconds: requested,
+						actualStartPositionSeconds: actual,
+					},
+				} satisfies ReturnType<typeof playbackStreams>;
+				vi.mocked(playbackStreams).mockReturnValue(streams);
+				const { view } = renderEpisodePlayer({
+					withNext: false,
+					initialStreams: streams,
+				});
+				await flushPlayerEffects();
+				if (expected === null) expect(loadSource).not.toHaveBeenCalled();
+				else
+					expect(
+						(loadSource.mock.contexts[0] as Hls | undefined)?.config.startPosition,
+					).toBe(expected);
+
+				const video = view.container.querySelector("video")!;
+				if (expected === null)
+					expect(video.getAttribute("src")).toBe("/video.m3u8");
+				Object.defineProperty(video, "duration", { value: 120 });
+				const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+				fireEvent.loadedMetadata(video);
+				await flushPlayerEffects();
+				expect(video.currentTime).toBe(requested < 120 ? requested : 0);
+				expect(play).toHaveBeenCalledOnce();
+				view.unmount();
+			} finally {
+				attachMedia.mockRestore();
+				loadSource.mockRestore();
+				supported.mockRestore();
+				vi.unstubAllGlobals();
+			}
+		},
+	);
+
+	it("does not preload the personal resume segment for an active SyncPlay room", async () => {
+		vi.stubGlobal("MediaSource", {});
+		const supported = vi.spyOn(Hls, "isSupported").mockReturnValue(true);
+		const loadSource = vi
+			.spyOn(Hls.prototype, "loadSource")
+			.mockImplementation(() => undefined);
+		const attachMedia = vi
+			.spyOn(Hls.prototype, "attachMedia")
+			.mockImplementation(() => undefined);
+		const { fetchMock, loadInitialStreams, view } =
+			renderSyncplaySeekBarrierPlayer(false, {
+				...defaultPlaybackStreams,
+				source: {
+					Id: "video",
+					mode: "video-transcode",
+					sessionId: "worker",
+					url: "/video.m3u8",
+					startPositionSeconds: 33.375,
+					actualStartPositionSeconds: 32,
+					durationSeconds: 96,
+				},
+			});
+		try {
+			for (let attempt = 0; attempt < 8; attempt++) await flushPlayerEffects();
+			loadInitialStreams();
+			for (let attempt = 0; attempt < 8; attempt++) await flushPlayerEffects();
+			expect(loadSource).toHaveBeenCalledOnce();
+			expect(
+				(loadSource.mock.contexts[0] as Hls | undefined)?.config.startPosition,
+			).toBe(-1);
+
+			const video = view.container.querySelector("video")!;
+			Object.defineProperty(video, "duration", { value: 96 });
+			const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+			fireEvent.loadedMetadata(video);
+			await flushPlayerEffects();
+			expect(video.currentTime).toBe(45);
+			expect(play).not.toHaveBeenCalled();
+		} finally {
+			view.unmount();
+			fetchMock.mockRestore();
+			attachMedia.mockRestore();
+			loadSource.mockRestore();
+			supported.mockRestore();
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("keeps the active HLS instance alive during lease renewal", async () => {
@@ -2782,18 +3096,30 @@ describe("video player controls", () => {
 	it("keeps the active skip intro action interactive independently of controls", () => {
 		const onSkip = vi.fn();
 		const { getByRole } = render(
-			<SkipMarkerActions
-				markers={{ intro: { start: 10, end: 20 } }}
-				currentTime={12}
-				labelIntro="Skip Intro"
-				labelOutro="Skip Outro"
-				onSkip={onSkip}
-			/>,
+			<>
+				<Tooltip />
+				<SkipMarkerActions
+					markers={{ intro: { start: 10, end: 20 } }}
+					currentTime={12}
+					labelIntro="Skip intro"
+					labelOutro="Skip outro"
+					onSkip={onSkip}
+				/>
+			</>,
 		);
-		const skipButton = getByRole("button", { name: "Skip Intro" });
+		const skipButton = getByRole("button", { name: "Skip intro" });
+		expect(skipButton).toHaveAttribute("aria-keyshortcuts", "I");
+		expect(skipButton).toHaveClass("pointer-events-auto");
+
+		fireEvent.pointerOver(skipButton, { pointerType: "mouse" });
+		act(() => vi.advanceTimersByTime(350));
+		act(() => vi.advanceTimersByTime(16));
+		const tooltip = getByRole("tooltip");
+		expect(tooltip).toHaveTextContent("Skip intro");
+		expect(tooltip.querySelector("kbd")).toHaveTextContent("I");
+
 		fireEvent.click(skipButton);
 		expect(onSkip).toHaveBeenCalledOnce();
-		expect(skipButton).toHaveClass("pointer-events-auto");
 	});
 
 	it("keeps Syncplay skip markers visible for viewers without room controls", () => {
@@ -2807,7 +3133,9 @@ describe("video player controls", () => {
 				disabled
 			/>,
 		);
-		expect(getByRole("button", { name: "Skip Outro" })).toBeDisabled();
+		const skipButton = getByRole("button", { name: "Skip Outro" });
+		expect(skipButton).toBeDisabled();
+		expect(skipButton).not.toHaveAttribute("aria-keyshortcuts");
 	});
 
 	it("uses the next episode action without closing the player when Next Up is available", () => {
@@ -2880,6 +3208,29 @@ describe("video player controls", () => {
 			expect.objectContaining({ Id: "episode-2" }),
 		);
 		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("lets the viewer finish the episode after dismissing Next Up", async () => {
+		const { view, onNext, onClose } = renderEpisodePlayer();
+		await flushPlayerEffects();
+		const video = view.container.querySelector("video")!;
+		Object.defineProperties(video, {
+			duration: { configurable: true, value: 120 },
+			currentTime: { configurable: true, writable: true, value: 113.4 },
+		});
+		fireEvent.loadedMetadata(video);
+		fireEvent.timeUpdate(video);
+
+		expect(view.getByText("In 7s")).toBeInTheDocument();
+		fireEvent.click(view.getByRole("button", { name: "Keep watching" }));
+		expect(view.queryByTestId("next-up")).not.toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+
+		video.currentTime = 120;
+		fireEvent.timeUpdate(video);
+		fireEvent.ended(video);
+		expect(onNext).not.toHaveBeenCalled();
+		expect(onClose).toHaveBeenCalledOnce();
 	});
 
 	it("keeps Next Up manual when next-episode autoplay is disabled", async () => {
@@ -3152,6 +3503,19 @@ describe("video player controls", () => {
 				"\uFEFFWEBVTT\n\n1\n00:00.000 --> 00:02.000 align:start\nHello",
 			),
 		).toEqual([{ start: 0, end: 2, text: "Hello" }]);
+	});
+
+	it("renders cue markup and escaped brackets as plain subtitle text", () => {
+		const cues = parseWebVttCues(
+			"WEBVTT\n\n00:00.000 --> 00:02.000\n<i>First</i><BR />Second {\\i1}line &amp; &lt;b&gt;text&lt;/b&gt;&nbsp;<",
+		);
+		const { getByTestId } = render(
+			<CustomSubtitleCue cues={cues} time={1} style={DEFAULT_SUBTITLE_STYLE} />,
+		);
+
+		const cue = getByTestId("subtitle-cue");
+		expect(cue.textContent).toBe("First\nSecond line & <b>text</b>");
+		expect(cue.childElementCount).toBe(0);
 	});
 
 	it("does not show an ending cue at the next cue boundary", () => {

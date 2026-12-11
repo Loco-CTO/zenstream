@@ -10,7 +10,7 @@ import { MediaRow } from "@/components/home/media-row";
 import type { MediaItem } from "@/lib/media-api";
 
 vi.mock("@/components/audio/audio-player-provider", () => ({
-	useAudioPlayer: () => ({ playTrack: vi.fn() }),
+	useAudioPlayer: () => ({ playAudioItem: vi.fn() }),
 }));
 
 const items = [

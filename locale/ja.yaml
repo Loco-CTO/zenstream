@@ -163,7 +163,7 @@ lyricsUnavailable: このトラックの歌詞はありません。
 lyricsLoadFailed: 歌詞を読み込めませんでした。
 timedLyrics: タイムド歌詞
 plainLyrics: 歌詞
-resumeLyricFollow: 現在位置に戻る
+resumeLyricFollow: 現在の歌詞へ
 seekToLyric: 歌詞の位置へ移動
 newAlbums: 新しいアルバム
 recentlyPlayedAudio: 最近再生した音楽
@@ -200,7 +200,6 @@ keyboardShortcutQuality: 品質設定を開く
 keyboardShortcutSpeed: 再生速度を下げる／上げる
 keyboardShortcutSubtitleOffset: 字幕のタイミングを0.1秒調整
 keyboardShortcutSeekPosition: 先頭、割合指定、または末尾に移動
-keyboardShortcutSkipIntroOutro: イントロ／アウトロをスキップ（利用可能な場合）
 keyboardShortcutNextEpisode: 次のエピソードを再生（次のエピソード表示中）
 keyboardShortcutTimeDisplay: 経過時間／残り時間を切り替え
 keyboardShortcutHelp: ショートカット一覧を表示
@@ -232,6 +231,8 @@ searchSoon: 検索機能は近日公開予定です
 localeSaveFailed: 言語設定を保存できませんでした。
 newlyAddedOn: "{library} の新着"
 nextUp: 次に見る
+nextUpIn: "あと{seconds}秒"
+keepWatching: 視聴を続ける
 topRated: 高評価のアニメ
 topRatedOn: "{library} の高評価"
 newReleases: 新着作品
@@ -285,6 +286,8 @@ metadataLanguageSaveFailed: メタデータ言語設定を保存できません�
 playback: 再生
 subtitles: 字幕
 mediaPlaybackFailed: このメディアを再生できませんでした。
+initialVideoAutoUnavailable: 推奨画質で動画を開始できませんでした。
+retryWithDefaultQuality: 標準画質で再試行
 showElapsedTime: 経過時間を表示
 showRemainingTime: 残り時間を表示
 pictureInPicture: ピクチャー イン ピクチャー
@@ -320,6 +323,11 @@ spanish: スペイン語
 french: フランス語
 off: オフ
 autoplayNextEpisode: 次のエピソードを自動再生
+musicDataSaver: 音楽のデータセーバー
+musicDataSaverDescription: 対応サーバーで次に開始する音楽の通信量を抑えます。現在の曲には影響しません。
+musicDataSaverUnsupported: このサーバーは音楽のデータセーバーに対応していません。再生設定でオフにするか、サーバーを更新してから再試行してください。
+musicDataSaverUnconfirmed: サーバーが音楽のデータセーバーを確認できなかったため、再生を開始しませんでした。再試行するか、再生設定でオフにしてください。
+musicDataSaverFailed: 音楽のデータセーバーで再生を開始できませんでした。再試行するか、元の音質で再生するには再生設定でオフにしてください。
 autoplayBrowse: 閲覧中に自動再生
 autoplayBrowseDescription: 閲覧中にプレビューを再生します
 heroUseTrailer: ヒーローで予告編を再生
@@ -378,6 +386,14 @@ muteTrailer: 予告編をミュート
 unmuteTrailer: 予告編のミュートを解除
 sortBy: 並び順
 libraryFilters: フィルター
+filterReleaseYear: 公開年
+filterMore: その他の絞り込み
+filterApplied: 適用中の絞り込み
+filterRemove: "「{category}」の「{value}」を解除"
+filterDecade: "{year}年代"
+filterYearSince: "{year}年以降"
+filterYearThrough: "{year}年以前"
+filterYearOrder: 終了年は開始年と同じか、それ以降にしてください。
 filterGenre: ジャンル
 filterOfficialRating: 年齢区分
 filterSearchGenres: ジャンルを検索
@@ -475,6 +491,23 @@ syncplayRemoveMember: "{member} を削除"
 syncplayAlreadyInGroup: すでにアクティブな Syncplay グループに参加しています。
 syncplayMustLeaveGroup: 別のグループに参加する前に、現在の Syncplay グループを退出してください。
 syncplayHostDisconnected: ホストが切断されました。5分以内に再接続しない場合、ルームは終了します。
+syncplayStatusPaused: "ルームは一時停止中です"
+syncplayStatusHostResumes: "ホストが再生を再開できます。"
+syncplayStatusReconnecting: "SyncPlay に再接続中…"
+syncplayStatusUnreachable: "SyncPlay サーバーに接続できません"
+syncplayStatusRetrying: "自動で再接続を試みています。"
+syncplayStatusHostDisconnected: "ホストが切断されました"
+syncplayStatusWaitingForHost: "ホストの再接続を待っています。"
+syncplayStatusViewerDisconnected: "{member} が切断されました"
+syncplayStatusViewersDisconnected: "{count} 人の視聴者が切断されました"
+syncplayStatusWaitingForViewers: "視聴者が戻るのを待っています"
+syncplayStatusViewerAway: "{member} が離席しました"
+syncplayStatusBuffering: "{member} のバッファリングを待っています"
+syncplayStatusWaitingCount: "{count} 人の視聴者を待っています"
+syncplayStatusSyncing: "再生を同期中…"
+syncplayStatusReady: "再開できます"
+syncplayStatusEnded: "SyncPlay ルームは終了しました"
+syncplayStatusContinueSolo: "一人で視聴を続ける"
 syncplayParticipantReplaced: このアカウントが別のデバイスまたはタブから参加したため、Syncplayから切断されました。
 lumi: Lumi
 lumiHeading: Lumiに質問
@@ -537,6 +570,15 @@ lumiSend: メッセージを送信
 lumiSendFailed: Lumiが回答できませんでした。入力した文章は入力欄に残っています。
 
 leavingVideoPlayer: 動画プレーヤーを離れるとき
+initialVideoAutoQuality: 回線に合わせた動画の自動画質
+initialVideoAutoQualityDescription: ブラウザーが低速な回線を検知したとき、自動画質では画質を下げて再生を開始します。再生中の画質や手動で選んだ画質は変更されません。
 continueInMiniPlayer: ミニプレーヤーで再生を続ける
 stopPlayback: 再生を停止
 expandPlayer: 拡大
+
+connectionServerTitle: "ZenStreamに接続できませんでした"
+connectionServerHint: "ZenStreamサーバーが動作していることを確認して、もう一度お試しください。"
+connectionOfflineTitle: "オフラインです"
+connectionOfflineMessage: "インターネット接続を確認して、もう一度お試しください。"
+mediaNotFound: "タイトルが見つかりません"
+videoPlaybackFailedTitle: "動画を再生できませんでした"

@@ -1,5 +1,6 @@
 "use client";
 
+import { CatalogResponseError } from "@/lib/catalog";
 import {
 	useCallback,
 	useEffect,
@@ -137,6 +138,7 @@ import { rememberLastNonPlayerPath } from "@/lib/player-navigation";
 import { startCatalogEvents } from "@/lib/catalog-events";
 import { AudioPlayerProvider } from "@/components/audio/audio-player-provider";
 import { VideoPlaybackHost } from "@/components/player/video-playback-host";
+import { VideoCardPlaybackProvider } from "@/components/player/video-card-playback";
 import { AudioPlayerBar } from "@/components/audio/audio-player-bar";
 import { NativeAppBanner } from "@/components/native-app-banner";
 
@@ -224,7 +226,10 @@ export function AppShell() {
 		data: ArtistData;
 	} | null>(null);
 	const [status, setStatus] = useState<AppStatus>("checking");
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<string | Error | null>(null);
+	const errorMessage = error instanceof Error ? error.message : error;
+	const missingMedia =
+		error instanceof CatalogResponseError && error.status === 404;
 	const [errorPathname, setErrorPathname] = useState<string | null>(null);
 	const [locale, setLocale] = useState<Locale>("en");
 	const [localePreferenceLoaded, setLocalePreferenceLoaded] = useState(false);
@@ -599,9 +604,7 @@ export function AppShell() {
 				}
 				if (isCurrent()) {
 					setErrorPathname(pathname);
-					setError(
-						err instanceof Error ? err.message : "Could not load this title.",
-					);
+					setError(err instanceof Error ? err : "Could not load this title.");
 					setStatus("error");
 				}
 			} finally {
@@ -658,9 +661,7 @@ export function AppShell() {
 				if (!preserveCurrent && !controller.signal.aborted && isCurrent()) {
 					setErrorPathname(pathname);
 					setError(
-						loadError instanceof Error
-							? loadError.message
-							: "Could not load this album.",
+						loadError instanceof Error ? loadError : "Could not load this album.",
 					);
 					setStatus("error");
 				}
@@ -715,9 +716,7 @@ export function AppShell() {
 				if (!preserveCurrent && !controller.signal.aborted && isCurrent()) {
 					setErrorPathname(pathname);
 					setError(
-						loadError instanceof Error
-							? loadError.message
-							: "Could not load this artist.",
+						loadError instanceof Error ? loadError : "Could not load this artist.",
 					);
 					setStatus("error");
 				}
@@ -1226,8 +1225,8 @@ export function AppShell() {
 						<div className="min-h-screen bg-background" />
 					) : renderStatus === "bootstrap-error" ? (
 						<ErrorPanel
-							title="Could not connect to ZenStream"
-							message={error}
+							titleKey="connectionServerTitle"
+							messageKey="connectionServerHint"
 							onRetry={() => {
 								setStatus("checking");
 								setError(null);
@@ -1247,145 +1246,150 @@ export function AppShell() {
 								watchHistoryEnabled={watchHistoryLoaded ? watchHistoryEnabled : true}
 							>
 								<SyncplayProvider session={session}>
-									{pathname === "/settings" ? (
-										<HomeLayoutPreferencesProvider
-											key={`${orchestratorBaseUrl()}:${session.userId}`}
-											serverUrl={orchestratorBaseUrl()}
-											userId={session.userId}
-										>
-											<SettingsPage
-												displayName={session.username}
+									<VideoCardPlaybackProvider pathname={pathname}>
+										{pathname === "/settings" ? (
+											<HomeLayoutPreferencesProvider
+												key={`${orchestratorBaseUrl()}:${session.userId}`}
+												serverUrl={orchestratorBaseUrl()}
 												userId={session.userId}
-												session={session}
-												avatarVersion={avatarVersion}
-												onAvatarVersionChange={handleAvatarVersionChange}
-												locale={effectiveLocale}
-												onLocaleChange={handleLocaleChange}
-												metadataLanguages={metadataLanguages}
-												metadataLanguage={metadataLanguage}
-												onMetadataLanguageChange={handleMetadataLanguageChange}
-												playbackPreference={playbackPreference}
-												onPlaybackPreferenceChange={handlePlaybackPreferenceChange}
-												watchHistoryEnabled={watchHistoryEnabled}
-												onWatchHistoryChange={handleWatchHistoryChange}
-												onClearWatchHistory={handleClearWatchHistory}
-												onPlaybackPreferenceLoad={() => loadPreferences(session)}
-												onPasswordChanged={handlePasswordChanged}
-												onLogout={handleLogout}
-											/>
-										</HomeLayoutPreferencesProvider>
-									) : (
-										<div className="relative min-h-screen bg-background text-foreground">
-											<Navbar
-												displayName={session.username}
-												userId={session.userId}
-												avatarVersion={avatarVersion}
-												onLogout={handleLogout}
-												session={session}
-											/>
-											<MobileNav />
-											{routeError && (
-												<ErrorPanel
-													titleKey={
-														audioAlbumId || artistId
-															? "audioNotFound"
-															: detailId
-																? "detailLoadFailed"
-																: "libraryLoadFailed"
-													}
-													message={error}
-													onRetry={() => {
-														if (audioAlbumId) void loadAudioAlbum(session, audioAlbumId);
-														else if (artistId) void loadArtist(session, artistId);
-														else if (detailId || playId)
-															void loadDetail(session, detailId ?? playId!);
-														else void loadHome(session);
-													}}
+											>
+												<SettingsPage
+													displayName={session.username}
+													userId={session.userId}
+													session={session}
+													avatarVersion={avatarVersion}
+													onAvatarVersionChange={handleAvatarVersionChange}
+													locale={effectiveLocale}
+													onLocaleChange={handleLocaleChange}
+													metadataLanguages={metadataLanguages}
+													metadataLanguage={metadataLanguage}
+													onMetadataLanguageChange={handleMetadataLanguageChange}
+													playbackPreference={playbackPreference}
+													onPlaybackPreferenceChange={handlePlaybackPreferenceChange}
+													watchHistoryEnabled={watchHistoryEnabled}
+													onWatchHistoryChange={handleWatchHistoryChange}
+													onClearWatchHistory={handleClearWatchHistory}
+													onPlaybackPreferenceLoad={() => loadPreferences(session)}
+													onPasswordChanged={handlePasswordChanged}
+													onLogout={handleLogout}
 												/>
-											)}
+											</HomeLayoutPreferencesProvider>
+										) : (
+											<div className="relative min-h-screen bg-background text-foreground">
+												<Navbar
+													displayName={session.username}
+													userId={session.userId}
+													avatarVersion={avatarVersion}
+													onLogout={handleLogout}
+													session={session}
+												/>
+												<MobileNav />
+												{routeError && (
+													<ErrorPanel
+														titleKey={
+															missingMedia
+																? audioAlbumId || artistId
+																	? "audioNotFound"
+																	: "mediaNotFound"
+																: detailId || playId || audioAlbumId || artistId
+																	? "detailLoadFailed"
+																	: "libraryLoadFailed"
+														}
+														message={missingMedia ? null : errorMessage}
+														kind={missingMedia ? "not-found" : "server-unavailable"}
+														onRetry={() => {
+															if (audioAlbumId) void loadAudioAlbum(session, audioAlbumId);
+															else if (artistId) void loadArtist(session, artistId);
+															else if (detailId || playId)
+																void loadDetail(session, detailId ?? playId!);
+															else void loadHome(session);
+														}}
+													/>
+												)}
 
-											{renderStatus === "ready" &&
-												detailData &&
-												detailId === detailData.item.Id &&
-												!playId &&
-												(detailData.item.Type === "BoxSet" ? (
-													<CollectionPage initialData={detailData} session={session} />
-												) : (
-													<DetailPage initialData={detailData} session={session} />
-												))}
-											{renderStatus === "ready" &&
-												audioAlbumData &&
-												audioAlbumId === audioAlbumData.album.Id && (
-													<AudioAlbumPage data={audioAlbumData} session={session} />
+												{renderStatus === "ready" &&
+													detailData &&
+													detailId === detailData.item.Id &&
+													!playId &&
+													(detailData.item.Type === "BoxSet" ? (
+														<CollectionPage initialData={detailData} session={session} />
+													) : (
+														<DetailPage initialData={detailData} session={session} />
+													))}
+												{renderStatus === "ready" &&
+													audioAlbumData &&
+													audioAlbumId === audioAlbumData.album.Id && (
+														<AudioAlbumPage data={audioAlbumData} session={session} />
+													)}
+												{renderStatus === "ready" &&
+													artistRoute &&
+													artistId === artistRoute.requestedId && (
+														<ArtistPage data={artistRoute.data} session={session} />
+													)}
+												{pathname === "/library" && <LibraryPage session={session} />}
+												{pathname === "/favorites" && (
+													<FavoritesPage session={session} initialTab={listsTab} />
 												)}
-											{renderStatus === "ready" &&
-												artistRoute &&
-												artistId === artistRoute.requestedId && (
-													<ArtistPage data={artistRoute.data} session={session} />
+												{pathname === "/my-lists" && (
+													<FavoritesPage session={session} initialTab={listsTab} />
 												)}
-											{pathname === "/library" && <LibraryPage session={session} />}
-											{pathname === "/favorites" && (
-												<FavoritesPage session={session} initialTab={listsTab} />
-											)}
-											{pathname === "/my-lists" && (
-												<FavoritesPage session={session} initialTab={listsTab} />
-											)}
-											{playlistId && (
-												<PlaylistDetailPage session={session} playlistId={playlistId} />
-											)}
-											{sharedPlaylistToken && (
-												<PlaylistDetailPage
-													session={session}
-													shareToken={sharedPlaylistToken}
-												/>
-											)}
-											{pathname === "/calendar" && <CalendarPage session={session} />}
-											{pathname === "/notifications" && (
-												<NotificationsPage session={session} />
-											)}
-											{pathname === "/lumi" && <LumiPage session={session} />}
-											{pathname === "/search" && (
-												<SearchPage
-													key={searchQuery}
-													session={session}
-													query={searchQuery}
-													initialFilter={searchParams.get("type")}
-												/>
-											)}
-											{homeData &&
-												!detailId &&
-												!audioAlbumId &&
-												!artistId &&
-												pathname !== "/library" &&
-												pathname !== "/favorites" &&
-												pathname !== "/my-lists" &&
-												!playlistId &&
-												!sharedPlaylistToken &&
-												pathname !== "/calendar" &&
-												pathname !== "/notifications" &&
-												pathname !== "/lumi" &&
-												pathname !== "/search" && (
-													<HomeLayoutPreferencesProvider
-														key={`${orchestratorBaseUrl()}:${session.userId}`}
-														serverUrl={orchestratorBaseUrl()}
-														userId={session.userId}
-													>
-														<HomePage data={homeData} session={session} />
-													</HomeLayoutPreferencesProvider>
+												{playlistId && (
+													<PlaylistDetailPage session={session} playlistId={playlistId} />
 												)}
-										</div>
-									)}
-									<VideoPlaybackHost
-										playId={routeError ? null : playId}
-										data={detailData}
-										ready={renderStatus === "ready"}
-										search={currentSearch}
-										session={session}
-										fullscreenHostRef={playerFullscreenHostRef}
-										watchHistoryEnabled={watchHistoryEnabled}
-										watchHistoryLoaded={watchHistoryLoaded}
-									/>
-									<AudioPlayerBar />
+												{sharedPlaylistToken && (
+													<PlaylistDetailPage
+														session={session}
+														shareToken={sharedPlaylistToken}
+													/>
+												)}
+												{pathname === "/calendar" && <CalendarPage session={session} />}
+												{pathname === "/notifications" && (
+													<NotificationsPage session={session} />
+												)}
+												{pathname === "/lumi" && <LumiPage session={session} />}
+												{pathname === "/search" && (
+													<SearchPage
+														key={searchQuery}
+														session={session}
+														query={searchQuery}
+														initialFilter={searchParams.get("type")}
+													/>
+												)}
+												{homeData &&
+													!detailId &&
+													!audioAlbumId &&
+													!artistId &&
+													pathname !== "/library" &&
+													pathname !== "/favorites" &&
+													pathname !== "/my-lists" &&
+													!playlistId &&
+													!sharedPlaylistToken &&
+													pathname !== "/calendar" &&
+													pathname !== "/notifications" &&
+													pathname !== "/lumi" &&
+													pathname !== "/search" && (
+														<HomeLayoutPreferencesProvider
+															key={`${orchestratorBaseUrl()}:${session.userId}`}
+															serverUrl={orchestratorBaseUrl()}
+															userId={session.userId}
+														>
+															<HomePage data={homeData} session={session} />
+														</HomeLayoutPreferencesProvider>
+													)}
+											</div>
+										)}
+										<VideoPlaybackHost
+											playId={routeError ? null : playId}
+											data={detailData}
+											ready={renderStatus === "ready"}
+											search={currentSearch}
+											session={session}
+											fullscreenHostRef={playerFullscreenHostRef}
+											watchHistoryEnabled={watchHistoryEnabled}
+											watchHistoryLoaded={watchHistoryLoaded}
+										/>
+										<AudioPlayerBar enablePagePlayPause={!playId} />
+									</VideoCardPlaybackProvider>
 								</SyncplayProvider>
 							</AudioPlayerProvider>
 						</PlaybackBehaviorPreferencesProvider>

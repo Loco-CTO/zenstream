@@ -18,6 +18,7 @@ type Socket = SyncplaySocket;
 type SyncplayEvent = unknown;
 const SYNCPLAY_RECONNECT_INITIAL_MS = 500;
 const SYNCPLAY_RECONNECT_MAX_MS = 30_000;
+const SYNCPLAY_CLOCK_SAMPLE_MAX_AGE_MS = 120_000;
 class SyncplaySocket {
 	private ws: WebSocket | null = null;
 	private connecting: Promise<void> | null = null;
@@ -29,6 +30,7 @@ class SyncplaySocket {
 	private openingTimer: ReturnType<typeof setTimeout> | null = null;
 	private livenessTimer: ReturnType<typeof setInterval> | null = null;
 	private lastClockReplyAt = 0;
+	private clockProbeTimer: ReturnType<typeof setTimeout> | null = null;
 	private clockReply: {
 		sent: number;
 		callback?: (value: unknown) => void;
@@ -108,9 +110,24 @@ class SyncplaySocket {
 		ws.onopen = () => {
 			if (isCurrent()) {
 				this.clearSocketTimers();
-				this.lastClockReplyAt = Date.now();
+				let lastCheckAt = performance.now();
+				this.lastClockReplyAt = lastCheckAt;
 				this.livenessTimer = setInterval(() => {
-					if (Date.now() - this.lastClockReplyAt >= 90_000) abandon("clock timeout");
+					const now = performance.now();
+					const timerWasDelayed = now - lastCheckAt > 45_000;
+					lastCheckAt = now;
+					if (now - this.lastClockReplyAt < 90_000) return;
+
+					// A suspended tab may wake before its queued clock report runs.
+					if (timerWasDelayed) {
+						this.clockProbeTimer ??= setTimeout(
+							() => abandon("clock timeout"),
+							10_000,
+						);
+						this.fire("clock_probe");
+						return;
+					}
+					abandon("clock timeout");
 				}, 30_000);
 				this.reconnectAttempt = 0;
 				this.fire("connect");
@@ -149,7 +166,9 @@ class SyncplaySocket {
 				Number.isFinite(message.serverSentAt) &&
 				this.clockReply?.sent === message.clientSentAt
 			) {
-				this.lastClockReplyAt = Date.now();
+				this.lastClockReplyAt = performance.now();
+				if (this.clockProbeTimer !== null) clearTimeout(this.clockProbeTimer);
+				this.clockProbeTimer = null;
 				const callback = this.clockReply.callback;
 				this.clockReply = null;
 				callback?.(message);
@@ -209,7 +228,8 @@ class SyncplaySocket {
 	private clearSocketTimers() {
 		if (this.openingTimer !== null) clearTimeout(this.openingTimer);
 		if (this.livenessTimer !== null) clearInterval(this.livenessTimer);
-		this.openingTimer = this.livenessTimer = null;
+		if (this.clockProbeTimer !== null) clearTimeout(this.clockProbeTimer);
+		this.openingTimer = this.livenessTimer = this.clockProbeTimer = null;
 		this.clockReply = null;
 	}
 	disconnect() {
@@ -274,6 +294,7 @@ export type SyncplayGroup = {
 		watchingTogether?: boolean;
 		viewing: boolean;
 		loading: boolean;
+		disconnected?: boolean;
 		readyGeneration?: number;
 		role: "host" | "viewer";
 	}[];
@@ -378,6 +399,9 @@ type Context = {
 	active: SyncplayGroup | null;
 	currentMember: SyncplayGroup["members"][number] | null;
 	recoveryEpoch: number;
+	connectionInterrupted: boolean;
+	endedPlaybackItem: string | null;
+	dismissEndedPlayback: () => void;
 	create: () => Promise<void>;
 	join: (id: string) => Promise<SyncplayGroup | undefined>;
 	leave: () => Promise<void>;
@@ -401,6 +425,9 @@ const emptyContext: Context = {
 	active: null,
 	currentMember: null,
 	recoveryEpoch: 0,
+	connectionInterrupted: false,
+	endedPlaybackItem: null,
+	dismissEndedPlayback: () => undefined,
 	create: async () => undefined,
 	join: async () => undefined,
 	leave: async () => undefined,
@@ -627,6 +654,10 @@ function SyncplaySessionProvider({
 	const [groups, setGroups] = useState<SyncplayGroup[]>([]);
 	const [active, setActive] = useState<SyncplayGroup | null>(null);
 	const [recoveryEpoch, setRecoveryEpoch] = useState(0);
+	const [connectionInterrupted, setConnectionInterrupted] = useState(false);
+	const [endedPlaybackItem, setEndedPlaybackItem] = useState<string | null>(
+		null,
+	);
 	const sessionRef = useRef(session);
 	const recoveryControllerRef = useRef<AbortController | null>(null);
 	const recoveryJobRef = useRef<Promise<void> | null>(null);
@@ -647,8 +678,14 @@ function SyncplaySessionProvider({
 	const tombstonesRef = useRef(new Map<string, number>());
 	const leftGroupsRef = useRef(new Set<string>());
 	const membershipGenerationRef = useRef(0);
-	const clockOffsetRef = useRef(0);
-	const bestRttRef = useRef(Infinity);
+	const [clock] = useState(() => {
+		const initialOffset = Date.now() / 1000 - performance.now() / 1000;
+		return {
+			initialOffset,
+			serverOffset: initialOffset,
+			best: null as { rtt: number; receivedAt: number } | null,
+		};
+	});
 	const hydratedRef = useRef(false);
 	const titleCache = useRef(new Map<string, string>());
 	const announcedMediaGenerationRef = useRef<string | null>(null);
@@ -670,8 +707,8 @@ function SyncplaySessionProvider({
 	const socketOrigin = orchestratorBaseUrl();
 	const presenceSequenceRef = useRef(readPresenceSequence(currentParticipantId));
 	const serverNow = useCallback(
-		() => Date.now() / 1000 + clockOffsetRef.current,
-		[],
+		() => performance.now() / 1000 + clock.serverOffset,
+		[clock],
 	);
 	useEffect(() => {
 		sessionRef.current = session;
@@ -724,6 +761,7 @@ function SyncplaySessionProvider({
 			if (controlsUpdateRef.current?.groupId === groupId)
 				controlsUpdateRef.current = null;
 			setGroups((old) => old.filter((entry) => entry.id !== groupId));
+			setEndedPlaybackItem(current.itemId);
 			setCurrent(null);
 			syncplayDebug("stale group cleared", { groupId });
 		},
@@ -857,10 +895,13 @@ function SyncplaySessionProvider({
 			)
 				return;
 			const revision = eventRevision ?? next?.revision ?? previous?.revision ?? -1;
-			if (previous && !next)
+			if (next) setEndedPlaybackItem(null);
+			if (previous && !next) {
+				setEndedPlaybackItem(previous.itemId);
 				announceOnce(`group:${previous.id}:${revision}:ended`, () =>
 					toast.success(t("syncplayGroupEnded", { group: previous.name })),
 				);
+			}
 			if (previous && next && previous.id === next.id) {
 				if (!previous.hostDisconnectedAt && next.hostDisconnectedAt)
 					announceOnce(`group:${next.id}:${next.revision}:host-disconnected`, () =>
@@ -1085,6 +1126,7 @@ function SyncplaySessionProvider({
 	useEffect(() => {
 		let disposed = false;
 		let firstConnection = true;
+		let transportReady = false;
 		presenceQueue.resume();
 		const recover = () => {
 			if (disposed || recoveryJobRef.current) return;
@@ -1092,7 +1134,7 @@ function SyncplaySessionProvider({
 			recoveryControllerRef.current = controller;
 			const job = (async () => {
 				let attempt = 0;
-				while (!disposed && !controller.signal.aborted) {
+				while (!controller.signal.aborted) {
 					try {
 						await refreshRef.current(controller.signal);
 						if (controller.signal.aborted) return;
@@ -1112,10 +1154,13 @@ function SyncplaySessionProvider({
 						) {
 							throw new Error("Presence was not acknowledged");
 						}
-						if (!controller.signal.aborted) syncplayDebug("recovery complete");
+						if (!controller.signal.aborted) {
+							if (transportReady) setConnectionInterrupted(false);
+							syncplayDebug("recovery complete");
+						}
 						return;
 					} catch (error) {
-						if (disposed || controller.signal.aborted) return;
+						if (controller.signal.aborted) return;
 						if (!isRetryableSyncplayError(error)) {
 							syncplayDebug("recovery stopped", error);
 							return;
@@ -1151,26 +1196,44 @@ function SyncplaySessionProvider({
 		const syncClock = () => {
 			if (typeof (socket as unknown as { emit?: unknown }).emit !== "function")
 				return;
-			const sent = Date.now() / 1000;
+			const sentAt = performance.now();
 			socket.emit(
 				"syncplay:clock",
-				{ clientSentAt: sent },
+				{ clientSentAt: clock.initialOffset + sentAt / 1000 },
 				(reply?: { serverReceivedAt?: number; serverSentAt?: number }) => {
-					const received = Date.now() / 1000;
-					if (!reply?.serverReceivedAt || !reply.serverSentAt) return;
+					const receivedAt = performance.now();
+					const serverReceivedAt = reply?.serverReceivedAt;
+					const serverSentAt = reply?.serverSentAt;
+					if (
+						disposed ||
+						typeof serverReceivedAt !== "number" ||
+						typeof serverSentAt !== "number" ||
+						!Number.isFinite(serverReceivedAt) ||
+						!Number.isFinite(serverSentAt) ||
+						serverSentAt < serverReceivedAt
+					)
+						return;
 					const rtt = Math.max(
 						0,
-						received - sent - (reply.serverSentAt - reply.serverReceivedAt),
+						(receivedAt - sentAt) / 1000 - (serverSentAt - serverReceivedAt),
 					);
-					if (rtt <= bestRttRef.current) {
-						bestRttRef.current = rtt;
-						clockOffsetRef.current =
-							(reply.serverReceivedAt + reply.serverSentAt - (sent + received)) / 2;
+					// Prefer a low-latency sample, not the fastest one this tab has ever seen.
+					if (
+						!clock.best ||
+						rtt <= clock.best.rtt ||
+						receivedAt - clock.best.receivedAt >= SYNCPLAY_CLOCK_SAMPLE_MAX_AGE_MS
+					) {
+						clock.best = { rtt, receivedAt };
+						clock.serverOffset = serverSentAt + rtt / 2 - receivedAt / 1000;
 					}
 				},
 			);
 		};
+		socket.on("clock_probe", syncClock);
 		socket.on("connect", () => {
+			transportReady = true;
+			// Keep projecting the last server time until the new connection supplies a sample.
+			clock.best = null;
 			syncplayDebug("socket connected", { id: socket.id });
 			if (firstConnection && recoveryJobRef.current) {
 				firstConnection = false;
@@ -1190,6 +1253,9 @@ function SyncplaySessionProvider({
 			}),
 		);
 		socket.on<string>("disconnect", (reason) => {
+			if (disposed) return;
+			transportReady = false;
+			setConnectionInterrupted(true);
 			recoveryControllerRef.current?.abort();
 			recoveryJobRef.current = null;
 			syncplayDebug("socket disconnected", { reason });
@@ -1246,7 +1312,7 @@ function SyncplaySessionProvider({
 			socket.disconnect();
 			if (socketRef.current === socket) socketRef.current = null;
 		};
-	}, [currentParticipantId, presenceQueue, session.userId, socketOrigin]);
+	}, [clock, currentParticipantId, presenceQueue, session.userId, socketOrigin]);
 	const create = async () => {
 		if (activeRef.current || membershipActionRef.current) return;
 		membershipActionRef.current = true;
@@ -1635,6 +1701,9 @@ function SyncplaySessionProvider({
 		groups,
 		active,
 		recoveryEpoch,
+		connectionInterrupted,
+		endedPlaybackItem,
+		dismissEndedPlayback: () => setEndedPlaybackItem(null),
 		currentMember:
 			active?.members.find((member) =>
 				isCurrentParticipant(member, currentParticipantId, session.userId),

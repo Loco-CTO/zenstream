@@ -18,7 +18,7 @@ import {
 	Volume2,
 	VolumeX,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { seriesPosterImage, type MediaItem } from "@/lib/media-api";
 import {
@@ -31,14 +31,38 @@ import { formatTrackArtists } from "@/lib/music";
 
 type AudioPlayer = ReturnType<typeof useAudioPlayer>;
 
+const audioPlayerBarClassName =
+	"zenstream-audio-player-bar fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-[75] h-[5.75rem] overflow-visible border-t border-white/5 bg-[#090909]/[0.98] px-2 backdrop-blur-2xl md:bottom-0 md:h-20 md:px-4";
+
+const editableControl =
+	"input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+const spaceActivationControl =
+	"button, a[href], summary, [role='button'], [role='link'], [role='menuitem'], [role='option'], [role='tab'], [role='checkbox'], [role='radio'], [role='switch']";
+
+function activatePlaybackShortcut(
+	event: Pick<KeyboardEvent, "preventDefault" | "repeat">,
+	isLoading: boolean,
+	action: () => void,
+) {
+	event.preventDefault();
+	if (!event.repeat && !isLoading) action();
+}
+
 /** Handles keyboard shortcuts while focus is within the audio player bar. */
 function handleAudioPlayerKeyDown(
 	event: KeyboardEvent<HTMLDivElement>,
 	player: AudioPlayer,
 ) {
 	const target = event.target instanceof Element ? event.target : null;
-	if (!target || event.ctrlKey || event.metaKey || event.altKey) return;
-	if (target.closest("input, textarea, select, [contenteditable='true']"))
+	if (
+		!target ||
+		event.defaultPrevented ||
+		event.nativeEvent.isComposing ||
+		event.ctrlKey ||
+		event.metaKey ||
+		event.altKey ||
+		target.closest(editableControl)
+	)
 		return;
 
 	const key = event.key;
@@ -46,6 +70,17 @@ function handleAudioPlayerKeyDown(
 	const isNextTrackShortcut = event.shiftKey && lowerKey === "n";
 	const isPreviousTrackShortcut = event.shiftKey && lowerKey === "p";
 	if (event.shiftKey && !isNextTrackShortcut && !isPreviousTrackShortcut) return;
+
+	if (!event.shiftKey && (key === " " || lowerKey === "k")) {
+		if (!player.currentTrack) return;
+		if (key === " " && target.closest(spaceActivationControl)) return;
+		activatePlaybackShortcut(
+			event,
+			player.isLoading,
+			player.autoplayBlocked ? player.resume : player.togglePlay,
+		);
+		return;
+	}
 
 	const repeatableKeys = [
 		"ArrowLeft",
@@ -58,19 +93,12 @@ function handleAudioPlayerKeyDown(
 		"L",
 	];
 	if (event.repeat && !repeatableKeys.includes(key)) return;
-	if (key === " " && target.closest("button, a")) return;
-
 	if (isPreviousTrackShortcut || isNextTrackShortcut) {
 		if (!player.currentTrack || player.isLoading || player.queue.length <= 1)
 			return;
 		event.preventDefault();
 		if (isPreviousTrackShortcut) player.playPrevious();
 		else player.playNext();
-	} else if (key === " " || (!event.shiftKey && lowerKey === "k")) {
-		if (!player.currentTrack || player.isLoading) return;
-		event.preventDefault();
-		if (player.autoplayBlocked) player.resume();
-		else player.togglePlay();
 	} else if (key === "ArrowLeft" || (!event.shiftKey && lowerKey === "j")) {
 		const duration =
 			player.durationSeconds || player.currentTrack?.DurationSeconds || 0;
@@ -117,10 +145,104 @@ type ActionLabels = {
 	queue: string;
 };
 
-export function AudioPlayerBar() {
+export function AudioPlayerBar({
+	enablePagePlayPause = true,
+}: {
+	enablePagePlayPause?: boolean;
+}) {
 	const { t } = useI18n();
 	const player = useAudioPlayer();
-	const track = player.currentTrack;
+	const {
+		currentTrack: track,
+		pendingAudio,
+		isLoading,
+		autoplayBlocked,
+		resume,
+		togglePlay,
+	} = player;
+	const hasTrack = track !== null;
+
+	useEffect(() => {
+		if (!enablePagePlayPause || !hasTrack || pendingAudio) return;
+
+		const onPageKeyDown = (event: globalThis.KeyboardEvent) => {
+			if (
+				event.key !== " " ||
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.altKey ||
+				event.ctrlKey ||
+				event.metaKey ||
+				event.shiftKey
+			)
+				return;
+			const target =
+				event.target instanceof Element ? event.target : document.activeElement;
+			if (
+				!target ||
+				target.closest(
+					`${editableControl}, ${spaceActivationControl}, [tabindex]:not([tabindex='-1']), [role='menu'], [role='listbox'], [role='slider'], [data-video-playback-frame]`,
+				) ||
+				document.fullscreenElement ||
+				document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")
+			)
+				return;
+
+			activatePlaybackShortcut(
+				event,
+				isLoading,
+				autoplayBlocked ? resume : togglePlay,
+			);
+		};
+		document.addEventListener("keydown", onPageKeyDown);
+		return () => document.removeEventListener("keydown", onPageKeyDown);
+	}, [
+		autoplayBlocked,
+		enablePagePlayPause,
+		hasTrack,
+		isLoading,
+		pendingAudio,
+		resume,
+		togglePlay,
+	]);
+
+	if (pendingAudio) {
+		const { item, failed } = pendingAudio;
+		return (
+			<div data-testid="audio-player-bar" className={audioPlayerBarClassName}>
+				<div className="flex h-full items-center gap-3">
+					<TrackIdentity
+						track={item}
+						image={seriesPosterImage(item)}
+						artist={trackArtist(item)}
+						album={item.Album ?? ""}
+						fallback={t("queue")}
+						error={failed ? t("audioPlaybackError") : null}
+					/>
+					{failed ? (
+						<button
+							type="button"
+							className="px-2 py-1.5 text-sm hover:underline"
+							onClick={() => void player.playAudioItem(item)}
+						>
+							{t("retry")}
+						</button>
+					) : (
+						<span role="status" aria-label={t("loading")}>
+							<LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
+						</span>
+					)}
+					<button
+						type="button"
+						className="px-2 py-1.5 text-sm hover:underline"
+						onClick={player.cancelPendingAudio}
+					>
+						{t(failed ? "close" : "cancel")}
+					</button>
+				</div>
+			</div>
+		);
+	}
 	if (!track && player.queue.length === 0) return null;
 
 	const image = track ? seriesPosterImage(track) : null;
@@ -169,7 +291,7 @@ export function AudioPlayerBar() {
 			<div
 				data-testid="audio-player-bar"
 				onKeyDown={(event) => handleAudioPlayerKeyDown(event, player)}
-				className="zenstream-audio-player-bar fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-0 right-0 z-[75] h-[5.75rem] overflow-visible border-t border-white/5 bg-[#090909]/[0.98] px-2 backdrop-blur-2xl md:bottom-0 md:h-20 md:px-4"
+				className={audioPlayerBarClassName}
 			>
 				<div className="relative hidden h-full min-w-0 grid-cols-[minmax(11rem,1fr)_minmax(15rem,40rem)_minmax(11rem,1fr)] items-center gap-3 md:grid lg:gap-5">
 					<TrackIdentity
@@ -605,7 +727,7 @@ function IconButton({
 			aria-pressed={pressed || undefined}
 			onClick={onClick}
 			disabled={disabled}
-			className={`flex shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-25 ${compact ? "h-7 w-7" : primary ? "h-9 w-9 md:h-10 md:w-10" : "h-8 w-8"} ${primary ? "bg-white text-black hover:bg-violet-200" : pressed ? "text-white" : "text-neutral-500 hover:bg-white/10 hover:text-white"}`}
+			className={`flex shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-25 ${compact ? "h-7 w-7" : primary ? "h-9 w-9 md:h-10 md:w-10" : "h-8 w-8"} ${primary ? "bg-white text-black hover:bg-violet-200" : pressed ? "text-white" : "text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 hover:bg-white/10"}`}
 		>
 			{children}
 		</button>

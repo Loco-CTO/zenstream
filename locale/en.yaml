@@ -161,7 +161,7 @@ lyricsUnavailable: Lyrics are not available for this track.
 lyricsLoadFailed: Could not load lyrics.
 timedLyrics: Timed lyrics
 plainLyrics: Plain lyrics
-resumeLyricFollow: Resume follow
+resumeLyricFollow: Back to current lyric
 seekToLyric: Seek to lyric
 newAlbums: New Albums
 recentlyPlayedAudio: Recently Played Audio
@@ -198,7 +198,6 @@ keyboardShortcutQuality: Open quality options
 keyboardShortcutSpeed: Decrease or increase playback speed
 keyboardShortcutSubtitleOffset: Adjust subtitle timing by 0.1 seconds
 keyboardShortcutSeekPosition: Jump to the start, a percentage, or the end
-keyboardShortcutSkipIntroOutro: Skip an intro or outro when available
 keyboardShortcutNextEpisode: Play the next episode while Next Up is shown
 keyboardShortcutTimeDisplay: Switch elapsed and remaining time
 keyboardShortcutHelp: Show this shortcut panel
@@ -239,6 +238,8 @@ close: Close
 localeSaveFailed: Could not save your language setting.
 newlyAddedOn: "Newly Added on {library}"
 nextUp: Next Up
+nextUpIn: "In {seconds}s"
+keepWatching: Keep watching
 playNext: Play next
 stopPlaying: Stop playing
 topRated: Top Rated Anime
@@ -294,6 +295,8 @@ metadataLanguageSaveFailed: Could not save your metadata language setting.
 playback: Playback
 subtitles: Subtitles
 mediaPlaybackFailed: This media could not be played.
+initialVideoAutoUnavailable: The suggested video quality could not be started.
+retryWithDefaultQuality: Retry with default quality
 showElapsedTime: Show elapsed time
 showRemainingTime: Show remaining time
 pictureInPicture: Picture in Picture
@@ -329,6 +332,11 @@ spanish: Spanish
 french: French
 off: "Off"
 autoplayNextEpisode: Autoplay Next Episode
+musicDataSaver: Music Data Saver
+musicDataSaverDescription: Use less data for new music streams on compatible servers. The current track is unchanged.
+musicDataSaverUnsupported: This server does not support Music Data Saver. Turn it off in Playback settings or try again after updating the server.
+musicDataSaverUnconfirmed: The server did not confirm Music Data Saver. No stream was started. Try again or turn it off in Playback settings.
+musicDataSaverFailed: Music Data Saver could not start. Try again, or turn it off in Playback settings to allow Original quality.
 autoplayBrowse: Autoplay on Browse
 autoplayBrowseDescription: Play previews while browsing
 heroUseTrailer: Use trailers in hero
@@ -387,6 +395,14 @@ muteTrailer: Mute trailer
 unmuteTrailer: Unmute trailer
 sortBy: Sort by
 libraryFilters: Filters
+filterReleaseYear: Release year
+filterMore: More filters
+filterApplied: Applied filters
+filterRemove: "Remove {category}: {value}"
+filterDecade: "{year}s"
+filterYearSince: "{year} and later"
+filterYearThrough: "{year} and earlier"
+filterYearOrder: The end year must be the same as or later than the start year.
 filterGenre: Genre
 filterOfficialRating: Official rating
 filterSearchGenres: Search genres
@@ -475,6 +491,23 @@ syncplayRemoveMember: Remove {member}
 syncplayAlreadyInGroup: You already belong to an active Syncplay group.
 syncplayMustLeaveGroup: Leave your current Syncplay group before joining another.
 syncplayHostDisconnected: The host disconnected. The room will close if they do not reconnect within five minutes.
+syncplayStatusPaused: "Room paused"
+syncplayStatusHostResumes: "The host can resume playback."
+syncplayStatusReconnecting: "Reconnecting to SyncPlay…"
+syncplayStatusUnreachable: "Can’t reach the SyncPlay server"
+syncplayStatusRetrying: "Trying to reconnect automatically."
+syncplayStatusHostDisconnected: "The host disconnected"
+syncplayStatusWaitingForHost: "Waiting for the host to reconnect."
+syncplayStatusViewerDisconnected: "{member} disconnected"
+syncplayStatusViewersDisconnected: "{count} viewers disconnected"
+syncplayStatusWaitingForViewers: "Waiting for viewers to return"
+syncplayStatusViewerAway: "{member} stepped away"
+syncplayStatusBuffering: "Waiting for {member} to buffer"
+syncplayStatusWaitingCount: "Waiting for {count} viewers"
+syncplayStatusSyncing: "Syncing playback…"
+syncplayStatusReady: "Ready to resume"
+syncplayStatusEnded: "SyncPlay room ended"
+syncplayStatusContinueSolo: "Continue solo"
 syncplayParticipantReplaced: You were disconnected from Syncplay because this account joined from another device or tab.
 lumi: Lumi
 lumiHeading: Ask Lumi
@@ -537,6 +570,15 @@ lumiSend: Send message
 lumiSendFailed: Lumi could not answer. Your text is still in the composer.
 
 leavingVideoPlayer: When leaving the video player
+initialVideoAutoQuality: Network-aware Video Auto
+initialVideoAutoQualityDescription: Let Auto start video at a lower quality when your browser reports a slow connection. Does not change quality during playback or override manual choices.
 continueInMiniPlayer: Continue in mini-player
 stopPlayback: Stop playback
 expandPlayer: Expand
+
+connectionServerTitle: "Could not connect to ZenStream"
+connectionServerHint: "Check that your ZenStream server is running, then try again."
+connectionOfflineTitle: "You're offline"
+connectionOfflineMessage: "Check your internet connection and try again."
+mediaNotFound: "Title not found"
+videoPlaybackFailedTitle: "Video could not be played"

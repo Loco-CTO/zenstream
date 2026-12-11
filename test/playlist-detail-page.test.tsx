@@ -71,10 +71,6 @@ vi.mock("@/components/ui/blurhash-image", () => ({
 	MediaPlaceholder: () => <div />,
 }));
 
-vi.mock("@/components/status/error-panel", () => ({
-	ErrorPanel: ({ message }: { message: string }) => <p>{message}</p>,
-}));
-
 vi.mock("@/lib/i18n", () => ({
 	useI18n: () => ({
 		t: (key: string, values?: { count?: number; name?: string }) => {
@@ -219,14 +215,17 @@ describe("playlist detail playback", () => {
 	});
 
 	it("retries a failed page without discarding the loaded rows", async () => {
-		let onIntersect: IntersectionObserverCallback = () => {};
+		let onIntersect: IntersectionObserverCallback | null = null;
+		const observe = vi.fn();
 		vi.stubGlobal(
 			"IntersectionObserver",
 			class {
 				constructor(callback: IntersectionObserverCallback) {
 					onIntersect = callback;
 				}
-				observe() {}
+				observe(target: Element) {
+					observe(target);
+				}
 				disconnect() {}
 			},
 		);
@@ -260,12 +259,14 @@ describe("playlist detail playback", () => {
 		);
 		render(<PlaylistDetailPage session={session} playlistId={detail.id} />);
 		await screen.findByRole("button", { name: "play Track One" });
+		await waitFor(() => expect(observe).toHaveBeenCalled());
 		await act(async () =>
-			onIntersect(
+			onIntersect?.(
 				[{ isIntersecting: true } as IntersectionObserverEntry],
 				{} as IntersectionObserver,
 			),
 		);
+		expect(pageAttempts).toBe(1);
 		const retry = await screen.findByRole("button", { name: "retry" });
 		expect(
 			screen.getByRole("button", { name: "play Track One" }),

@@ -95,6 +95,29 @@ describe("error pages", () => {
 		expect(onRetry).toHaveBeenCalledTimes(1);
 	});
 
+	it("switches a load error to the offline state and keeps retry available", () => {
+		const connection = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+		const onRetry = vi.fn();
+		render(
+			<I18nProvider locale="en">
+				<ErrorPanel message="Could not connect" onRetry={onRetry} />
+			</I18nProvider>,
+		);
+
+		connection.mockReturnValue(false);
+		fireEvent(window, new Event("offline"));
+		expect(
+			screen.getByRole("heading", { name: "You're offline" }),
+		).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+		expect(onRetry).toHaveBeenCalledTimes(1);
+		connection.mockReturnValue(true);
+		fireEvent(window, new Event("online"));
+		expect(
+			screen.getByRole("heading", { name: "Could not load your library" }),
+		).toBeInTheDocument();
+	});
+
 	it("uses a restrained responsive size for long error titles", () => {
 		render(
 			<I18nProvider locale="ja">

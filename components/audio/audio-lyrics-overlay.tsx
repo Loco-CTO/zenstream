@@ -66,6 +66,7 @@ export function AudioLyricsOverlay({
 	const loadError = lyricsState.key === requestKey ? lyricsState.error : null;
 	const activeTab: OverlayTab = player.queueOpen ? "nextUp" : "lyrics";
 	const panelRef = useRef<HTMLDivElement | null>(null);
+	const expectedScrollTopRef = useRef(0);
 	const closeRef = useRef<HTMLButtonElement | null>(null);
 	const lineRefs = useRef<Array<HTMLButtonElement | HTMLDivElement | null>>([]);
 	const scrollAnimationRef = useRef<number | null>(null);
@@ -103,6 +104,16 @@ export function AudioLyricsOverlay({
 		}, 280);
 	}, [closing, onClose, open]);
 
+	const attachLyricsPanel = useCallback((panel: HTMLDivElement | null) => {
+		panelRef.current = panel;
+		expectedScrollTopRef.current = panel?.scrollTop ?? 0;
+	}, []);
+
+	const resumeFollowing = useCallback(() => {
+		expectedScrollTopRef.current = panelRef.current?.scrollTop ?? 0;
+		setFollow(true);
+	}, []);
+
 	const stopFollowing = useCallback(() => {
 		if (scrollAnimationRef.current !== null) {
 			window.cancelAnimationFrame(scrollAnimationRef.current);
@@ -110,6 +121,17 @@ export function AudioLyricsOverlay({
 		}
 		setFollow(false);
 	}, []);
+
+	const stopFollowingIfScrolled = useCallback(
+		(panel: HTMLDivElement) => {
+			const scrollTop = panel.scrollTop;
+			if (scrollTop === expectedScrollTopRef.current) return false;
+			expectedScrollTopRef.current = scrollTop;
+			stopFollowing();
+			return true;
+		},
+		[stopFollowing],
+	);
 
 	useEffect(() => {
 		if (!lyricsVisible) return;
@@ -178,7 +200,7 @@ export function AudioLyricsOverlay({
 	}, [lyrics, lyricsVisible, player.isPlaying, player.positionSeconds]);
 
 	useEffect(() => {
-		if (!follow || activeIndex < 0) return;
+		if (!lyricsVisible || !follow || activeIndex < 0) return;
 		const panel = panelRef.current;
 		const target = lineRefs.current[activeIndex];
 		if (!panel || !target || typeof window.requestAnimationFrame !== "function")
@@ -206,12 +228,16 @@ export function AudioLyricsOverlay({
 		const duration = Math.min(700, Math.max(280, Math.abs(distance) * 0.45));
 		const startedAt = window.performance.now();
 		const animate = (now: number) => {
+			// A native scroll can move the panel before its scroll event is delivered.
+			if (stopFollowingIfScrolled(panel)) return;
 			const progress = Math.min(1, (now - startedAt) / duration);
 			const eased =
 				progress < 0.5
 					? 2 * progress * progress
 					: 1 - Math.pow(-2 * progress + 2, 2) / 2;
 			panel.scrollTop = startTop + distance * eased;
+			// Read back the position because the browser may round or clamp the write.
+			expectedScrollTopRef.current = panel.scrollTop;
 			if (progress < 1) {
 				scrollAnimationRef.current = window.requestAnimationFrame(animate);
 				return;
@@ -225,7 +251,7 @@ export function AudioLyricsOverlay({
 				scrollAnimationRef.current = null;
 			}
 		};
-	}, [activeIndex, follow, panelRef]);
+	}, [activeIndex, follow, lyricsVisible, stopFollowingIfScrolled]);
 
 	const artist = trackArtist(track);
 	const albumHref = track.AlbumId
@@ -261,7 +287,7 @@ export function AudioLyricsOverlay({
 							onClick={requestClose}
 							className="rounded-full p-2 text-white/65 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
 						>
-							<ChevronDown className="h-5 w-5 text-neutral-500" />
+							<ChevronDown className="h-5 w-5 icon-muted" />
 						</button>
 					</div>
 					<nav
@@ -353,10 +379,15 @@ export function AudioLyricsOverlay({
 									setLyricsState({ key: "", lyrics: null, error: null });
 									setRetry((attempt) => attempt + 1);
 								}}
-								panelRef={panelRef}
+								onReturnToCurrentLyric={() => {
+									resumeFollowing();
+									panelRef.current?.focus({ preventScroll: true });
+								}}
+								panelRef={attachLyricsPanel}
 								player={player}
-								setFollow={setFollow}
+								resumeFollowing={resumeFollowing}
 								stopFollowing={stopFollowing}
+								stopFollowingIfScrolled={stopFollowingIfScrolled}
 							/>
 						)}
 					</section>
@@ -483,7 +514,7 @@ const NextUpPanel = memo(
 						}}
 						className="rounded p-1 text-white/30 transition hover:bg-red-400/15 hover:text-red-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
 					>
-						<X className="h-3.5 w-3.5 text-neutral-500" />
+						<X className="h-3.5 w-3.5 icon-muted" />
 					</button>
 				</div>
 			);
@@ -559,10 +590,12 @@ function LyricsPanel({
 	loadError,
 	lyrics,
 	onRetry,
+	onReturnToCurrentLyric,
 	panelRef,
 	player,
-	setFollow,
+	resumeFollowing,
 	stopFollowing,
+	stopFollowingIfScrolled,
 }: {
 	activeIndex: number;
 	follow: boolean;
@@ -571,15 +604,17 @@ function LyricsPanel({
 	loadError: string | null;
 	lyrics: AudioLyrics | null;
 	onRetry: () => void;
-	panelRef: MutableRefObject<HTMLDivElement | null>;
+	onReturnToCurrentLyric: () => void;
+	panelRef: (panel: HTMLDivElement | null) => void;
 	player: AudioPlayer;
-	setFollow: (value: boolean) => void;
+	resumeFollowing: () => void;
 	stopFollowing: () => void;
+	stopFollowingIfScrolled: (panel: HTMLDivElement) => boolean;
 }) {
 	const { t } = useI18n();
 
 	return (
-		<div className="flex h-full min-h-0 flex-col">
+		<div className="relative flex h-full min-h-0 flex-col">
 			<div
 				ref={panelRef}
 				tabIndex={0}
@@ -598,30 +633,17 @@ function LyricsPanel({
 						stopFollowing();
 					}
 				}}
-				onPointerDown={(event) => {
-					if (event.button === 0 && event.target === event.currentTarget) {
-						stopFollowing();
-					}
+				onMouseDownCapture={(event) => {
+					if (event.button === 1) stopFollowing();
 				}}
+				onScroll={(event) => stopFollowingIfScrolled(event.currentTarget)}
 				onTouchMove={stopFollowing}
 				onWheel={(event) => {
-					if (event.deltaX !== 0 || event.deltaY !== 0) stopFollowing();
+					if (!event.ctrlKey && event.deltaY !== 0) stopFollowing();
 				}}
 				aria-label={t("lyrics")}
 				className="zenstream-audio-lyrics-panel relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 py-5 [scrollbar-color:rgba(255,255,255,0.25)_transparent] md:px-5 md:py-7"
 			>
-				{lyrics?.timed && !follow && (
-					<div className="sticky top-2 z-10 flex justify-end">
-						<button
-							type="button"
-							onClick={() => setFollow(true)}
-							className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 text-xs text-white/70 backdrop-blur transition hover:border-white/30 hover:bg-black/75 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-						>
-							<LocateFixed className="h-3.5 w-3.5 text-neutral-500" />
-							{t("resumeLyricFollow")}
-						</button>
-					</div>
-				)}
 				{loading ? (
 					<div
 						role="status"
@@ -650,7 +672,7 @@ function LyricsPanel({
 						{t("lyricsUnavailable")}
 					</p>
 				) : lyrics.timed ? (
-					<div className="space-y-5 pb-8 md:space-y-7 md:pb-10">
+					<div className="space-y-5 pb-16 md:space-y-7">
 						{lyrics.lines.map((line, index) => (
 							<button
 								key={`${line.startSeconds ?? "plain"}-${index}`}
@@ -662,7 +684,7 @@ function LyricsPanel({
 								onClick={() => {
 									if (line.startSeconds === undefined) return;
 									player.seek(line.startSeconds);
-									setFollow(true);
+									resumeFollowing();
 								}}
 								aria-label={
 									line.startSeconds === undefined
@@ -685,6 +707,18 @@ function LyricsPanel({
 					</div>
 				)}
 			</div>
+			{lyrics?.timed && lyrics.lines.length > 0 && !follow && (
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-2 pt-3 pb-2">
+					<button
+						type="button"
+						onClick={onReturnToCurrentLyric}
+						className="pointer-events-auto inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-violet-100 px-4 py-2 text-center text-sm font-semibold text-violet-950 shadow-lg transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#100c10] active:bg-violet-200"
+					>
+						<LocateFixed aria-hidden="true" className="size-4 shrink-0" />
+						{t("resumeLyricFollow")}
+					</button>
+				</div>
+			)}
 		</div>
 	);
 }

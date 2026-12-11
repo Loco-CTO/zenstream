@@ -1338,6 +1338,59 @@ describe("video player controls", () => {
 		}
 	});
 
+	it.each(["confirmed", "different episode"])(
+		"checks the room before navigating after a stalled Next Episode (%s)",
+		async (result) => {
+			const stalled = new Response("");
+			const readBody = vi
+				.spyOn(stalled, "json")
+				.mockImplementation(() => new Promise(() => undefined));
+			const test = renderSyncplayEpisodePlayer(stalled);
+			const fetch = test.fetchMock.getMockImplementation()!;
+			const snapshot = vi.fn(
+				() =>
+					new Response(
+						JSON.stringify({
+							...test.active,
+							itemId: result === "confirmed" ? test.next.Id : "episode-3",
+							revision: 2,
+							mediaGeneration: 1,
+							timelineRevision: 2,
+							playing: false,
+							resumeWhenReady: true,
+						}),
+					),
+			);
+			test.fetchMock.mockImplementation((input, init) =>
+				String(input).endsWith("/api/syncplay/groups/group")
+					? Promise.resolve(snapshot())
+					: fetch(input, init),
+			);
+			for (let attempt = 0; attempt < 12; attempt += 1) await flushPlayerEffects();
+			const video = test.view.container.querySelector("video")!;
+			fireEvent.ended(video);
+			fireEvent.ended(video);
+			await flushPlayerEffects();
+			expect(readBody).toHaveBeenCalledOnce();
+			expect(test.onNext).not.toHaveBeenCalled();
+
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(8_000);
+			});
+
+			expect(snapshot).toHaveBeenCalledOnce();
+			expect(test.commandBodies).toHaveLength(1);
+			const warning = test.view.queryByText("Could not update Syncplay playback.");
+			if (result === "confirmed") {
+				expect(test.onNext).toHaveBeenCalledExactlyOnceWith(test.next);
+				expect(warning).not.toBeInTheDocument();
+			} else {
+				expect(test.onNext).not.toHaveBeenCalled();
+				expect(warning).toBeInTheDocument();
+			}
+		},
+	);
+
 	it("tears down the old Syncplay source only after the media command succeeds", async () => {
 		let resolveCommand!: (response: Response) => void;
 		const commandResponse = new Promise<Response>((resolve) => {
@@ -3201,6 +3254,39 @@ describe("video player controls", () => {
 			expect.objectContaining({ Id: "episode-2" }),
 		);
 		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("draws Next Up progress between time updates and follows a paused seek", async () => {
+		const { view } = renderEpisodePlayer();
+		await flushPlayerEffects();
+		const video = view.container.querySelector("video")!;
+		let paused = false;
+		Object.defineProperties(video, {
+			duration: { configurable: true, value: 120 },
+			currentTime: { configurable: true, writable: true, value: 113.75 },
+			paused: { configurable: true, get: () => paused },
+		});
+		fireEvent.loadedMetadata(video);
+		fireEvent.timeUpdate(video);
+
+		const progress = view.getByTestId("next-up-progress");
+		expect(progress).toHaveStyle({ transform: "scaleX(0.625)" });
+		expect(view.getByText("In 7s")).toBeInTheDocument();
+
+		video.currentTime = 114.25;
+		act(() => vi.advanceTimersToNextFrame());
+		expect(progress).toHaveStyle({ transform: "scaleX(0.575)" });
+		expect(view.getByText("In 7s")).toBeInTheDocument();
+
+		paused = true;
+		fireEvent.pause(video);
+		act(() => vi.advanceTimersToNextFrame());
+		expect(progress).toHaveStyle({ transform: "scaleX(0.575)" });
+
+		video.currentTime = 117.5;
+		fireEvent.timeUpdate(video);
+		expect(progress).toHaveStyle({ transform: "scaleX(0.25)" });
+		expect(view.getByText("In 3s")).toBeInTheDocument();
 	});
 
 	it("lets the viewer finish the episode after dismissing Next Up", async () => {

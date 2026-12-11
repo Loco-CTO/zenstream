@@ -17,6 +17,7 @@ import {
 	Square,
 	Volume2,
 	VolumeX,
+	X,
 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
@@ -129,6 +130,8 @@ type TransportLabels = {
 	loopSingle: string;
 	previous: string;
 	play: string;
+	loading: string;
+	cancel: string;
 	pause: string;
 	resume: string;
 	next: string;
@@ -206,8 +209,8 @@ export function AudioPlayerBar({
 		togglePlay,
 	]);
 
-	if (pendingAudio) {
-		const { item, failed } = pendingAudio;
+	if (pendingAudio?.failed) {
+		const { item } = pendingAudio;
 		return (
 			<div data-testid="audio-player-bar" className={audioPlayerBarClassName}>
 				<div className="flex h-full items-center gap-3">
@@ -217,41 +220,37 @@ export function AudioPlayerBar({
 						artist={trackArtist(item)}
 						album={item.Album ?? ""}
 						fallback={t("queue")}
-						error={failed ? t("audioPlaybackError") : null}
+						error={t("audioPlaybackError")}
 					/>
-					{failed ? (
-						<button
-							type="button"
-							className="px-2 py-1.5 text-sm hover:underline"
-							onClick={() => void player.playAudioItem(item)}
-						>
-							{t("retry")}
-						</button>
-					) : (
-						<span role="status" aria-label={t("loading")}>
-							<LoaderCircle aria-hidden="true" className="h-5 w-5 animate-spin" />
-						</span>
-					)}
+					<button
+						type="button"
+						className="px-2 py-1.5 text-sm hover:underline"
+						onClick={() => void player.playAudioItem(item)}
+					>
+						{t("retry")}
+					</button>
 					<button
 						type="button"
 						className="px-2 py-1.5 text-sm hover:underline"
 						onClick={player.cancelPendingAudio}
 					>
-						{t(failed ? "close" : "cancel")}
+						{t("close")}
 					</button>
 				</div>
 			</div>
 		);
 	}
-	if (!track && player.queue.length === 0) return null;
+	const displayItem = pendingAudio?.item ?? track;
+	if (!displayItem && player.queue.length === 0) return null;
 
-	const image = track ? seriesPosterImage(track) : null;
-	const duration = player.durationSeconds || track?.DurationSeconds || 0;
-	const position = duration
-		? Math.min(duration, Math.max(0, player.positionSeconds))
-		: 0;
-	const artist = trackArtist(track);
-	const album = track?.Album ?? "";
+	const image = displayItem ? seriesPosterImage(displayItem) : null;
+	const preparing = Boolean(pendingAudio) || isLoading;
+	const duration = preparing
+		? 0
+		: player.durationSeconds || track?.DurationSeconds || 0;
+	const position = preparing ? null : Math.max(0, player.positionSeconds);
+	const artist = trackArtist(displayItem);
+	const album = displayItem?.Album ?? "";
 	const transportLabels: TransportLabels = {
 		shuffle: t("shuffle"),
 		loopOff: t("loopOff"),
@@ -259,6 +258,8 @@ export function AudioPlayerBar({
 		loopSingle: t("loopSingle"),
 		previous: t("previous"),
 		play: t("play"),
+		loading: t("loading"),
+		cancel: t("cancel"),
 		pause: t("pause"),
 		resume: t("resumeAudio"),
 		next: t("next"),
@@ -276,7 +277,7 @@ export function AudioPlayerBar({
 
 	return (
 		<>
-			{track && (
+			{track && !pendingAudio && (
 				<AudioLyricsOverlay
 					key={track.Id}
 					track={track}
@@ -290,22 +291,35 @@ export function AudioPlayerBar({
 
 			<div
 				data-testid="audio-player-bar"
-				onKeyDown={(event) => handleAudioPlayerKeyDown(event, player)}
+				onKeyDown={
+					pendingAudio
+						? undefined
+						: (event) => handleAudioPlayerKeyDown(event, player)
+				}
 				className={audioPlayerBarClassName}
 			>
+				{preparing && (
+					<span
+						role="status"
+						aria-label={transportLabels.loading}
+						className="sr-only"
+					>
+						{transportLabels.loading}
+					</span>
+				)}
 				<div className="relative hidden h-full min-w-0 grid-cols-[minmax(11rem,1fr)_minmax(15rem,40rem)_minmax(11rem,1fr)] items-center gap-3 md:grid lg:gap-5">
 					<TrackIdentity
-						track={track}
+						track={displayItem}
 						image={image}
 						artist={artist}
 						album={album}
 						fallback={t("queue")}
-						error={player.error}
+						error={pendingAudio ? null : player.error}
 					/>
 					<div className="flex min-w-0 flex-col justify-center gap-1">
 						<TransportControls
 							player={player}
-							track={track}
+							track={displayItem}
 							labels={transportLabels}
 							includeShuffle
 							includeLoop
@@ -325,17 +339,17 @@ export function AudioPlayerBar({
 				<div className="relative flex h-full min-w-0 flex-col gap-1 py-1.5 md:hidden">
 					<div className="flex min-h-0 flex-1 items-center gap-2">
 						<TrackIdentity
-							track={track}
+							track={displayItem}
 							image={image}
 							artist={artist}
 							album={album}
 							fallback={t("queue")}
-							error={player.error}
+							error={pendingAudio ? null : player.error}
 							compact
 						/>
 						<TransportControls
 							player={player}
-							track={track}
+							track={displayItem}
 							labels={transportLabels}
 							includeShuffle
 							includeLoop
@@ -473,24 +487,32 @@ function TransportControls({
 	includeLoop?: boolean;
 	compact?: boolean;
 }) {
-	const playLabel = player.isPlaying
-		? labels.pause
-		: player.autoplayBlocked
-			? labels.resume
-			: labels.play;
-	const disabled = !player.currentTrack || player.isLoading;
+	const pending = Boolean(player.pendingAudio);
+	const loading = pending || player.isLoading;
+	const playLabel = loading
+		? labels.loading
+		: player.isPlaying
+			? labels.pause
+			: player.autoplayBlocked
+				? labels.resume
+				: labels.play;
+	const disabled = !player.currentTrack || loading;
 
 	return (
 		<div
 			className={`flex items-center justify-center ${compact ? "gap-0" : "gap-1.5 lg:gap-3"}`}
 		>
 			<IconButton
-				label={labels.stop}
-				onClick={player.stop}
-				disabled={!player.currentTrack}
+				label={pending ? labels.cancel : labels.stop}
+				onClick={pending ? player.cancelPendingAudio : player.stop}
+				disabled={!pending && !player.currentTrack}
 				compact={compact}
 			>
-				<Square className="h-3.5 w-3.5 fill-current" />
+				{pending ? (
+					<X className="h-4 w-4" />
+				) : (
+					<Square className="h-3.5 w-3.5 fill-current" />
+				)}
 			</IconButton>
 			{includeShuffle && (
 				<IconButton
@@ -519,8 +541,11 @@ function TransportControls({
 				disabled={disabled}
 				compact={compact}
 			>
-				{player.isLoading ? (
-					<LoaderCircle className="h-4 w-4 animate-spin" />
+				{loading ? (
+					<LoaderCircle
+						aria-hidden="true"
+						className="h-4 w-4 motion-safe:animate-spin"
+					/>
 				) : player.isPlaying ? (
 					<Pause className="h-4 w-4" />
 				) : (
@@ -564,6 +589,7 @@ function TransportControls({
 						track.UserData?.IsFavorite ? labels.removeFavorite : labels.addFavorite
 					}
 					onClick={() => void player.toggleFavorite()}
+					disabled={pending}
 					pressed={Boolean(track.UserData?.IsFavorite)}
 					compact={compact}
 				>
@@ -584,26 +610,27 @@ function SeekControl({
 	label,
 	compact = false,
 }: {
-	position: number;
+	position: number | null;
 	duration: number;
 	onSeek: (position: number) => void;
 	label: string;
 	compact?: boolean;
 }) {
+	const value = duration ? Math.min(duration, position ?? 0) : 0;
 	return (
 		<div
 			className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center ${compact ? "gap-1" : "gap-2"}`}
 		>
 			<span
-				className={`${compact ? "text-[9px]" : "text-[10px]"} tabular-nums text-white/45`}
+				className={`${compact ? "text-[9px]" : "text-[10px]"} min-w-[4ch] tabular-nums text-white/45`}
 			>
-				{formatTime(position)}
+				{position === null ? "--" : formatTime(duration ? value : position)}
 			</span>
 			<div className="relative flex h-4 min-w-0 items-center">
 				<div className="pointer-events-none absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/20">
 					<div
 						className="h-full rounded-full bg-white/85 transition-[width] duration-150"
-						style={{ width: `${duration ? (position / duration) * 100 : 0}%` }}
+						style={{ width: `${duration ? (value / duration) * 100 : 0}%` }}
 					/>
 				</div>
 				<input
@@ -612,7 +639,7 @@ function SeekControl({
 					min={0}
 					max={Math.max(duration, 0.1)}
 					step={0.1}
-					value={position}
+					value={value}
 					disabled={!duration}
 					onChange={(event) => onSeek(Number(event.target.value))}
 					aria-label={label}
@@ -620,9 +647,9 @@ function SeekControl({
 				/>
 			</div>
 			<span
-				className={`${compact ? "text-[9px]" : "text-[10px]"} tabular-nums text-white/45`}
+				className={`${compact ? "text-[9px]" : "text-[10px]"} min-w-[4ch] tabular-nums text-white/45`}
 			>
-				{formatTime(duration)}
+				{duration ? formatTime(duration) : "--"}
 			</span>
 		</div>
 	);
@@ -643,6 +670,7 @@ function ActionControls({
 		>
 			<IconButton
 				label={labels.lyrics}
+				disabled={Boolean(player.pendingAudio)}
 				onClick={() => {
 					if (player.lyricsOpen && !player.queueOpen) {
 						player.setLyricsOpen(false);
@@ -658,6 +686,7 @@ function ActionControls({
 			</IconButton>
 			<IconButton
 				label={labels.queue}
+				disabled={Boolean(player.pendingAudio)}
 				onClick={() => {
 					if (player.queueOpen && player.lyricsOpen) {
 						player.setQueueOpen(false);

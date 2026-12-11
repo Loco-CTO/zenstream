@@ -484,6 +484,8 @@ syncplaySettingsFailed: Could not update Syncplay settings.
 syncplayViewerControlsEnabled: Viewer controls were enabled for everyone.
 syncplayViewerControlsDisabled: Viewer controls were disabled for everyone.
 syncplayPlaybackFailed: Could not update Syncplay playback.
+syncplayResuming: Resuming SyncPlay playback…
+syncplayPausing: Pausing SyncPlay playback…
 syncplayPresenceFailed: Could not update Syncplay readiness.
 syncplayRemoveMember: Remove {member}
 syncplayAlreadyInGroup: You already belong to an active Syncplay group.

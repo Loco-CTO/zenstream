@@ -330,6 +330,70 @@ type Command = {
 	position: number;
 	playing: boolean;
 };
+type PlaybackAction = "play" | "pause";
+type PendingCommand = {
+	command: Command;
+	groupId: string;
+	itemId: string | null;
+	mediaGeneration: number | undefined;
+	membershipGeneration: number;
+	promise: Promise<void>;
+};
+
+function playbackCommandReachedRoom(
+	command: Command,
+	before: SyncplayGroup,
+	room: SyncplayGroup | null,
+): boolean {
+	if (
+		!room ||
+		room.id !== before.id ||
+		(room.timelineRevision ?? room.revision) <=
+			(before.timelineRevision ?? before.revision)
+	)
+		return false;
+
+	if (command.action === "media") {
+		return (
+			room.itemId === command.itemId &&
+			before.mediaGeneration != null &&
+			room.mediaGeneration === before.mediaGeneration + 1
+		);
+	}
+
+	if (
+		room.itemId !== (command.itemId ?? before.itemId) ||
+		room.mediaGeneration !== before.mediaGeneration
+	)
+		return false;
+
+	const atRequestedPosition =
+		(room.anchorPosition ?? room.position) === command.position;
+	if (command.action === "seek") {
+		return (
+			atRequestedPosition &&
+			(room.pauseReason === "seek" ||
+				room.playing === command.playing ||
+				(command.playing && room.resumeWhenReady))
+		);
+	}
+	if (command.action === "play") {
+		return (
+			atRequestedPosition &&
+			(room.playing ||
+				room.playbackState === "playing" ||
+				(room.resumeWhenReady && room.pauseReason === "readiness"))
+		);
+	}
+	return (
+		command.action === "pause" &&
+		!room.playing &&
+		room.playbackState !== "playing" &&
+		!room.resumeWhenReady &&
+		(room.pauseReason == null || room.pauseReason === "command")
+	);
+}
+
 type Context = {
 	groups: SyncplayGroup[];
 	active: SyncplayGroup | null;
@@ -346,6 +410,7 @@ type Context = {
 	removeMember: (userId: string) => Promise<void>;
 	setWatchingTogether: (value: boolean) => Promise<void>;
 	command: (value: Command) => Promise<void>;
+	pendingPlaybackAction: PlaybackAction | null;
 	presence: (
 		viewing: boolean,
 		loading: boolean,
@@ -371,6 +436,7 @@ const emptyContext: Context = {
 	removeMember: async () => undefined,
 	setWatchingTogether: async () => undefined,
 	command: async () => undefined,
+	pendingPlaybackAction: null,
 	presence: async () => "superseded",
 	canControl: false,
 	serverNow: () => Date.now() / 1000,
@@ -599,6 +665,10 @@ function SyncplaySessionProvider({
 	const activeRef = useRef<SyncplayGroup | null>(null);
 	const socketRef = useRef<Socket | null>(null);
 	const commandChainRef = useRef(Promise.resolve());
+	const pendingCommandRef = useRef<PendingCommand | null>(null);
+	const [pendingPlayback, setPendingPlayback] = useState<PendingCommand | null>(
+		null,
+	);
 	const latestSeekRef = useRef(0);
 	const lastPresenceRef = useRef<SyncplayPresenceReport | null>(null);
 	const replayPresenceRef = useRef<
@@ -1431,6 +1501,23 @@ function SyncplaySessionProvider({
 		const group = activeRef.current;
 		if (!group) return Promise.resolve();
 		const itemId = value.itemId ?? group.itemId;
+		const playbackAction =
+			value.action === "play" || value.action === "pause" ? value.action : null;
+		const membershipGeneration = membershipGenerationRef.current;
+		const pending = pendingCommandRef.current;
+		if (
+			pending?.command.action === value.action &&
+			pending.groupId === group.id &&
+			pending.itemId === itemId &&
+			pending.membershipGeneration === membershipGeneration &&
+			(value.action === "media" ||
+				pending.mediaGeneration === group.mediaGeneration) &&
+			(playbackAction ||
+				(pending.command.position === value.position &&
+					pending.command.playing === value.playing))
+		) {
+			return pending.promise;
+		}
 		const shouldAnnounce =
 			itemId &&
 			(session.userId === group.hostUserId || value.action === "media") &&
@@ -1444,20 +1531,34 @@ function SyncplaySessionProvider({
 		}
 		const groupId = group.id;
 		const seekVersion = value.action === "seek" ? ++latestSeekRef.current : null;
+		const seekSuperseded = () =>
+			seekVersion != null && seekVersion !== latestSeekRef.current;
+		const sameMembership = () =>
+			membershipGenerationRef.current === membershipGeneration &&
+			activeRef.current?.id === groupId;
 		const run = async () => {
 			syncplayDebug("command queued", { groupId, value, seekVersion });
 			// Arrow-key seeks can arrive faster than a round trip. Older queued
 			// seeks are obsolete, so only send the destination the user settled on.
-			if (seekVersion != null && seekVersion !== latestSeekRef.current) return;
+			if (seekSuperseded()) return;
 			const current = activeRef.current;
-			if (!current || current.id !== groupId) return;
+			if (
+				!current ||
+				!sameMembership() ||
+				(value.action !== "media" &&
+					current.mediaGeneration !== group.mediaGeneration)
+			)
+				return;
 			const id = operationId();
-			const send = (revision: number) =>
-				call(session, `groups/${groupId}/command`, "POST", {
+			let sentFrom = current;
+			const send = (state: SyncplayGroup) => {
+				sentFrom = state;
+				return call(session, `groups/${groupId}/command`, "POST", {
 					...value,
-					expectedRevision: revision,
+					expectedRevision: state.revision,
 					operationId: id,
 				}) as Promise<SyncplayGroup>;
+			};
 			try {
 				try {
 					syncplayDebug("command send", {
@@ -1466,7 +1567,7 @@ function SyncplaySessionProvider({
 						operationId: id,
 						value,
 					});
-					adopt(await send(current.revision), true);
+					adopt(await send(current), true);
 				} catch (error) {
 					if (!(error instanceof SyncplayRequestError) || error.status !== 409)
 						throw error;
@@ -1479,7 +1580,7 @@ function SyncplaySessionProvider({
 					});
 					adopt(latest);
 					try {
-						adopt(await send(latest.revision), true);
+						adopt(await send(latest), true);
 					} catch (retryError) {
 						if (
 							!(retryError instanceof SyncplayRequestError) ||
@@ -1495,13 +1596,57 @@ function SyncplaySessionProvider({
 					clearStaleGroup(groupId);
 					return;
 				}
+				if (error instanceof DOMException && error.name === "TimeoutError") {
+					// The room may have applied the command before the HTTP body stalled.
+					const reachedRoom = () =>
+						playbackCommandReachedRoom(value, sentFrom, activeRef.current);
+					if (!sameMembership()) throw error;
+					if (seekSuperseded()) return;
+					if (reachedRoom()) return;
+					try {
+						const snapshot = (await call(
+							session,
+							`groups/${groupId}`,
+						)) as SyncplayGroup;
+						if (sameMembership()) adopt(snapshot);
+					} catch (snapshotError) {
+						if (!sameMembership()) throw error;
+						if (seekSuperseded()) return;
+						if (isTerminalSyncplayError(snapshotError)) {
+							clearStaleGroup(groupId);
+							return;
+						}
+					}
+					if (!sameMembership()) throw error;
+					if (seekSuperseded() || reachedRoom()) return;
+				}
 				syncplayDebug("command failed", { groupId, value, error });
 				toast.error(t("syncplayPlaybackFailed"));
 				throw error;
 			}
 		};
-		const next = commandChainRef.current.catch(() => undefined).then(run);
+		const next = commandChainRef.current
+			.catch(() => undefined)
+			.then(run)
+			.finally(() => {
+				if (pendingCommandRef.current?.promise === next)
+					pendingCommandRef.current = null;
+				if (playbackAction)
+					setPendingPlayback((pending) =>
+						pending?.promise === next ? null : pending,
+					);
+			});
 		commandChainRef.current = next;
+		const nextPending: PendingCommand = {
+			command: value,
+			groupId,
+			itemId,
+			mediaGeneration: group.mediaGeneration,
+			membershipGeneration,
+			promise: next,
+		};
+		pendingCommandRef.current = nextPending;
+		if (playbackAction) setPendingPlayback(nextPending);
 		return next;
 	};
 	const presence = useCallback(
@@ -1552,7 +1697,7 @@ function SyncplaySessionProvider({
 			replayPresenceRef.current = async () => undefined;
 		};
 	}, [presence]);
-	const value = {
+	const value: Context = {
 		groups,
 		active,
 		recoveryEpoch,
@@ -1571,6 +1716,16 @@ function SyncplaySessionProvider({
 		removeMember,
 		setWatchingTogether,
 		command,
+		pendingPlaybackAction:
+			pendingPlayback &&
+			active &&
+			pendingPlayback.groupId === active.id &&
+			pendingPlayback.itemId === active.itemId &&
+			pendingPlayback.mediaGeneration === active.mediaGeneration &&
+			(pendingPlayback.command.action === "play" ||
+				pendingPlayback.command.action === "pause")
+				? pendingPlayback.command.action
+				: null,
 		presence,
 		canControl: Boolean(
 			active &&

@@ -6,10 +6,12 @@ import { startHlsViewerControl } from "@/lib/hls-viewer-control";
 import {
 	useCallback,
 	useEffect,
+	useEffectEvent,
 	useLayoutEffect,
 	useRef,
 	useState,
 	useSyncExternalStore,
+	type RefObject,
 } from "react";
 import Hls from "hls.js";
 import Image from "next/image";
@@ -686,9 +688,7 @@ export function VideoPlayer({
 	const toolbarRef = useRef<HTMLDivElement>(null);
 	const keyboardHelpCloseButtonRef = useRef<HTMLButtonElement>(null);
 	const keyboardHelpWasOpenRef = useRef(false);
-	const lastSubtitleRef = useRef(
-		initialSubtitleStreamIndex == null ? "" : String(initialSubtitleStreamIndex),
-	);
+	const lastSubtitleRef = useRef<{ itemId: string; value: string }>(null);
 	const hlsRef = useRef<Hls | null>(null);
 	const handledViewerCommandsRef = useRef(new Set<string>());
 	const viewerCommandAcksRef = useRef<ViewerCommandAck[]>([]);
@@ -795,22 +795,21 @@ export function VideoPlayer({
 	const [audio, setAudio] = useState(
 		initialAudioStreamId == null ? "" : String(initialAudioStreamId),
 	);
-	const [subtitle, setSubtitle] = useState(
-		initialSubtitleStreamIndex == null ? "" : String(initialSubtitleStreamIndex),
-	);
+	const [subtitleSelection, setSubtitleSelection] = useState<{
+		itemId: string;
+		value: string;
+	}>();
+	const initialSubtitle =
+		initialSubtitleStreamIndex == null ? "" : String(initialSubtitleStreamIndex);
+	// A choice from the player takes precedence over a late playback response.
+	const subtitle =
+		subtitleSelection?.itemId === item.Id
+			? subtitleSelection.value
+			: initialSubtitle;
 	const [subtitleCueData, setSubtitleCueData] = useState<{
-		track: string;
+		url: string;
 		cues: SubtitleCue[];
 	}>();
-	const [nativeSubtitleVttData, setNativeSubtitleVttData] = useState<{
-		url: string;
-		text: string;
-	} | null>(null);
-	const [nativeSubtitleBlob, setNativeSubtitleBlob] = useState<{
-		url: string;
-		source: string;
-	} | null>(null);
-	const nativeSubtitleObjectUrlRef = useRef<string | null>(null);
 	const [offset, setOffset] = useState(0);
 	const [currentTime, setCurrentTime] = useState(0);
 	const [duration, setDuration] = useState(0);
@@ -980,16 +979,10 @@ export function VideoPlayer({
 	const selectedSubtitleStream = info?.subtitles.find(
 		(stream) => subtitle !== "" && stream.Index === Number(subtitle),
 	);
-	const nativeSubtitleTrackUrl =
-		style.renderer === "native" && subtitle && info?.source
+	const subtitleTrackUrl =
+		subtitle && info?.source
 			? subtitleUrl(session, item.Id, info.source, Number(subtitle))
 			: "";
-	const nativeSubtitleTrackSrc =
-		nativeSubtitleTrackUrl &&
-		nativeSubtitleVttData?.url === nativeSubtitleTrackUrl &&
-		nativeSubtitleBlob?.url === nativeSubtitleTrackUrl
-			? nativeSubtitleBlob.source
-			: nativeSubtitleTrackUrl;
 	const cancelPlaybackSource = useCallback(
 		async (source: MediaSource | undefined, reason: string) => {
 			if (!source) return;
@@ -2058,12 +2051,6 @@ export function VideoPlayer({
 						? (next.audio.find((track) => track.IsDefault) ?? next.audio[0])
 						: next.audio.find((track) => track.Index === initialAudioStreamId);
 				setAudio(initialAudio?.Index != null ? String(initialAudio.Index) : "");
-				const initialSubtitle =
-					initialSubtitleStreamIndex == null
-						? ""
-						: String(initialSubtitleStreamIndex);
-				setSubtitle(initialSubtitle);
-				lastSubtitleRef.current = initialSubtitle;
 			})
 			.catch((error) => {
 				if (!active) return;
@@ -2082,7 +2069,6 @@ export function VideoPlayer({
 		item.Id,
 		session,
 		initialAudioStreamId,
-		initialSubtitleStreamIndex,
 		initialStreams,
 		initialStartupAttempt,
 		deferPlaybackNegotiation,
@@ -2632,9 +2618,9 @@ export function VideoPlayer({
 	}, [volume]);
 
 	useEffect(() => {
-		if (!nativeSubtitleTrackUrl) return;
+		if (style.renderer !== "overlay" || !subtitleTrackUrl) return;
 		const controller = new AbortController();
-		void fetch(nativeSubtitleTrackUrl, {
+		void fetch(subtitleTrackUrl, {
 			cache: "no-store",
 			credentials: "include",
 			signal: controller.signal,
@@ -2643,162 +2629,14 @@ export function VideoPlayer({
 				if (!response.ok) throw new Error("Subtitle request failed.");
 				const text = await response.text();
 				if (!controller.signal.aborted)
-					setNativeSubtitleVttData({ url: nativeSubtitleTrackUrl, text });
+					setSubtitleCueData({ url: subtitleTrackUrl, cues: parseWebVttCues(text) });
 			})
 			.catch(() => {
-				if (!controller.signal.aborted) setNativeSubtitleVttData(null);
-			});
-		return () => controller.abort();
-	}, [nativeSubtitleTrackUrl]);
-
-	useEffect(() => {
-		const video = videoRef.current;
-		const vttData = nativeSubtitleVttData;
-		if (
-			!video ||
-			!nativeSubtitleTrackUrl ||
-			vttData?.url !== nativeSubtitleTrackUrl
-		)
-			return;
-		let activeBlobUrl: string | null = null;
-		const updateTrackSource = () => {
-			const videoHeight = nativeSubtitleViewportHeight(video);
-			const spacedVtt = nativeSubtitleVttWithBottomSpacing(
-				vttData.text,
-				videoHeight,
-				minimized ? Math.min(12, style.bottomSpacing) : style.bottomSpacing,
-				style.textScale,
-				minimized
-					? Math.min(
-							36,
-							Math.max(
-								10,
-								(nativeSubtitleViewportHeight(video) * style.textScale) / 2000,
-							),
-						) * 1.15
-					: undefined,
-			);
-			const nextBlobUrl = URL.createObjectURL(
-				new Blob([spacedVtt], { type: "text/vtt" }),
-			);
-			const previousBlobUrl = activeBlobUrl;
-			activeBlobUrl = nextBlobUrl;
-			nativeSubtitleObjectUrlRef.current = nextBlobUrl;
-			setNativeSubtitleBlob({
-				url: nativeSubtitleTrackUrl,
-				source: nextBlobUrl,
-			});
-			if (previousBlobUrl)
-				window.requestAnimationFrame(() => URL.revokeObjectURL(previousBlobUrl));
-		};
-		updateTrackSource();
-		video.addEventListener("loadedmetadata", updateTrackSource);
-		window.addEventListener("resize", updateTrackSource);
-		document.addEventListener("fullscreenchange", updateTrackSource);
-		const resizeObserver =
-			typeof ResizeObserver === "undefined"
-				? null
-				: new ResizeObserver(updateTrackSource);
-		resizeObserver?.observe(video);
-		return () => {
-			video.removeEventListener("loadedmetadata", updateTrackSource);
-			window.removeEventListener("resize", updateTrackSource);
-			document.removeEventListener("fullscreenchange", updateTrackSource);
-			resizeObserver?.disconnect();
-			if (activeBlobUrl) URL.revokeObjectURL(activeBlobUrl);
-			if (nativeSubtitleObjectUrlRef.current === activeBlobUrl)
-				nativeSubtitleObjectUrlRef.current = null;
-		};
-	}, [
-		nativeSubtitleTrackUrl,
-		nativeSubtitleVttData,
-		minimized,
-		style.bottomSpacing,
-		style.textScale,
-	]);
-
-	useEffect(() => {
-		const video = videoRef.current;
-		const track = nativeSubtitleTrackRef.current;
-		if (!video) return;
-		if (!nativeSubtitleTrackUrl || !track) {
-			disableNativeSubtitleTracks(video);
-			return;
-		}
-		const selectedTrack = track.track;
-		if (!selectedTrack) return;
-		const applyCuePosition = () =>
-			applyNativeSubtitleBottomSpacing(
-				video,
-				selectedTrack,
-				minimized ? Math.min(12, style.bottomSpacing) : style.bottomSpacing,
-				style.textScale,
-				minimized
-					? Math.min(
-							36,
-							Math.max(
-								10,
-								(nativeSubtitleViewportHeight(video) * style.textScale) / 2000,
-							),
-						) * 1.15
-					: undefined,
-			);
-		const showSelectedTrack = () => {
-			disableNativeSubtitleTracks(video, selectedTrack);
-			selectedTrack.mode = "showing";
-			applyCuePosition();
-		};
-		track.addEventListener("load", showSelectedTrack);
-		video.addEventListener("loadedmetadata", applyCuePosition);
-		selectedTrack.addEventListener("cuechange", applyCuePosition);
-		window.addEventListener("resize", applyCuePosition);
-		document.addEventListener("fullscreenchange", applyCuePosition);
-		const resizeObserver =
-			typeof ResizeObserver === "undefined"
-				? null
-				: new ResizeObserver(applyCuePosition);
-		resizeObserver?.observe(video);
-		showSelectedTrack();
-		return () => {
-			track.removeEventListener("load", showSelectedTrack);
-			video.removeEventListener("loadedmetadata", applyCuePosition);
-			selectedTrack.removeEventListener("cuechange", applyCuePosition);
-			window.removeEventListener("resize", applyCuePosition);
-			document.removeEventListener("fullscreenchange", applyCuePosition);
-			resizeObserver?.disconnect();
-		};
-	}, [
-		minimized,
-		nativeSubtitleTrackSrc,
-		nativeSubtitleTrackUrl,
-		style.bottomSpacing,
-		style.textScale,
-	]);
-
-	useEffect(() => {
-		if (style.renderer !== "overlay" || !subtitle || !info?.source) {
-			return;
-		}
-		const controller = new AbortController();
-		const url = subtitleUrl(session, item.Id, info.source, Number(subtitle));
-		void fetch(url, {
-			cache: "no-store",
-			credentials: "include",
-			signal: controller.signal,
-		})
-			.then(async (response) => {
-				if (!response.ok) throw new Error("Subtitle request failed.");
-				const text = await response.text();
 				if (!controller.signal.aborted)
-					setSubtitleCueData({ track: subtitle, cues: parseWebVttCues(text) });
-			})
-			.catch(() => {
-				if (!controller.signal.aborted) {
-					setSubtitleCueData({ track: subtitle, cues: [] });
-				}
+					setSubtitleCueData({ url: subtitleTrackUrl, cues: [] });
 			});
 		return () => controller.abort();
-	}, [info?.source, item.Id, session, style.renderer, subtitle]);
+	}, [style.renderer, subtitleTrackUrl]);
 
 	useEffect(() => {
 		const timer = window.setInterval(() => {
@@ -3205,8 +3043,9 @@ export function VideoPlayer({
 	function chooseTrack(kind: "audio" | "subtitle", value: string) {
 		if (kind === "subtitle") {
 			const changed = subtitle !== value;
-			if (value) lastSubtitleRef.current = value;
-			setSubtitle(value);
+			if (value || subtitle)
+				lastSubtitleRef.current = { itemId: item.Id, value: value || subtitle };
+			setSubtitleSelection({ itemId: item.Id, value });
 			if (changed) setSubtitleCueData(undefined);
 			setTrackMenu(null);
 			return;
@@ -3278,12 +3117,14 @@ export function VideoPlayer({
 		const subtitles = info?.subtitles ?? [];
 		if (subtitles.length === 0) return;
 		if (subtitle) {
-			lastSubtitleRef.current = subtitle;
 			chooseTrack("subtitle", "");
 			return;
 		}
+		const previous = lastSubtitleRef.current;
 		const remembered = subtitles.find(
-			(track) => String(track.Index) === lastSubtitleRef.current,
+			(track) =>
+				String(track.Index) ===
+				(previous?.itemId === item.Id ? previous.value : initialSubtitle),
 		);
 		chooseTrack(
 			"subtitle",
@@ -3969,28 +3810,32 @@ export function VideoPlayer({
 					});
 				}}
 			>
-				{nativeSubtitleTrackUrl && (
-					<track
-						key={nativeSubtitleTrackSrc}
-						ref={nativeSubtitleTrackRef}
-						kind="subtitles"
-						src={nativeSubtitleTrackSrc}
-						srcLang={selectedSubtitleStream?.Language ?? "und"}
+				{style.renderer === "native" && subtitleTrackUrl && (
+					<NativeSubtitleTrack
+						key={subtitleTrackUrl}
+						videoRef={videoRef}
+						trackRef={nativeSubtitleTrackRef}
+						url={subtitleTrackUrl}
+						language={selectedSubtitleStream?.Language ?? "und"}
 						label={
 							selectedSubtitleStream?.DisplayTitle ??
 							selectedSubtitleStream?.Language ??
 							t("subtitleTrack")
 						}
-						default
+						style={style}
+						compact={minimized}
 					/>
 				)}
 			</video>
 			{style.renderer === "overlay" &&
-				subtitle &&
-				subtitleCueData?.track === subtitle && (
-					<CustomSubtitleCue
+				subtitleTrackUrl &&
+				subtitleCueData?.url === subtitleTrackUrl &&
+				subtitleCueData.cues.length > 0 && (
+					<PlaybackSubtitleOverlay
+						key={subtitleTrackUrl}
+						videoRef={videoRef}
 						cues={subtitleCueData.cues}
-						time={currentTime + offset}
+						offset={offset}
 						style={style}
 						compact={minimized}
 					/>
@@ -4798,9 +4643,10 @@ export function applyNativeSubtitleBottomSpacing(
 		);
 		if (line === null) continue;
 		try {
-			vttCue.snapToLines = true;
-			if ("lineAlign" in vttCue) vttCue.lineAlign = "start";
-			vttCue.line = line;
+			if (!vttCue.snapToLines) vttCue.snapToLines = true;
+			if ("lineAlign" in vttCue && vttCue.lineAlign !== "start")
+				vttCue.lineAlign = "start";
+			if (vttCue.line !== line) vttCue.line = line;
 		} catch {
 			// Retain the browser's normal cue placement when the fields are read-only.
 		}
@@ -4812,13 +4658,213 @@ export function disableNativeSubtitleTracks(
 	selectedTrack?: TextTrack | null,
 ) {
 	for (const track of Array.from(video.textTracks)) {
-		track.mode = track === selectedTrack ? "showing" : "disabled";
+		const mode = track === selectedTrack ? "showing" : "disabled";
+		if (track.mode !== mode) track.mode = mode;
 	}
 }
 
 export function exitFullscreenSafely() {
 	const exitFullscreen = document.exitFullscreen?.();
 	if (exitFullscreen) void exitFullscreen.catch(() => undefined);
+}
+
+function NativeSubtitleTrack({
+	videoRef,
+	trackRef,
+	url,
+	language,
+	label,
+	style,
+	compact,
+}: {
+	videoRef: RefObject<HTMLVideoElement | null>;
+	trackRef: RefObject<HTMLTrackElement | null>;
+	url: string;
+	language: string;
+	label: string;
+	style: SubtitleStyle;
+	compact: boolean;
+}) {
+	const [source, setSource] = useState("");
+	const bottomSpacing = compact
+		? Math.min(12, style.bottomSpacing)
+		: style.bottomSpacing;
+	const { textScale } = style;
+	const initialVtt = useEffectEvent((text: string, video: HTMLVideoElement) =>
+		nativeSubtitleVttWithBottomSpacing(
+			text,
+			nativeSubtitleViewportHeight(video),
+			bottomSpacing,
+			textScale,
+			compact ? compactSubtitleLineHeight(video, textScale) : undefined,
+		),
+	);
+
+	useEffect(() => {
+		const video = videoRef.current;
+		if (!video || typeof URL.createObjectURL !== "function") return;
+		const controller = new AbortController();
+		let objectUrl: string | undefined;
+		// Attach one pre-positioned track. Resizes and style changes update its cues in place.
+		void fetch(url, {
+			cache: "no-store",
+			credentials: "include",
+			signal: controller.signal,
+		})
+			.then(async (response) => {
+				if (!response.ok) throw new Error("Subtitle request failed.");
+				const text = await response.text();
+				if (controller.signal.aborted) return;
+				objectUrl = URL.createObjectURL(
+					new Blob([initialVtt(text, video)], { type: "text/vtt" }),
+				);
+				setSource(objectUrl);
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) setSource(url);
+			});
+		return () => {
+			controller.abort();
+			if (objectUrl) URL.revokeObjectURL(objectUrl);
+		};
+	}, [url, videoRef]);
+
+	const trackSource = typeof URL.createObjectURL === "function" ? source : url;
+	useEffect(() => {
+		const video = videoRef.current;
+		const element = trackRef.current;
+		const track = element?.track;
+		if (!video || !element || !track) return;
+
+		const showTrack = () => {
+			disableNativeSubtitleTracks(video, track);
+			if (track.mode !== "showing") track.mode = "showing";
+		};
+		const positionCues = () =>
+			applyNativeSubtitleBottomSpacing(
+				video,
+				track,
+				bottomSpacing,
+				textScale,
+				compact ? compactSubtitleLineHeight(video, textScale) : undefined,
+			);
+		const restoreTrack = () => {
+			showTrack();
+			positionCues();
+		};
+		element.addEventListener("load", restoreTrack);
+		video.addEventListener("loadedmetadata", restoreTrack);
+		video.textTracks.addEventListener?.("change", showTrack);
+		window.addEventListener("resize", positionCues);
+		document.addEventListener("fullscreenchange", positionCues);
+		const resizeObserver =
+			typeof ResizeObserver === "undefined"
+				? null
+				: new ResizeObserver(positionCues);
+		resizeObserver?.observe(video);
+		restoreTrack();
+		return () => {
+			element.removeEventListener("load", restoreTrack);
+			video.removeEventListener("loadedmetadata", restoreTrack);
+			video.textTracks.removeEventListener?.("change", showTrack);
+			window.removeEventListener("resize", positionCues);
+			document.removeEventListener("fullscreenchange", positionCues);
+			resizeObserver?.disconnect();
+		};
+	}, [bottomSpacing, compact, textScale, trackRef, trackSource, videoRef]);
+
+	if (!trackSource) return null;
+	return (
+		<track
+			key={trackSource}
+			ref={trackRef}
+			kind="subtitles"
+			src={trackSource}
+			srcLang={language}
+			label={label}
+			default
+			onError={() => setSource(url)}
+		/>
+	);
+}
+
+function compactSubtitleLineHeight(video: HTMLVideoElement, textScale: number) {
+	return (
+		Math.min(
+			36,
+			Math.max(10, (nativeSubtitleViewportHeight(video) * textScale) / 2000),
+		) * 1.15
+	);
+}
+
+function PlaybackSubtitleOverlay({
+	videoRef,
+	cues,
+	offset,
+	style,
+	compact,
+}: {
+	videoRef: RefObject<HTMLVideoElement | null>;
+	cues: SubtitleCue[];
+	offset: number;
+	style: SubtitleStyle;
+	compact: boolean;
+}) {
+	const [time, setTime] = useState<number>();
+	useEffect(() => {
+		const video = videoRef.current;
+		if (!video || cues.length === 0) return;
+		let frame: number | undefined;
+		let previousTime = Infinity;
+		let nextCueChange = -Infinity;
+
+		const update = () => {
+			const time = video.currentTime + offset;
+			if (time >= previousTime && time < nextCueChange) return;
+			previousTime = time;
+			nextCueChange = Infinity;
+			for (const cue of cues) {
+				if (time < cue.start) nextCueChange = Math.min(nextCueChange, cue.start);
+				else if (time < cue.end) nextCueChange = Math.min(nextCueChange, cue.end);
+			}
+			setTime(time);
+		};
+		const sync = () => {
+			update();
+			const shouldTick = !video.paused && !video.ended;
+			if (shouldTick && frame === undefined)
+				frame = window.requestAnimationFrame(tick);
+			if (!shouldTick && frame !== undefined) {
+				window.cancelAnimationFrame(frame);
+				frame = undefined;
+			}
+		};
+		function tick() {
+			frame = undefined;
+			sync();
+		}
+
+		const events = [
+			"play",
+			"playing",
+			"pause",
+			"seeking",
+			"seeked",
+			"timeupdate",
+			"ended",
+			"emptied",
+		];
+		for (const event of events) video.addEventListener(event, sync);
+		sync();
+		return () => {
+			if (frame !== undefined) window.cancelAnimationFrame(frame);
+			for (const event of events) video.removeEventListener(event, sync);
+		};
+	}, [cues, offset, videoRef]);
+
+	return time === undefined ? null : (
+		<CustomSubtitleCue cues={cues} time={time} style={style} compact={compact} />
+	);
 }
 
 export function CustomSubtitleCue({
@@ -4835,7 +4881,7 @@ export function CustomSubtitleCue({
 	const activeCues = cues.filter(
 		(candidate) => time >= candidate.start && time < candidate.end,
 	);
-	if (!activeCues.length) return null;
+	if (activeCues.length === 0) return null;
 	const shadow = subtitleOuterShadow(style.borderSize, style.borderColor);
 	const cueStyle: React.CSSProperties = {
 		color: style.fontColor,

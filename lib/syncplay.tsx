@@ -1067,7 +1067,7 @@ function SyncplaySessionProvider({
 			recoveryControllerRef.current = controller;
 			const job = (async () => {
 				let attempt = 0;
-				while (!disposed && !controller.signal.aborted) {
+				while (!controller.signal.aborted) {
 					try {
 						await refreshRef.current(controller.signal);
 						if (controller.signal.aborted) return;
@@ -1093,7 +1093,7 @@ function SyncplaySessionProvider({
 						}
 						return;
 					} catch (error) {
-						if (disposed || controller.signal.aborted) return;
+						if (controller.signal.aborted) return;
 						if (!isRetryableSyncplayError(error)) {
 							syncplayDebug("recovery stopped", error);
 							return;

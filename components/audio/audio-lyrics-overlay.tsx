@@ -708,7 +708,7 @@ function LyricsPanel({
 				)}
 			</div>
 			{lyrics?.timed && lyrics.lines.length > 0 && !follow && (
-				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center bg-linear-to-t from-[#100c10] to-transparent px-2 pt-3 pb-2">
+				<div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-2 pt-3 pb-2">
 					<button
 						type="button"
 						onClick={onReturnToCurrentLyric}

@@ -119,7 +119,7 @@ describe("playlist detail playback", () => {
 
 	it("plays the playlist queue and preserves the selected start track", async () => {
 		render(<PlaylistDetailPage session={session} playlistId={detail.id} />);
-		const playAll = await screen.findByRole("button", { name: "playAll" });
+		const playAll = await screen.findByRole("button", { name: "play" });
 		fireEvent.click(playAll);
 
 		const syntheticPlaylist = {
@@ -201,7 +201,7 @@ describe("playlist detail playback", () => {
 			);
 		});
 		await screen.findByRole("button", { name: "play Track 20" });
-		fireEvent.click(screen.getByRole("button", { name: "playAll" }));
+		fireEvent.click(screen.getByRole("button", { name: "play" }));
 		await waitFor(() =>
 			expect(player.playAlbum).toHaveBeenCalledWith(
 				expect.anything(),

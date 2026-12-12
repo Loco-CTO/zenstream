@@ -126,7 +126,7 @@ export function Navbar({
 	return (
 		<>
 			<nav className="absolute left-0 right-0 top-0 z-50 flex h-16 items-center gap-6 px-4 md:h-20 md:px-12">
-				<div className="relative flex w-full items-center gap-8">
+				<div className="relative flex w-full min-w-0 items-center gap-[clamp(0.75rem,1.6vw,1.5rem)]">
 					<Link href="/" className="flex shrink-0 items-center">
 						<Image
 							src="/icon.png"
@@ -137,7 +137,7 @@ export function Navbar({
 							className="h-9 w-9 object-contain md:h-10 md:w-10"
 						/>
 					</Link>
-					<div className="hidden items-center gap-1 md:flex">
+					<div className="hidden shrink-0 items-center gap-1 md:flex">
 						<Link
 							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/" ? "text-white" : "text-white/35 hover:text-white/70"}`}
 							href="/"
@@ -168,7 +168,7 @@ export function Navbar({
 						<form
 							key={routeSearchQuery}
 							onSubmit={submitSearch}
-							className="absolute left-0 right-0 top-14 z-10 md:left-1/2 md:right-auto md:top-1/2 md:w-[min(38rem,calc(100vw-2rem))] md:-translate-x-1/2 md:-translate-y-1/2"
+							className="absolute left-0 right-0 top-14 z-10 xl:static xl:min-w-0 xl:max-w-[38rem] xl:flex-[1_1_19rem]"
 						>
 							<div className="flex h-11 w-full items-center gap-3 rounded-xl border border-white/10 bg-black/25 px-4 shadow-2xl shadow-black/25 backdrop-blur-xl focus-within:border-violet-400/40 md:max-w-[38rem]">
 								<Search className="h-[17px] w-[17px] shrink-0 icon-muted" />
@@ -195,7 +195,7 @@ export function Navbar({
 					<div className="flex-1" />
 					<div
 						data-testid="header-actions"
-						className="flex items-center gap-2 sm:gap-3"
+						className="flex shrink-0 items-center gap-2 sm:gap-3"
 					>
 						<SyncplayGroupMenu userId={userId} avatarVersion={avatarVersion} />
 						<NotificationMenu displayPath={pathname} session={session} />

@@ -59,6 +59,8 @@ export const TRANSLATION_KEYS = [
 	"playlistEmpty",
 	"linkCopied",
 	"copyShareLink",
+	"detailMoreActions",
+	"detailItemMoreActions",
 	"copyLinkFailed",
 	"editPlaylist",
 	"deletePlaylist",

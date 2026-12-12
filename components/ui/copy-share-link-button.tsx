@@ -3,8 +3,33 @@
 import { useEffect, useState } from "react";
 import { Check, CircleAlert, Share2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import type { DetailAction } from "@/components/ui/detail-actions-menu";
+import { useOptionalToast } from "@/components/ui/toast";
 
 const FEEDBACK_DURATION = 1_800;
+
+async function copyCurrentShareLink() {
+	if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+	const url = new URL(window.location.href);
+	url.hash = "";
+	await navigator.clipboard.writeText(url.toString());
+}
+
+export function useCopyShareAction(): DetailAction {
+	const { t } = useI18n();
+	const toast = useOptionalToast();
+	return {
+		id: "share",
+		label: t("copyShareLink"),
+		icon: <Share2 />,
+		onSelect: () => {
+			void copyCurrentShareLink().then(
+				() => toast?.success(t("linkCopied")),
+				() => toast?.error(t("copyLinkFailed")),
+			);
+		},
+	};
+}
 
 export function CopyShareLinkButton({
 	className = "",
@@ -25,11 +50,7 @@ export function CopyShareLinkButton({
 		setCopied(false);
 		setFailed(false);
 		try {
-			if (!navigator.clipboard?.writeText)
-				throw new Error("Clipboard unavailable");
-			const url = new URL(window.location.href);
-			url.hash = "";
-			await navigator.clipboard.writeText(url.toString());
+			await copyCurrentShareLink();
 			setCopied(true);
 		} catch {
 			setFailed(true);

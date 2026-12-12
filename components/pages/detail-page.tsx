@@ -50,7 +50,8 @@ import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
 import { BlurHashImage } from "@/components/ui/blurhash-image";
 import { BazarrSubtitles } from "@/components/ui/bazarr-subtitles";
 import { ExpandableDescription } from "@/components/ui/expandable-description";
-import { CopyShareLinkButton } from "@/components/ui/copy-share-link-button";
+import { useCopyShareAction } from "@/components/ui/copy-share-link-button";
+import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import {
 	HoverPreviewVideo,
 	useHoverPreview,
@@ -118,6 +119,7 @@ export function DetailPage({
 	session: AuthSession;
 }) {
 	const { t, locale } = useI18n();
+	const share = useCopyShareAction();
 	const router = useRouter();
 	const { start } = useProgress();
 	const [item, setItem] = useLocalOverride(initialData.item);
@@ -385,12 +387,6 @@ export function DetailPage({
 								{t("play")}
 							</PrimaryActionButton>
 							<ActionButton
-								active={Boolean(item.UserData?.Played)}
-								label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-								onClick={togglePlayed}
-								icon={<Check className="h-4 w-4" />}
-							/>
-							<ActionButton
 								active={Boolean(item.UserData?.IsFavorite)}
 								label={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
 								onClick={toggleFavorite}
@@ -412,7 +408,17 @@ export function DetailPage({
 									}
 								/>
 							)}
-							<CopyShareLinkButton />
+							<DetailActionsMenu
+								actions={[
+									{
+										id: "watched",
+										label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
+										icon: <Check />,
+										onSelect: () => void togglePlayed(),
+									},
+									share,
+								]}
+							/>
 						</div>
 						{hasTrackSelection &&
 							currentTrackChoices &&
@@ -860,21 +866,19 @@ export function EpisodeCard({
 					{episode.Overview}
 				</p>
 			</Link>
-			{!horizontal && (
-				<ItemActionButtons
-					item={currentEpisode}
-					onToggle={async (field) => {
-						const previous = Boolean(currentEpisode.UserData?.[field]);
-						setCurrentEpisode(updateUserData(currentEpisode, { [field]: !previous }));
-						try {
-							if (field === "Played") await setPlayed(session!, episode.Id, !previous);
-							else await setFavorite(session!, episode.Id, !previous);
-						} catch {
-							setCurrentEpisode(updateUserData(currentEpisode, { [field]: previous }));
-						}
-					}}
-				/>
-			)}
+			<ItemActionButtons
+				item={currentEpisode}
+				onToggle={async (field) => {
+					const previous = Boolean(currentEpisode.UserData?.[field]);
+					setCurrentEpisode(updateUserData(currentEpisode, { [field]: !previous }));
+					try {
+						if (field === "Played") await setPlayed(session!, episode.Id, !previous);
+						else await setFavorite(session!, episode.Id, !previous);
+					} catch {
+						setCurrentEpisode(updateUserData(currentEpisode, { [field]: previous }));
+					}
+				}}
+			/>
 		</div>
 	);
 }
@@ -896,19 +900,6 @@ function ItemActionButtons({
 		<div className="flex shrink-0 items-center gap-0.5">
 			<button
 				type="button"
-				aria-label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-				title={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-				className={`${buttonClass} ${item.UserData?.Played ? activeButtonClass : inactiveButtonClass}`}
-				onClick={(event) => {
-					event.preventDefault();
-					event.stopPropagation();
-					onToggle("Played");
-				}}
-			>
-				<Check className="h-4 w-4" />
-			</button>
-			<button
-				type="button"
 				aria-label={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
 				title={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
 				className={`${buttonClass} ${item.UserData?.IsFavorite ? activeButtonClass : inactiveButtonClass}`}
@@ -922,6 +913,18 @@ function ItemActionButtons({
 					className={`h-4 w-4 ${item.UserData?.IsFavorite ? "fill-violet-300" : ""}`}
 				/>
 			</button>
+			<DetailActionsMenu
+				compact
+				label={t("detailItemMoreActions", { title: item.Name })}
+				actions={[
+					{
+						id: "watched",
+						label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
+						icon: <Check />,
+						onSelect: () => onToggle("Played"),
+					},
+				]}
+			/>
 		</div>
 	);
 }

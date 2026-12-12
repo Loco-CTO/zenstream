@@ -43,6 +43,8 @@ playlistLoadFailed: Could not load this playlist
 playlistEmpty: This playlist has no tracks yet
 linkCopied: Link copied
 copyShareLink: Copy share link
+detailMoreActions: More actions
+detailItemMoreActions: "More actions for {title}"
 copyLinkFailed: Could not copy the link
 editPlaylist: Edit playlist
 deletePlaylist: Delete playlist

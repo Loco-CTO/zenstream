@@ -244,7 +244,7 @@ export function SearchPage({
 	const title = query ? `${t("searchResults")} · ${query}` : t("search");
 
 	return (
-		<main className="min-h-screen px-4 pb-24 pt-32 sm:px-6 md:px-8 md:pt-24">
+		<main className="min-h-screen px-4 pb-24 pt-32 sm:px-6 md:px-8 xl:pt-24">
 			<div className="mx-auto max-w-4xl">
 				<h1 className="sr-only">{title}</h1>
 				{!loading && !error && (

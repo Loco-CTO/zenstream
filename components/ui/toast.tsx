@@ -107,8 +107,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 	);
 }
 
+export function useOptionalToast() {
+	return useContext(ToastContext);
+}
+
 export function useToast() {
-	const context = useContext(ToastContext);
+	const context = useOptionalToast();
 	if (!context) throw new Error("useToast must be used within a ToastProvider.");
 	return context;
 }

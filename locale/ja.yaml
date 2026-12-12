@@ -62,6 +62,8 @@ playlistLoadFailed: プレイリストを読み込めませんでした
 playlistEmpty: プレイリストに曲はありません
 linkCopied: リンクをコピーしました
 copyShareLink: 共有リンクをコピー
+detailMoreActions: その他の操作
+detailItemMoreActions: "「{title}」のその他の操作"
 copyLinkFailed: リンクをコピーできませんでした
 editPlaylist: プレイリストを編集
 deletePlaylist: プレイリストを削除

@@ -115,9 +115,8 @@ describe("artist page", () => {
 
 	it("renders the redesigned release sections and related artist links", () => {
 		render(<ArtistPage data={artistData()} session={session} />);
-		expect(
-			screen.getByRole("button", { name: "copyShareLink" }),
-		).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "detailMoreActions" }));
+		expect(screen.getByRole("menuitem", { name: "copyShareLink" })).toBeVisible();
 
 		for (const label of [
 			"artistAppearsIn",
@@ -139,7 +138,7 @@ describe("artist page", () => {
 		const data = artistData();
 		render(<ArtistPage data={data} session={session} />);
 
-		fireEvent.click(screen.getByRole("button", { name: "playAll" }));
+		fireEvent.click(screen.getByRole("button", { name: "play" }));
 
 		expect(playerActions.playAlbum).toHaveBeenCalledWith(
 			data.artist,
@@ -156,7 +155,7 @@ describe("artist page", () => {
 		playerActions.playAlbum.mockClear();
 
 		render(<ArtistPage data={data} session={session} />);
-		fireEvent.click(screen.getByRole("button", { name: "playAll" }));
+		fireEvent.click(screen.getByRole("button", { name: "play" }));
 
 		await waitFor(() =>
 			expect(artistTrackActions.fetchArtistTracks).toHaveBeenCalledWith(

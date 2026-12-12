@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { AudioDetailPlaybackActions } from "@/components/audio/audio-detail-playback-actions";
+import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
+import { useOptionalToast } from "@/components/ui/toast";
 import { AudioPlayingIndicator } from "@/components/audio/audio-playing-indicator";
 import { useAudioRowReorder } from "@/components/audio/use-audio-row-reorder";
 import {
@@ -76,7 +78,7 @@ export function PlaylistDetailPage({
 	const [busy, setBusy] = useState(false);
 	const [editOpen, setEditOpen] = useState(false);
 	const [deleteOpen, setDeleteOpen] = useState(false);
-	const [copied, setCopied] = useState(false);
+	const toast = useOptionalToast();
 	const [previewOrder, setPreviewOrder] = useState<string[] | null>(null);
 	const [nextPage, setNextPage] = useState<number | null>(null);
 	const [pageLoading, setPageLoading] = useState(false);
@@ -487,10 +489,9 @@ export function PlaylistDetailPage({
 			await navigator.clipboard.writeText(
 				`${window.location.origin}/shared/playlist/${encodeURIComponent(token)}`,
 			);
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1800);
+			toast?.success(t("linkCopied"));
 		} catch {
-			setError(true);
+			toast?.error(t("copyLinkFailed"));
 		}
 	}
 
@@ -571,48 +572,40 @@ export function PlaylistDetailPage({
 				</div>
 			</header>
 			<div className="mt-7 flex flex-wrap items-center gap-2">
-				{playlist.isOwner && !playlist.isPrivate && (
-					<button
-						type="button"
-						onClick={() => void sharePlaylist()}
-						aria-label={copied ? t("linkCopied") : t("copyShareLink")}
-						title={copied ? t("linkCopied") : t("copyShareLink")}
-						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-					>
-						<Share2 className="h-5 w-5 icon-muted" />
-					</button>
-				)}
-				{playlist.isOwner && (
-					<button
-						type="button"
-						onClick={() => setEditOpen(true)}
-						aria-label={t("editPlaylist")}
-						title={t("editPlaylist")}
-						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-					>
-						<SquarePen className="h-5 w-5 icon-muted" />
-					</button>
-				)}
-				{playlist.isOwner && (
-					<button
-						type="button"
-						onClick={() => setDeleteOpen(true)}
-						aria-label={t("deletePlaylist")}
-						title={t("deletePlaylist")}
-						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-red-200/65 transition-colors hover:bg-red-500/10 hover:text-red-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-					>
-						<Trash2 className="h-5 w-5" />
-					</button>
-				)}
 				<AudioDetailPlaybackActions
-					className="ml-auto"
-					playLabel={t("playAll")}
+					playLabel={t("play")}
 					shuffleLabel={t("shuffle")}
 					onPlay={() => void playFullPlaylist()}
 					onShuffle={() => void playFullPlaylist(undefined, true)}
 					disabled={playlist.itemCount === 0 || playLoading}
 					busy={playLoading}
 				/>
+				{playlist.isOwner && (
+					<DetailActionsMenu
+						actions={[
+							!playlist.isPrivate && playlist.shareToken
+								? {
+										id: "share",
+										label: t("copyShareLink"),
+										icon: <Share2 />,
+										onSelect: () => void sharePlaylist(),
+									}
+								: null,
+							{
+								id: "edit",
+								label: t("editPlaylist"),
+								icon: <SquarePen />,
+								onSelect: () => setEditOpen(true),
+							},
+							{
+								id: "delete",
+								label: t("deletePlaylist"),
+								icon: <Trash2 />,
+								onSelect: () => setDeleteOpen(true),
+							},
+						]}
+					/>
+				)}
 			</div>
 			{error && (
 				<p role="alert" className="mt-4 text-xs text-red-200/80">
@@ -740,11 +733,11 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 			onClickCapture={onClickCapture}
 			className="mt-8"
 		>
-			<div className="mb-1 grid items-center px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-white/22 [grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px]">
+			<div className="mb-1 grid items-center px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-white/22 [grid-template-columns:28px_minmax(0,1fr)_48px_64px] sm:[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px]">
 				<span className="text-center">#</span>
 				<span>{t("track")}</span>
-				<span>{t("artist")}</span>
-				<span className="text-right">{t("playCount")}</span>
+				<span className="hidden sm:inline">{t("artist")}</span>
+				<span className="hidden text-right sm:inline">{t("playCount")}</span>
 				<span className="flex justify-end" aria-label={t("duration")}>
 					<Clock className="h-3.5 w-3.5" />
 				</span>
@@ -772,7 +765,7 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 							}}
 							data-audio-reorder-scope={isOwner ? "playlist" : undefined}
 							data-audio-reorder-index={baseIndex}
-							className={`group/track grid items-center rounded-md px-2 py-2.5 transition-colors [grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px] ${isOwner ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
+							className={`group/track grid items-center rounded-md px-2 py-2.5 transition-colors [grid-template-columns:28px_minmax(0,1fr)_48px_64px] sm:[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px] ${isOwner ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
 						>
 							<div role="cell" className="flex items-center justify-center">
 								{active && isPlaying ? (
@@ -806,7 +799,7 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 							</div>
 							<div
 								role="cell"
-								className="min-w-0 truncate px-2 text-sm text-white/45"
+								className="hidden min-w-0 truncate px-2 text-sm text-white/45 sm:block"
 								title={artistLabel || undefined}
 							>
 								{artistCredits.length > 0
@@ -831,7 +824,7 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 							</div>
 							<div
 								role="cell"
-								className="px-2 text-right text-xs tabular-nums text-white/28"
+								className="hidden px-2 text-right text-xs tabular-nums text-white/28 sm:block"
 							>
 								{entry.item.UserData?.PlayCount ?? 0}
 							</div>
@@ -847,16 +840,19 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 								onClick={(event) => event.stopPropagation()}
 							>
 								{isOwner && (
-									<button
-										type="button"
-										disabled={busy}
-										aria-label={removeLabel}
-										title={removeLabel}
-										onClick={() => void onRemove(entry.entryId)}
-										className="rounded p-1 text-white/35 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-25"
-									>
-										<X className="h-4 w-4 icon-muted" />
-									</button>
+									<DetailActionsMenu
+										compact
+										label={t("detailItemMoreActions", { title: entry.item.Name })}
+										actions={[
+											{
+												id: "remove",
+												label: removeLabel,
+												icon: <X />,
+												disabled: busy,
+												onSelect: () => void onRemove(entry.entryId),
+											},
+										]}
+									/>
 								)}
 							</div>
 						</div>

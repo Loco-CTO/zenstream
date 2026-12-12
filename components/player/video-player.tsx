@@ -2614,6 +2614,13 @@ export function VideoPlayer({
 	}, [item.Id, releaseSyncplayPresence]);
 
 	useEffect(() => {
+		const video = videoRef.current;
+		if (!video) return;
+		// A detached video can still respond to the browser’s media controls.
+		return () => clearMediaSession(video);
+	}, []);
+
+	useEffect(() => {
 		if (videoRef.current) videoRef.current.volume = volume;
 	}, [volume]);
 

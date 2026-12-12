@@ -337,6 +337,26 @@ describe("video player controls", () => {
 		expect(view.queryByAltText("Timeline preview")).not.toBeInTheDocument();
 	});
 
+	it("releases the media source when the mini-player closes", async () => {
+		const { view, onClose } = renderEpisodePlayer({
+			withNext: false,
+			minimized: true,
+		});
+		await flushPlayerEffects();
+		const video = view.container.querySelector("video")!;
+		expect(video).toHaveAttribute("src", "/video.m3u8");
+		const pause = vi.spyOn(video, "pause").mockImplementation(() => undefined);
+		const load = vi.spyOn(video, "load").mockImplementation(() => {
+			expect(video).not.toHaveAttribute("src");
+		});
+		onClose.mockImplementation(() => view.unmount());
+
+		fireEvent.click(view.getByRole("button", { name: "Close" }));
+		expect(video).not.toBeInTheDocument();
+		expect(pause).toHaveBeenCalledOnce();
+		expect(load).toHaveBeenCalledOnce();
+	});
+
 	it("keeps mini-player transport icons synchronized with the actual media element", async () => {
 		const { view } = renderEpisodePlayer({ withNext: false, minimized: true });
 		await flushPlayerEffects();

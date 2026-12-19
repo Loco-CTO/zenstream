@@ -182,7 +182,7 @@ describe("Navbar", () => {
 
 	it("submits the shared search form on the search route", () => {
 		navigation.pathname = "/search";
-		navigation.query = "q=old";
+		navigation.query = "q=old&type=series";
 		renderNavbar();
 
 		const input = screen.getByRole("textbox", { name: "Search" });
@@ -198,6 +198,10 @@ describe("Navbar", () => {
 			"md:-translate-x-1/2",
 			"md:-translate-y-1/2",
 		);
+		fireEvent.change(input, { target: { value: " old " } });
+		fireEvent.submit(input.closest("form")!);
+		expect(router.push).not.toHaveBeenCalled();
+		expect(input).toHaveValue("old");
 		fireEvent.change(input, { target: { value: "Demon Slayer" } });
 		fireEvent.submit(input.closest("form")!);
 

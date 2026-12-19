@@ -26,10 +26,12 @@ type ActiveSearch = PendingSearch & {
 
 export function SearchOverlay({
 	session,
+	currentQuery,
 	onClose,
 	returnFocusRef,
 }: {
 	session: AuthSession;
+	currentQuery?: string;
 	onClose: () => void;
 	returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -145,6 +147,7 @@ export function SearchOverlay({
 		event.preventDefault();
 		if (!query.trim()) return;
 		onClose();
+		if (query.trim() === currentQuery?.trim()) return;
 		router.push(`/search?q=${encodeURIComponent(query.trim())}`);
 	};
 	const select = (item: MediaItem) => {

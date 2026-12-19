@@ -267,7 +267,7 @@ describe("LibraryPage URL updates", () => {
 		);
 		vi.mocked(getLibraryItems).mockResolvedValue({
 			items: makeItems(40),
-			totalRecordCount: 80,
+			totalRecordCount: 40,
 		});
 		render(libraryTree());
 
@@ -336,9 +336,9 @@ describe("LibraryPage URL updates", () => {
 	it("retries a failed refresh and preserves loaded items", async () => {
 		vi
 			.mocked(getLibraryItems)
-			.mockResolvedValueOnce({ items: makeItems(40), totalRecordCount: 80 })
+			.mockResolvedValueOnce({ items: makeItems(40), totalRecordCount: 40 })
 			.mockRejectedValueOnce("refresh failed")
-			.mockResolvedValueOnce({ items: makeItems(40), totalRecordCount: 80 });
+			.mockResolvedValueOnce({ items: makeItems(40), totalRecordCount: 40 });
 		render(libraryTree());
 
 		await screen.findByText("Title 0");

@@ -112,7 +112,11 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 	const router = useRouter();
 	const { start } = useProgress();
 	const [libraries, setLibraries] = useState<LibraryView[]>([]);
-	const [libraryId, setLibraryId] = useState("");
+	const [selectedLibraryId, setLibraryId] = useState("");
+	const queryLibraryId = searchParams.get("libraryId") ?? "";
+	const libraryId = libraries.some((library) => library.Id === queryLibraryId)
+		? queryLibraryId
+		: selectedLibraryId;
 	const [items, setItems] = useState<MediaItem[]>([]);
 	const [loadedCount, setLoadedCount] = useState(0);
 	const [total, setTotal] = useState(0);
@@ -121,7 +125,6 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		{ sortBy: "lastAdded" as LibrarySortBy, sortOrder: "Descending" },
 		VALID_SORTS,
 	);
-	const { sortBy, sortOrder } = sort;
 	const [loading, setLoading] = useState(true);
 	const [loadingMore, setLoadingMore] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -134,11 +137,9 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 	const loadingMoreRef = useRef(false);
 	const loadMoreBlockedRef = useRef(false);
 	const loadedQueryRef = useRef("");
-	const applyingQueryPreferenceRef = useRef<string | null>(null);
 	const requestedOffsetsRef = useRef(new Map<number, AbortController>());
-	const queryLibraryId = searchParams.get("libraryId") ?? "";
-	const querySortBy = searchParams.get("sortBy") as LibrarySortBy | null;
-	const querySortOrder = searchParams.get("sortOrder");
+	const querySortBy = searchParams.get("sortBy");
+	const querySortOrder = searchParams.get("sortOrder")?.toLowerCase();
 	const queryGenresKey = JSON.stringify(
 		searchParams
 			.getAll("genre")
@@ -235,7 +236,6 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		selectedFilters.artists.length > 0 ||
 		selectedFilters.albumArtists.length > 0 ||
 		selectedFilters.albumTypes.length > 0;
-	const validQuerySort = SORTS.some((item) => item.value === querySortBy);
 	const [filterOptionsState, setFilterOptions] = useState<{
 		libraryId: string;
 		options: CatalogFilterOptions | null;
@@ -260,7 +260,22 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 				: SORTS.filter((item) => item.value !== "lastAdded" || supportsLastAdded),
 		[isMusicLibrary, supportsLastAdded],
 	);
-	const isSortAvailable = availableSorts.some((item) => item.value === sortBy);
+	// Resolve both fields together before any request, including the first render
+	// after history navigation. An unsupported URL pair leaves the tab preference intact.
+	const querySort =
+		queryLibraryId === libraryId &&
+		(querySortOrder === "ascending" || querySortOrder === "descending")
+			? availableSorts.find((item) => item.value === querySortBy)?.value
+			: undefined;
+	const sortBy =
+		querySort ??
+		availableSorts.find((item) => item.value === sort.sortBy)?.value ??
+		(isMusicLibrary ? "title" : supportsLastAdded ? "lastAdded" : "added");
+	const sortOrder = querySort
+		? querySortOrder === "ascending"
+			? "Ascending"
+			: "Descending"
+		: sort.sortOrder;
 	const replaceQuery = useCallback(
 		(params: URLSearchParams, options?: { scroll?: boolean }) => {
 			const nextUrl = `/library?${params.toString()}`;
@@ -302,6 +317,8 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 			setLibraryId(nextLibraryId);
 			const params = new URLSearchParams(window.location.search);
 			params.set("libraryId", nextLibraryId);
+			params.delete("sortBy");
+			params.delete("sortOrder");
 			for (const key of FILTER_QUERY_KEYS) params.delete(key);
 			replaceQuery(params);
 		},
@@ -348,80 +365,37 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		}
 	}, [queryLibraryId, session, start]);
 
-	useEffect(() => {
-		const normalizedQueryOrder = querySortOrder?.toLowerCase();
-		if (
-			sortReady &&
-			queryLibraryId === libraryId &&
-			validQuerySort &&
-			(normalizedQueryOrder === "ascending" ||
-				normalizedQueryOrder === "descending")
-		) {
-			applyingQueryPreferenceRef.current = `${libraryId}:${querySortBy}:${normalizedQueryOrder}`;
-			setSort({
-				sortBy: querySortBy!,
-				sortOrder:
-					normalizedQueryOrder === "ascending" ? "Ascending" : "Descending",
-			});
-		}
-	}, [
-		libraryId,
-		queryLibraryId,
-		querySortBy,
-		querySortOrder,
-		setSort,
-		sortReady,
-		validQuerySort,
-	]);
+	const writeSortQuery = useCallback(
+		(next: typeof sort) => {
+			const params = new URLSearchParams(searchParams.toString());
+			params.set("libraryId", libraryId);
+			params.set("sortBy", next.sortBy);
+			params.set("sortOrder", next.sortOrder.toLowerCase());
+			replaceQuery(params, { scroll: false });
+		},
+		[libraryId, replaceQuery, searchParams],
+	);
+
+	function changeSort(next: typeof sort) {
+		if (querySort) writeSortQuery(next);
+		else setSort(next);
+	}
 
 	useEffect(() => {
 		if (!activeLibrary || !sortReady) return;
-		const selectedSort = availableSorts.some((item) => item.value === sortBy)
-			? sortBy
-			: isMusicLibrary
-				? "title"
-				: supportsLastAdded
-					? "lastAdded"
-					: "added";
-		if (selectedSort !== sortBy) {
-			setSort({ sortBy: selectedSort, sortOrder });
-			return;
-		}
-		const normalizedQueryOrder = querySortOrder?.toLowerCase();
-		const queryPreference = `${libraryId}:${querySortBy}:${normalizedQueryOrder}`;
-		// Let an explicit URL navigation hydrate the tab preference before
-		// reflecting local changes back into the address bar. Once hydration
-		// settles, subsequent sort changes own the URL.
-		if (applyingQueryPreferenceRef.current === queryPreference) {
-			if (
-				querySortBy === selectedSort &&
-				normalizedQueryOrder === sortOrder.toLowerCase()
-			) {
-				applyingQueryPreferenceRef.current = null;
-			}
-			return;
-		}
-		const params = new URLSearchParams(searchParams.toString());
-		params.set("libraryId", activeLibrary.Id);
-		params.set("sortBy", selectedSort);
-		params.set("sortOrder", sortOrder.toLowerCase());
-		replaceQuery(params, { scroll: false });
+		if (sortBy !== sort.sortBy || sortOrder !== sort.sortOrder)
+			setSort({ sortBy, sortOrder });
+		if (!querySort) writeSortQuery({ sortBy, sortOrder });
 	}, [
 		activeLibrary,
-		availableSorts,
-		isMusicLibrary,
-		libraryId,
-		queryLibraryId,
-		querySortBy,
-		querySortOrder,
-		validQuerySort,
-		replaceQuery,
-		searchParams,
-		setSort,
+		sortReady,
+		sort.sortBy,
+		sort.sortOrder,
 		sortBy,
 		sortOrder,
-		sortReady,
-		supportsLastAdded,
+		setSort,
+		querySort,
+		writeSortQuery,
 	]);
 
 	useEffect(() => {
@@ -566,7 +540,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 
 	useEffect(() => {
 		// A library or sort change replaces the current result set.
-		if (!activeLibrary || !sortReady || !isSortAvailable) return;
+		if (!activeLibrary || !sortReady) return;
 		let disposed = false;
 		queueMicrotask(() => {
 			if (!disposed) void loadFirstPage();
@@ -574,7 +548,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		return () => {
 			disposed = true;
 		};
-	}, [activeLibrary, isSortAvailable, loadFirstPage, sortReady]);
+	}, [activeLibrary, loadFirstPage, sortReady]);
 
 	useEffect(() => {
 		const refresh = (rawEvent: Event) => {
@@ -749,10 +723,10 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 							sortOrder === "Ascending" ? t("sortAscending") : t("sortDescending")
 						}
 						onClick={() =>
-							setSort((value) => ({
-								...value,
-								sortOrder: value.sortOrder === "Ascending" ? "Descending" : "Ascending",
-							}))
+							changeSort({
+								sortBy,
+								sortOrder: sortOrder === "Ascending" ? "Descending" : "Ascending",
+							})
 						}
 						className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.035] text-white/45 transition hover:border-white/20 hover:text-white"
 					>
@@ -767,10 +741,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 						value={sortBy}
 						options={sortOptions}
 						onChange={(value) =>
-							setSort((current) => ({
-								...current,
-								sortBy: value as LibrarySortBy,
-							}))
+							changeSort({ sortBy: value as LibrarySortBy, sortOrder })
 						}
 						className="w-full min-w-0 rounded-full py-1.5 uppercase tracking-wider sm:w-auto sm:min-w-36"
 					/>

@@ -4,7 +4,16 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LogOut, Search, Settings, Sparkles, X } from "lucide-react";
+import {
+	LogOut,
+	Search,
+	Server,
+	Settings,
+	Sparkles,
+	WifiOff,
+	X,
+} from "lucide-react";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import { UserAvatar } from "@/components/account/user-avatar";
 import { SearchOverlay } from "@/components/layout/search-overlay";
 import { NotificationMenu } from "@/components/notifications/notification-menu";
@@ -19,14 +28,17 @@ export function Navbar({
 	avatarVersion = null,
 	onLogout,
 	session,
+	localMode = false,
 }: {
 	displayName: string;
 	userId: string;
 	avatarVersion?: string | null;
 	onLogout: () => void;
 	session?: AuthSession;
+	localMode?: boolean;
 }) {
 	const { t } = useI18n();
+	const desktop = useDesktopDownloads();
 	const pathname = usePathname();
 	const router = useRouter();
 	const searchParams = useSearchParams();
@@ -125,9 +137,15 @@ export function Navbar({
 
 	return (
 		<>
-			<nav className="absolute left-0 right-0 top-0 z-50 flex h-16 items-center gap-6 px-4 md:h-20 md:px-12">
-				<div className="relative flex w-full items-center gap-8">
-					<Link href="/" className="flex shrink-0 items-center">
+			<nav
+				data-local-mode={localMode || undefined}
+				className="zenstream-navbar absolute left-0 right-0 top-0 z-50 flex h-16 items-center gap-6 px-4 md:h-20 md:px-12"
+			>
+				<div className="zenstream-navbar-row relative flex w-full items-center gap-8">
+					<Link
+						href={localMode ? "/downloads" : "/"}
+						className="zenstream-navbar-brand flex shrink-0 items-center"
+					>
 						<Image
 							src="/icon.png"
 							alt="ZenStream"
@@ -137,38 +155,55 @@ export function Navbar({
 							className="h-9 w-9 object-contain md:h-10 md:w-10"
 						/>
 					</Link>
-					<div className="hidden items-center gap-1 md:flex">
-						<Link
-							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/" ? "text-white" : "text-white/35 hover:text-white/70"}`}
-							href="/"
-						>
-							{t("home")}
-						</Link>
-						<Link
-							href="/library"
-							data-prefetch-media
-							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/library" ? "text-white" : "text-white/35 hover:text-white/70"}`}
-						>
-							{t("library")}
-						</Link>
-						<Link
-							href="/my-lists"
-							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-white" : "text-white/35 hover:text-white/70"}`}
-						>
-							{t("myLists")}
-						</Link>
-						<Link
-							href="/calendar"
-							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/calendar" ? "text-white" : "text-white/35 hover:text-white/70"}`}
-						>
-							{t("calendar")}
-						</Link>
+					<div className="zenstream-navbar-links hidden shrink-0 items-center gap-1 md:flex">
+						{!localMode && (
+							<>
+								<Link
+									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+									href="/"
+								>
+									{t("home")}
+								</Link>
+								<Link
+									href="/library"
+									data-prefetch-media
+									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/library" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+								>
+									{t("library")}
+								</Link>
+							</>
+						)}
+						{desktop && (
+							<Link
+								href="/downloads"
+								aria-current={pathname === "/downloads" ? "page" : undefined}
+								className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/downloads" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+							>
+								{t("downloads")}
+							</Link>
+						)}
+						{!localMode && (
+							<>
+								<Link
+									href="/my-lists"
+									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-white" : "text-white/35 hover:text-white/70"}`}
+								>
+									{t("myLists")}
+								</Link>
+								<Link
+									href="/calendar"
+									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/calendar" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+								>
+									{t("calendar")}
+								</Link>
+							</>
+						)}
 					</div>
-					{isSearchPage && (
+					{!localMode && isSearchPage && (
 						<form
 							key={routeSearchQuery}
 							onSubmit={submitSearch}
-							className="absolute left-0 right-0 top-14 z-10 md:left-1/2 md:right-auto md:top-1/2 md:w-[min(38rem,calc(100vw-2rem))] md:-translate-x-1/2 md:-translate-y-1/2"
+							className="zenstream-navbar-search absolute left-0 right-0 top-14 z-10 md:left-1/2 md:right-auto md:top-1/2 md:w-[min(38rem,calc(100vw-2rem))] md:-translate-x-1/2 md:-translate-y-1/2"
 						>
 							<div className="flex h-11 w-full items-center gap-3 rounded-xl border border-white/10 bg-black/25 px-4 shadow-2xl shadow-black/25 backdrop-blur-xl focus-within:border-violet-400/40 md:max-w-[38rem]">
 								<Search className="h-[17px] w-[17px] shrink-0 icon-muted" />
@@ -197,21 +232,25 @@ export function Navbar({
 						data-testid="header-actions"
 						className="flex items-center gap-2 sm:gap-3"
 					>
-						<SyncplayGroupMenu userId={userId} avatarVersion={avatarVersion} />
-						<NotificationMenu displayPath={pathname} session={session} />
-						<button
-							ref={searchTriggerRef}
-							type="button"
-							aria-label={t("search")}
-							aria-haspopup="dialog"
-							onClick={() => {
-								setProfileOpen(false);
-								setSearchOpen(true);
-							}}
-							className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
-						>
-							<Search className="h-[22px] w-[22px] icon-muted" />
-						</button>
+						{!localMode && (
+							<>
+								<SyncplayGroupMenu userId={userId} avatarVersion={avatarVersion} />
+								<NotificationMenu displayPath={pathname} session={session} />
+								<button
+									ref={searchTriggerRef}
+									type="button"
+									aria-label={t("search")}
+									aria-haspopup="dialog"
+									onClick={() => {
+										setProfileOpen(false);
+										setSearchOpen(true);
+									}}
+									className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
+								>
+									<Search className="h-[22px] w-[22px] icon-muted" />
+								</button>
+							</>
+						)}
 						<div ref={profileRef} className="relative">
 							<button
 								ref={profileTriggerRef}
@@ -244,14 +283,43 @@ export function Navbar({
 											{displayName}
 										</p>
 									</div>
-									<Link
-										href="/settings"
-										onClick={() => setProfileOpen(false)}
-										className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/70 transition hover:bg-white/[0.06] hover:text-white"
-									>
-										<Settings className="h-3.5 w-3.5 icon-muted" />
-										{t("settings")}
-									</Link>
+									{desktop?.api.serverAddress && (
+										<Link
+											href="/connect"
+											onClick={() => setProfileOpen(false)}
+											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+										>
+											<Server className="size-3.5 icon-muted" />{" "}
+											{t("downloadChangeServer")}
+										</Link>
+									)}
+									{desktop && !localMode && (
+										<button
+											type="button"
+											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+											onClick={async () => {
+												try {
+													await desktop.api.offline(true);
+													setProfileOpen(false);
+													router.push("/downloads");
+												} catch {
+													desktop.notify("downloadOfflineFailed", true);
+												}
+											}}
+										>
+											<WifiOff className="size-3.5 icon-muted" /> {t("downloadGoOffline")}
+										</button>
+									)}
+									{!localMode && (
+										<Link
+											href="/settings"
+											onClick={() => setProfileOpen(false)}
+											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/70 transition hover:bg-white/[0.06] hover:text-white"
+										>
+											<Settings className="h-3.5 w-3.5 icon-muted" />
+											{t("settings")}
+										</Link>
+									)}
 									{lumiAvailable && (
 										<Link
 											href={lumiHref}

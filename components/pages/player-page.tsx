@@ -116,6 +116,7 @@ export function PlayerPage({
 	minimized,
 	onBack,
 	onExpand,
+	onDesktopPipChange,
 	onDismiss,
 	onNextItem,
 	session,
@@ -128,6 +129,7 @@ export function PlayerPage({
 	minimized?: boolean;
 	onBack?: () => void;
 	onExpand?: () => void;
+	onDesktopPipChange?: (itemId: string, active: boolean) => void;
 	onDismiss?: () => void;
 	onNextItem?: (itemId: string) => void;
 	session: AuthSession;
@@ -378,6 +380,7 @@ export function PlayerPage({
 			}
 			minimized={minimized}
 			onExpand={onExpand}
+			onDesktopPipChange={onDesktopPipChange}
 			onBack={onBack}
 			onClose={() => {
 				if (active) void setWatchingTogether(false).catch(() => undefined);
@@ -402,7 +405,7 @@ export function PlayerPage({
 		<div
 			ref={localFullscreenHostRef}
 			data-testid="player-fullscreen-host"
-			className="fixed inset-0 z-[200] h-[100dvh] overflow-hidden bg-black text-white"
+			className="zenstream-window-viewport fixed inset-0 z-[200] h-[100dvh] overflow-hidden bg-black text-white"
 		>
 			{player}
 		</div>

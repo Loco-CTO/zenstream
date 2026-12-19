@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Dropdown } from "@/components/ui/dropdown";
 
 const options = [
@@ -55,6 +55,37 @@ describe("Dropdown", () => {
 		fireEvent.click(trigger);
 		fireEvent.keyDown(trigger, { key: "Escape" });
 		expect(trigger).toHaveAttribute("aria-expanded", "false");
+	});
+
+	it("positions and dismisses the menu in the trigger's window", () => {
+		const iframe = document.body.appendChild(document.createElement("iframe"));
+		const target = iframe.contentDocument!.body;
+		const container = target.appendChild(
+			iframe.contentDocument!.createElement("div"),
+		);
+		const view = render(
+			<Dropdown
+				aria-label="Subtitles"
+				value="one"
+				options={options}
+				onChange={vi.fn()}
+				portalTarget={target}
+			/>,
+			{ container, baseElement: target },
+		);
+		try {
+			const scope = within(target);
+			const trigger = scope.getByRole("combobox", { name: "Subtitles" });
+			fireEvent.click(trigger);
+			const panel = scope.getByRole("listbox", { name: "Subtitles" });
+			expect(panel.parentElement).toBe(target);
+			expect(panel.style.width).toBe("144px");
+			fireEvent.pointerDown(target);
+			expect(trigger).toHaveAttribute("aria-expanded", "false");
+		} finally {
+			view.unmount();
+			iframe.remove();
+		}
 	});
 
 	it("renders an optional leading icon in an option", () => {

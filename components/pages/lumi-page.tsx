@@ -767,20 +767,20 @@ export function LumiPage({ session }: LumiPageProps) {
 	return (
 		<main
 			data-testid="lumi-overlay"
-			className="fixed inset-0 z-[100] h-dvh overflow-hidden bg-[#070707] text-white"
+			className="zenstream-window-viewport fixed inset-0 z-[100] h-dvh overflow-hidden bg-[#070707] text-white"
 		>
 			{sidebarOpen && (
 				<button
 					type="button"
 					aria-label={t("lumiCloseRecentChats")}
 					onClick={() => setSidebarOpen(false)}
-					className="fixed inset-0 z-20 bg-black/70 md:hidden"
+					className="zenstream-window-sticky fixed inset-0 z-20 bg-black/70 md:hidden"
 				/>
 			)}
 			<div className="flex h-full min-h-0">
 				<aside
 					aria-label={t("lumiHistory")}
-					className={`fixed inset-y-0 left-0 z-30 flex w-[min(18rem,88vw)] flex-col border-r border-white/[0.08] bg-[#080808] transition-transform duration-200 md:static md:z-auto md:w-[234px] md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+					className={`fixed inset-y-0 top-[var(--zenstream-window-bar-height,0px)] left-0 z-30 flex w-[min(18rem,88vw)] flex-col border-r border-white/[0.08] bg-[#080808] transition-transform duration-200 md:static md:z-auto md:w-[234px] md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
 				>
 					<div className="flex h-12 shrink-0 items-center gap-2 px-4 text-sm font-semibold">
 						<Sparkles className="h-4 w-4 text-violet-300" />
@@ -1192,7 +1192,7 @@ export function LumiPage({ session }: LumiPageProps) {
 				</section>
 			</div>
 			{renameTarget && (
-				<div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4">
+				<div className="zenstream-window-sticky fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4">
 					<form
 						role="dialog"
 						aria-modal="true"
@@ -1240,7 +1240,7 @@ export function LumiPage({ session }: LumiPageProps) {
 				</div>
 			)}
 			{deleteTarget && (
-				<div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4">
+				<div className="zenstream-window-sticky fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4">
 					<div
 						role="dialog"
 						aria-modal="true"

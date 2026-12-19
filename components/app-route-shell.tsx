@@ -13,6 +13,7 @@ function isAppRoute(pathname: string) {
 	return (
 		pathname === "/" ||
 		pathname === "/calendar" ||
+		pathname === "/downloads" ||
 		pathname === "/favorites" ||
 		pathname === "/my-lists" ||
 		pathname === "/library" ||

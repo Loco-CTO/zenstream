@@ -14,6 +14,13 @@ const allowedDevOrigins = (process.env.NEXT_ALLOWED_DEV_ORIGINS ?? "")
 /** @type {import('next').NextConfig} */
 const nextConfig = {
 	reactStrictMode: true,
+	...(process.env.ZENSTREAM_DESKTOP === "1"
+		? {
+				agentRules: false,
+				devIndicators: false,
+				experimental: { agentUpgrade: false },
+			}
+		: {}),
 	...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
 	output: "standalone",
 	images: { minimumCacheTTL: 300, unoptimized: true },

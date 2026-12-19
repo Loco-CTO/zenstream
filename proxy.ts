@@ -24,6 +24,7 @@ export function proxy(request: NextRequest) {
 		buildContentSecurityPolicy(
 			orchestratorUrl,
 			process.env.NODE_ENV === "development",
+			process.env.ZENSTREAM_DESKTOP === "1",
 		),
 	);
 	return response;

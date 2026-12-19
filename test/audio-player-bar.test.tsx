@@ -200,6 +200,18 @@ describe("AudioPlayerBar", () => {
 		expect(play).toHaveBeenCalledTimes(playCount + 1);
 	});
 
+	it("moves focus from Play all so Space controls music instead of restarting the album", async () => {
+		render(
+			<div data-start-audio="">
+				<button type="button">Play all</button>
+			</div>,
+		);
+		screen.getByText("Play all").focus();
+		renderBarWithStateProbe();
+		const bar = await screen.findByTestId("audio-player-bar");
+		await waitFor(() => expect(bar).toHaveFocus());
+		expect(fireEvent.keyDown(bar, { key: " " })).toBe(false);
+	});
 	it("moves focus from a downloaded track to the bar when playback starts", async () => {
 		render(
 			<a href="/downloads?play=1" data-play-download="track-1">

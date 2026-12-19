@@ -287,6 +287,17 @@ export function AudioPlayerProvider({
 	const currentEntry = queue[currentIndex] ?? null;
 	const currentTrack = currentEntry?.track ?? null;
 	const currentEntryId = currentEntry?.id;
+	const playTrigger = useRef<Element | null>(null);
+	useEffect(() => {
+		if (!currentEntryId) return;
+		const trigger = playTrigger.current;
+		playTrigger.current = null;
+		if (trigger && trigger === document.activeElement) {
+			document
+				.querySelector<HTMLElement>("[data-audio-player-bar]")
+				?.focus({ preventScroll: true });
+		}
+	}, [currentEntryId]);
 
 	const sendPlayStart = useCallback(
 		(entry: AudioQueueEntry) => {
@@ -850,6 +861,10 @@ export function AudioPlayerProvider({
 				preserveSelectedFirst && selectedIndex >= 0,
 			);
 			if (!ordered.length) return;
+			// Only transfer focus on explicit playback, never on an automatic queue advance.
+			playTrigger.current = document.activeElement?.closest("[data-start-audio]")
+				? document.activeElement
+				: null;
 			cancelPendingAudio();
 			invalidatePlayAttempt();
 			const entries = makeEntries(ordered);

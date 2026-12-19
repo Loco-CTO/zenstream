@@ -41,7 +41,10 @@ export function AudioDetailPlaybackActions({
 	);
 
 	return (
-		<div className={`flex shrink-0 items-center gap-2 ${className}`}>
+		<div
+			data-start-audio=""
+			className={`flex shrink-0 items-center gap-2 ${className}`}
+		>
 			{labelled ? (
 				<>
 					<PrimaryActionButton onClick={onPlay} disabled={disabled} aria-busy={busy}>

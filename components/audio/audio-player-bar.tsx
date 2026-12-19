@@ -347,6 +347,7 @@ export function AudioPlayerBar({
 
 			<div
 				ref={barRef}
+				data-audio-player-bar=""
 				data-testid="audio-player-bar"
 				onKeyDown={
 					pendingAudio

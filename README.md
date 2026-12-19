@@ -24,11 +24,11 @@
 
 ## How it fits together
 
-ZenStream has one Orchestrator backend and two clients:
+[Orchestrator](https://github.com/Loco-CTO/zenstream-orchestrator) serves the same library to three ZenStream clients.
 
-- [Web client](https://github.com/Loco-CTO/zenstream)
-- [Android client](https://github.com/Loco-CTO/zenstream-mobile)
-- [Orchestrator](https://github.com/Loco-CTO/zenstream-orchestrator)
+- [Web](https://github.com/Loco-CTO/zenstream) runs in your browser and provides the interface and player bundled with Desktop.
+- [Mobile](https://github.com/Loco-CTO/zenstream-mobile) supports streaming and offline playback on Android.
+- [Desktop](https://github.com/Loco-CTO/zenstream-desktop) runs on Windows with offline downloads, native picture-in-picture and media controls.
 
 ## Demo screenshots
 

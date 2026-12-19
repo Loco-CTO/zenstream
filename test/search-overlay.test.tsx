@@ -169,6 +169,19 @@ describe("SearchOverlay", () => {
 		expect(input).toHaveFocus();
 	});
 
+	it("closes without dropping the current filter for the same query", async () => {
+		vi.spyOn(mediaApi, "getSearchItems").mockResolvedValue([]);
+		const close = vi.fn();
+		render(
+			<SearchOverlay session={session} onClose={close} currentQuery="livid" />,
+		);
+		const input = screen.getByRole("textbox");
+		fireEvent.change(input, { target: { value: "livid" } });
+		fireEvent.submit(input.closest("form")!);
+		expect(close).toHaveBeenCalledOnce();
+		expect(router.push).not.toHaveBeenCalled();
+	});
+
 	it("starts a one-character search immediately", async () => {
 		const search = vi.spyOn(mediaApi, "getSearchItems").mockResolvedValue([]);
 		renderOverlay();

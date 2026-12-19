@@ -10,8 +10,10 @@ import {
 	type ReactNode,
 } from "react";
 import { useI18n } from "@/lib/i18n";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 
 type StartPlayback = (signal: AbortSignal) => Promise<boolean>;
+type LaunchStatus = "loading" | "navigating" | "failed";
 const VideoCardPlaybackContext = createContext<
 	((start: StartPlayback) => Promise<void>) | null
 >(null);
@@ -27,10 +29,11 @@ export function VideoCardPlaybackProvider({
 	pathname: string;
 	children: ReactNode;
 }) {
+	const desktop = useDesktopDownloads();
 	const request = useRef<AbortController | null>(null);
 	const [pending, setPending] = useState<{
 		pathname: string;
-		status: "loading" | "navigating" | "failed";
+		status: LaunchStatus;
 	} | null>(null);
 	if (pending && pending.pathname !== pathname) setPending(null);
 
@@ -75,10 +78,40 @@ export function VideoCardPlaybackProvider({
 	return (
 		<VideoCardPlaybackContext.Provider value={launch}>
 			{children}
-			{pending?.pathname === pathname && (
-				<VideoCardPlaybackDialog status={pending.status} onClose={cancel} />
-			)}
+			{pending?.pathname === pathname &&
+				(desktop ? (
+					<DesktopPlaybackNotice status={pending.status} onClose={cancel} />
+				) : (
+					<VideoCardPlaybackDialog status={pending.status} onClose={cancel} />
+				))}
 		</VideoCardPlaybackContext.Provider>
+	);
+}
+
+function DesktopPlaybackNotice({
+	status,
+	onClose,
+}: {
+	status: LaunchStatus;
+	onClose: () => void;
+}) {
+	const { t } = useI18n();
+	const failed = status === "failed";
+	return (
+		<div className="fixed bottom-24 right-4 z-[90] flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-lg border border-white/10 bg-card px-4 py-2 text-sm shadow-xl">
+			<span role={failed ? "alert" : "status"}>
+				{t(failed ? "mediaPlaybackFailed" : "loading")}
+			</span>
+			{status !== "navigating" && (
+				<button
+					type="button"
+					onClick={onClose}
+					className="min-h-8 shrink-0 rounded px-2 text-white/65 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-violet-300"
+				>
+					{t(failed ? "close" : "cancel")}
+				</button>
+			)}
+		</div>
 	);
 }
 
@@ -86,7 +119,7 @@ function VideoCardPlaybackDialog({
 	status,
 	onClose,
 }: {
-	status: "loading" | "navigating" | "failed";
+	status: LaunchStatus;
 	onClose: () => void;
 }) {
 	const { t } = useI18n();
@@ -106,7 +139,7 @@ function VideoCardPlaybackDialog({
 				event.preventDefault();
 				if (status !== "navigating") onClose();
 			}}
-			className="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none bg-black p-0 text-white backdrop:bg-black"
+			className="zenstream-window-viewport fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none bg-black p-0 text-white backdrop:bg-black"
 		>
 			{status !== "navigating" && (
 				<button

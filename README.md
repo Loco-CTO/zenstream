@@ -134,6 +134,8 @@ pnpm build
 
 ## Releases
 
+Published Web releases supply the renderer for [ZenStream Desktop](https://github.com/Loco-CTO/zenstream-desktop). Configure the optional `DESKTOP_DISPATCH_TOKEN` with permission to dispatch to that repository for immediate builds. Desktop also checks for published releases on a schedule. Desktop drafts require separate publication.
+
 Tagged web releases are available on [GitHub Releases](https://github.com/Loco-CTO/zenstream/releases).
 
 Run **Version and Release** with **prepare-stable** or **prepare-rc**. Choose the version bump and, for a new RC, its sequence number. The Actions summary links to the draft after the artifacts pass verification.

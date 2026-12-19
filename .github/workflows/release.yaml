@@ -634,3 +634,17 @@ jobs:
         run: |
           source scripts/release-candidate.sh
           delete_candidate_ref "$CANDIDATE_REF" "$CANDIDATE_SHA"
+
+      - name: Request a Desktop draft for the published Web revision
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_DISPATCH_TOKEN }}
+          WEB_TAG: ${{ needs.candidate.outputs.tag }}
+          WEB_SHA: ${{ needs.candidate.outputs.sha }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::Desktop dispatch is not configured. The Desktop release poll will pick up the tag."
+            exit 0
+          fi
+          gh api --method POST repos/Loco-CTO/zenstream-desktop/dispatches \
+            -f event_type=web-published -f "client_payload[tag]=$WEB_TAG" -f "client_payload[sha]=$WEB_SHA"

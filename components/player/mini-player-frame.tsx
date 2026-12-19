@@ -19,13 +19,15 @@ import {
 
 export function MiniPlayerFrame({
 	minimized,
+	hiddenForPictureInPicture = false,
 	children,
 }: {
 	minimized: boolean;
+	hiddenForPictureInPicture?: boolean;
 	children: ReactNode;
 }) {
 	const [placement, setPlacement] = useState<MiniPlacement>(readMiniPlacement);
-	const [viewport, setViewport] = useState({ width: 1280, height: 720 });
+	const [viewport, setViewport] = useState({ width: 1280, height: 720, top: 0 });
 	const [live, setLive] = useState<ReturnType<typeof miniGeometry> | null>(null);
 	const frameRef = useRef<HTMLDivElement>(null);
 	const animationRef = useRef<Animation | null>(null);
@@ -59,11 +61,24 @@ export function MiniPlayerFrame({
 	} | null>(null);
 	const suppressClick = useRef(false);
 	useEffect(() => {
+		const titlebar = document.querySelector(".zenstream-window-titlebar");
 		const resize = () =>
-			setViewport({ width: window.innerWidth, height: window.innerHeight });
+			setViewport({
+				width: window.innerWidth,
+				height: window.innerHeight,
+				top: titlebar?.getBoundingClientRect().height ?? 0,
+			});
 		resize();
+		const observer =
+			titlebar && typeof ResizeObserver !== "undefined"
+				? new ResizeObserver(resize)
+				: null;
+		if (titlebar) observer?.observe(titlebar);
 		window.addEventListener("resize", resize);
-		return () => window.removeEventListener("resize", resize);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("resize", resize);
+		};
 	}, []);
 	const geometry = miniGeometry(placement, viewport);
 	const rect = live ?? geometry;
@@ -128,7 +143,7 @@ export function MiniPlayerFrame({
 					Math.min(viewport.width - MINI_PADDING - geometry.width, g.origin.x + dx),
 				),
 				y: Math.max(
-					MINI_PADDING,
+					viewport.top + MINI_PADDING,
 					Math.min(
 						viewport.height - MINI_PADDING - geometry.height,
 						g.origin.y + dy,
@@ -165,10 +180,11 @@ export function MiniPlayerFrame({
 			data-testid="video-player-frame"
 			data-video-playback-frame
 			data-minimized={minimized}
+			inert={hiddenForPictureInPicture}
 			className={
 				minimized
-					? "zenstream-mini-frame fixed z-[190] rounded-xl bg-neutral-900 text-white shadow-2xl ring-1 ring-white/10"
-					: "fixed inset-0 z-[200] h-[100dvh] bg-black text-white"
+					? `zenstream-mini-frame fixed z-[190] rounded-xl bg-neutral-900 text-white shadow-2xl ring-1 ring-white/10 ${hiddenForPictureInPicture ? "pointer-events-none opacity-0" : ""}`
+					: "zenstream-window-viewport fixed inset-0 z-[200] h-[100dvh] bg-black text-white"
 			}
 			style={
 				minimized

@@ -200,6 +200,30 @@ describe("AudioPlayerBar", () => {
 		expect(play).toHaveBeenCalledTimes(playCount + 1);
 	});
 
+	it("moves focus from a downloaded track to the bar when playback starts", async () => {
+		render(
+			<a href="/downloads?play=1" data-play-download="track-1">
+				Play download
+			</a>,
+		);
+		screen.getByText("Play download").focus();
+		renderBarWithStateProbe();
+		const bar = await screen.findByTestId("audio-player-bar");
+		await waitFor(() => expect(bar).toHaveFocus());
+		fireEvent.keyDown(bar, { key: "?", shiftKey: true });
+		expect(screen.getByRole("dialog")).toHaveTextContent("Music player");
+	});
+	it("shows keyboard help from music playback and returns focus to the bar", async () => {
+		renderBarWithStateProbe();
+		const bar = await screen.findByTestId("audio-player-bar");
+		await screen.findAllByRole("button", { name: "Pause" });
+		bar.focus();
+		fireEvent.keyDown(bar, { key: "?", shiftKey: true });
+		expect(screen.getByRole("dialog")).toHaveTextContent("Shift + P / Shift + N");
+		fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+		expect(bar).toHaveFocus();
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	});
 	it("leaves Space to native controls, dialogs, and the video frame", async () => {
 		renderBarWithStateProbe();
 		await waitFor(() =>

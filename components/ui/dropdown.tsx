@@ -24,6 +24,8 @@ type DropdownProps = {
 	options: DropdownOption[];
 	onChange: (value: string) => void;
 	className?: string;
+	portalTarget?: HTMLElement;
+	triggerContent?: ReactNode;
 };
 
 export function Dropdown({
@@ -31,9 +33,12 @@ export function Dropdown({
 	options,
 	onChange,
 	className = "",
+	portalTarget: customPortalTarget,
+	triggerContent,
 	...props
 }: DropdownProps) {
-	const portalTarget = useFullscreenPortalTarget();
+	const fullscreenTarget = useFullscreenPortalTarget();
+	const portalTarget = customPortalTarget ?? fullscreenTarget;
 	const listboxId = useId();
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -53,6 +58,9 @@ export function Dropdown({
 
 	useEffect(() => {
 		if (!open) return;
+		const ownerDocument = triggerRef.current?.ownerDocument;
+		const ownerWindow = ownerDocument?.defaultView;
+		if (!ownerDocument || !ownerWindow) return;
 
 		const positionMenu = () => {
 			const rect = triggerRef.current?.getBoundingClientRect();
@@ -60,14 +68,14 @@ export function Dropdown({
 			if (!rect || !menu) return;
 			const edge = 12;
 			const gap = 6;
-			const viewportHeight = window.innerHeight;
+			const viewportHeight = ownerWindow.innerHeight;
 			const width = Math.min(
 				Math.max(rect.width, 144),
-				Math.max(0, window.innerWidth - edge * 2),
+				Math.max(0, ownerWindow.innerWidth - edge * 2),
 			);
 			const left = Math.min(
 				Math.max(rect.left, edge),
-				Math.max(edge, window.innerWidth - width - edge),
+				Math.max(edge, ownerWindow.innerWidth - width - edge),
 			);
 			const belowTop = Math.min(
 				Math.max(rect.bottom + gap, edge),
@@ -96,7 +104,7 @@ export function Dropdown({
 			const target = event.target as Node;
 			if (
 				!triggerRef.current?.contains(target) &&
-				!document.getElementById(listboxId)?.contains(target)
+				!menuRef.current?.contains(target)
 			) {
 				closeMenu();
 			}
@@ -109,18 +117,18 @@ export function Dropdown({
 				: new ResizeObserver(positionMenu);
 		if (triggerRef.current) observer?.observe(triggerRef.current);
 		if (menuRef.current) observer?.observe(menuRef.current);
-		document.addEventListener("pointerdown", closeOnOutsideClick);
-		document.addEventListener("fullscreenchange", positionMenu);
-		window.addEventListener("resize", positionMenu);
-		window.addEventListener("scroll", positionMenu, true);
+		ownerDocument.addEventListener("pointerdown", closeOnOutsideClick);
+		ownerDocument.addEventListener("fullscreenchange", positionMenu);
+		ownerWindow.addEventListener("resize", positionMenu);
+		ownerWindow.addEventListener("scroll", positionMenu, true);
 		return () => {
 			observer?.disconnect();
-			document.removeEventListener("pointerdown", closeOnOutsideClick);
-			document.removeEventListener("fullscreenchange", positionMenu);
-			window.removeEventListener("resize", positionMenu);
-			window.removeEventListener("scroll", positionMenu, true);
+			ownerDocument.removeEventListener("pointerdown", closeOnOutsideClick);
+			ownerDocument.removeEventListener("fullscreenchange", positionMenu);
+			ownerWindow.removeEventListener("resize", positionMenu);
+			ownerWindow.removeEventListener("scroll", positionMenu, true);
 		};
-	}, [closeMenu, listboxId, open, options.length, portalTarget]);
+	}, [closeMenu, open, options.length, portalTarget]);
 
 	useEffect(() => {
 		if (!open || !positioned || !scrollActiveRef.current) return;
@@ -214,10 +222,14 @@ export function Dropdown({
 				onKeyDown={handleKeyDown}
 				className={`${triggerClassName} ${className}`}
 			>
-				<span className="truncate">{selected?.label ?? value}</span>
-				<ChevronDown
-					className={`h-3.5 w-3.5 shrink-0 icon-muted transition-transform ${open ? "rotate-180" : ""}`}
-				/>
+				{triggerContent ?? (
+					<>
+						<span className="truncate">{selected?.label ?? value}</span>
+						<ChevronDown
+							className={`h-3.5 w-3.5 shrink-0 icon-muted transition-transform ${open ? "rotate-180" : ""}`}
+						/>
+					</>
+				)}
 			</button>
 			{open &&
 				portalTarget &&
@@ -246,6 +258,7 @@ export function Dropdown({
 								role="option"
 								tabIndex={-1}
 								aria-selected={option.value === value}
+								data-active={index === activeIndex || undefined}
 								disabled={option.disabled}
 								onPointerMove={() => {
 									scrollActiveRef.current = false;

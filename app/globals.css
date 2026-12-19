@@ -347,3 +347,208 @@ button:disabled {
 .zenstream-mini-frame:has(:focus-visible) .zenstream-mini-controls {
 	visibility: visible;
 }
+
+/* The desktop title bar owns the space above the app and its native controls. */
+.zenstream-window-titlebar {
+	display: none;
+}
+
+:root[data-zenstream-window] {
+	--zenstream-window-bar-height: env(titlebar-area-height, 28px);
+	--zenstream-window-chrome-display: block;
+	--zenstream-frame-inset: 4px;
+	--zenstream-frame-radius: 8px;
+	--zenstream-content-height: calc(
+		100dvh - var(--zenstream-window-bar-height) - var(--zenstream-frame-inset)
+	);
+	--zenstream-window-gutter: clamp(1rem, 2.5vw, 2.5rem);
+	overflow: hidden;
+	--zenstream-caption-left: 0px;
+	--zenstream-caption-right: max(
+		0px,
+		calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+	);
+}
+
+:root[data-zenstream-window="darwin"] {
+	--zenstream-caption-left: 84px;
+	--zenstream-caption-right: 0px;
+}
+
+:root[data-zenstream-window]:is(
+		[data-zenstream-fullscreen],
+		:fullscreen,
+		:has(:fullscreen)
+	) {
+	--zenstream-window-bar-height: 0px;
+	--zenstream-window-chrome-display: none;
+	--zenstream-frame-inset: 0px;
+	--zenstream-frame-radius: 0px;
+}
+
+[data-zenstream-window] body {
+	--zenstream-mobile-nav-height: 0px;
+	--zenstream-audio-dock-height: 5rem;
+	background: var(--zenstream-window-color, var(--card));
+	padding-block: var(--zenstream-window-bar-height) var(--zenstream-frame-inset);
+	padding-inline: var(--zenstream-frame-inset);
+	overflow: hidden;
+}
+
+/* Clip fixed overlays to the same rounded frame as the scrollable page. */
+[data-zenstream-window] body::after {
+	content: "";
+	display: var(--zenstream-window-chrome-display);
+	position: fixed;
+	z-index: 440;
+	inset-block: var(--zenstream-window-bar-height) var(--zenstream-frame-inset);
+	inset-inline: var(--zenstream-frame-inset);
+	border-radius: var(--zenstream-frame-radius);
+	box-shadow: 0 0 0 100vmax var(--zenstream-window-color, var(--card));
+	pointer-events: none;
+}
+
+[data-zenstream-window] dialog::backdrop {
+	inset-block: var(--zenstream-window-bar-height) var(--zenstream-frame-inset);
+	inset-inline: var(--zenstream-frame-inset);
+	border-radius: var(--zenstream-frame-radius);
+}
+
+[data-zenstream-window] .zenstream-window-titlebar {
+	position: fixed;
+	z-index: 450;
+	inset-block-start: 0;
+	inset-inline: 0;
+	display: var(--zenstream-window-chrome-display);
+	block-size: var(--zenstream-window-bar-height);
+	overflow: clip;
+	background: var(--zenstream-window-color, var(--card));
+}
+
+[data-zenstream-window] .zenstream-window-drag {
+	display: flex;
+	align-items: center;
+	block-size: 100%;
+	margin-inline: var(--zenstream-caption-left) var(--zenstream-caption-right);
+	padding-inline-start: 0.75rem;
+	color: rgb(242 242 242 / 0.78);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.015em;
+	line-height: 1;
+	user-select: none;
+	-webkit-app-region: drag;
+}
+
+[data-zenstream-window="darwin"] .zenstream-window-drag {
+	padding-inline-start: 0.35rem;
+}
+
+[data-zenstream-window] .zenstream-window-content {
+	display: block;
+	block-size: var(--zenstream-content-height);
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	border-radius: var(--zenstream-frame-radius);
+	background: var(--background);
+}
+
+[data-zenstream-window] .zenstream-window-content::-webkit-scrollbar-track {
+	margin-top: var(--zenstream-frame-radius);
+	margin-bottom: var(--zenstream-frame-radius);
+}
+
+[data-zenstream-window] .zenstream-window-page {
+	position: relative;
+	display: block;
+	min-block-size: 100%;
+}
+
+[data-zenstream-window]
+	.zenstream-window-content
+	:is(.min-h-screen, .min-h-svh) {
+	min-height: var(--zenstream-content-height);
+}
+
+[data-zenstream-window]
+	:is(.zenstream-window-sticky, .zenstream-window-viewport) {
+	top: var(--zenstream-window-bar-height);
+}
+
+[data-zenstream-window] .zenstream-window-viewport {
+	inset-inline: var(--zenstream-frame-inset);
+	bottom: var(--zenstream-frame-inset);
+	width: auto;
+	height: var(--zenstream-content-height);
+	border-radius: var(--zenstream-frame-radius);
+}
+
+[data-zenstream-window] .zenstream-mobile-nav {
+	inset-inline: var(--zenstream-frame-inset);
+	bottom: var(--zenstream-frame-inset);
+}
+
+[data-zenstream-window] .zenstream-audio-player-bar {
+	inset-inline: var(--zenstream-frame-inset);
+	bottom: calc(
+		var(--zenstream-frame-inset) + var(--zenstream-mobile-nav-height)
+	);
+}
+
+[data-zenstream-window] .zenstream-audio-lyrics-overlay {
+	inset-inline: var(--zenstream-frame-inset);
+	bottom: calc(
+		var(--zenstream-frame-inset) + var(--zenstream-mobile-nav-height) +
+			var(--zenstream-audio-dock-height)
+	);
+}
+
+@media (width < 768px) {
+	[data-zenstream-window] body {
+		--zenstream-audio-dock-height: 5.75rem;
+	}
+}
+
+[data-zenstream-window] .zenstream-navbar {
+	height: 64px;
+	padding-inline: var(--zenstream-window-gutter);
+}
+
+[data-zenstream-window] .zenstream-navbar-row {
+	gap: clamp(0.75rem, 1.6vw, 1.5rem);
+}
+
+[data-zenstream-window] .zenstream-navbar-search {
+	position: static;
+	flex: 1 1 19rem;
+	min-width: 0;
+	max-width: 38rem;
+	translate: none;
+}
+
+@media (width < 1340px) {
+	[data-zenstream-window]
+		.zenstream-navbar:has(.zenstream-navbar-search)
+		.zenstream-navbar-links {
+		display: none;
+	}
+}
+
+@media (width < 940px) {
+	[data-zenstream-window] body:has(.zenstream-mobile-nav) {
+		--zenstream-mobile-nav-height: calc(4rem + env(safe-area-inset-bottom));
+	}
+
+	[data-zenstream-window]
+		.zenstream-navbar:not([data-local-mode])
+		.zenstream-navbar-links {
+		display: none;
+	}
+
+	[data-zenstream-window]
+		.zenstream-navbar[data-local-mode]
+		.zenstream-navbar-links,
+	[data-zenstream-window] .zenstream-mobile-nav {
+		display: flex;
+	}
+}

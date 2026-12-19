@@ -22,6 +22,7 @@ import {
 import { releaseYear, runtimeLabel } from "@/lib/media";
 import { useI18n, type Locale, type TranslationKey } from "@/lib/i18n";
 import type { AuthSession } from "@/lib/session";
+import { getPageScrollPane } from "@/lib/page-scroll";
 
 const SEARCH_PAGE_SIZE = 20;
 const SEARCH_RESULT_ROW_HEIGHT = 112;
@@ -217,7 +218,7 @@ export function SearchPage({
 			([entry]) => {
 				if (entry?.isIntersecting && !loadMoreError) void loadMore();
 			},
-			{ rootMargin: "0px 0px 640px" },
+			{ root: getPageScrollPane(), rootMargin: "0px 0px 640px" },
 		);
 		observer.observe(sentinel);
 		return () => observer.disconnect();
@@ -349,20 +350,24 @@ function VirtualSearchResults({
 	}));
 
 	useEffect(() => {
+		const pane = getPageScrollPane();
+		const scrollTarget = pane ?? window;
 		const update = () => {
-			const element = containerRef.current;
-			const rect = element?.getBoundingClientRect();
+			const rect = containerRef.current?.getBoundingClientRect();
+			const scrollY = pane?.scrollTop ?? window.scrollY;
 			setViewport({
-				scrollY: window.scrollY,
-				top: rect ? rect.top + window.scrollY : 0,
-				height: window.innerHeight || 768,
+				scrollY,
+				top: rect
+					? rect.top - (pane?.getBoundingClientRect().top ?? 0) + scrollY
+					: 0,
+				height: (pane?.clientHeight ?? window.innerHeight) || 768,
 			});
 		};
 		update();
-		window.addEventListener("scroll", update, { passive: true });
+		scrollTarget.addEventListener("scroll", update, { passive: true });
 		window.addEventListener("resize", update);
 		return () => {
-			window.removeEventListener("scroll", update);
+			scrollTarget.removeEventListener("scroll", update);
 			window.removeEventListener("resize", update);
 		};
 	}, [items.length]);

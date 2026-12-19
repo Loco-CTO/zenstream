@@ -397,6 +397,8 @@ describe("video player controls", () => {
 		});
 		const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
 
+		expect(player).toHaveFocus();
+		player.blur();
 		fireEvent.keyDown(player, { key: "ArrowRight" });
 		expect(video.currentTime).toBe(30);
 
@@ -465,6 +467,41 @@ describe("video player controls", () => {
 		);
 	});
 
+	it("keeps shortcuts available on the timeline and mini-player controls", async () => {
+		const { view } = renderEpisodePlayer({ minimized: true });
+		await flushPlayerEffects();
+		const timer = view.getByTestId("player-time");
+		timer.focus();
+		const before = timer.textContent;
+		fireEvent.keyDown(timer, { key: "t" });
+		expect(timer.textContent).not.toBe(before);
+		const slider = view.getByRole("slider");
+		slider.focus();
+		expect(fireEvent.keyDown(slider, { key: "ArrowLeft" })).toBe(true);
+		fireEvent.keyDown(slider, { key: "?", shiftKey: true });
+		expect(view.getByRole("dialog")).toHaveTextContent("Mini-player");
+	});
+	it("retains keyboard control after settings rows unmount", async () => {
+		const { view } = renderEpisodePlayer({ withNext: false });
+		await flushPlayerEffects();
+		const player = view.container.firstElementChild as HTMLElement;
+		const openSpeed = () => {
+			fireEvent.click(view.getByRole("button", { name: "Settings" }));
+			const row = view.getByRole("button", { name: "Playback speed" });
+			row.focus();
+			fireEvent.click(row);
+		};
+		openSpeed();
+		expect(player).toHaveFocus();
+		fireEvent.keyDown(player, { key: "Escape" });
+		expect(view.queryByRole("button", { name: "1.25x" })).not.toBeInTheDocument();
+		openSpeed();
+		const choice = view.getByRole("button", { name: "1.25x" });
+		choice.focus();
+		fireEvent.click(choice);
+		expect(player).toHaveFocus();
+		expect(choice).not.toBeInTheDocument();
+	});
 	it("opens a keyboard help dialog and restores focus when it closes", async () => {
 		const { view } = renderEpisodePlayer({ withNext: false });
 		await flushPlayerEffects();
@@ -478,8 +515,10 @@ describe("video player controls", () => {
 		const dialog = view.getByRole("dialog", { name: "Keyboard shortcuts" });
 		expect(dialog).toHaveTextContent("Space / K");
 		expect(dialog).toHaveTextContent("0–9, Home / End");
-		expect(within(dialog).queryByText("Skip intro")).not.toBeInTheDocument();
-		expect(within(dialog).queryByText("Skip outro")).not.toBeInTheDocument();
+		expect(dialog).toHaveTextContent("Skip intro");
+		expect(dialog).toHaveTextContent("Shift + P");
+		expect(dialog).toHaveTextContent("Page Up");
+		expect(dialog).toHaveTextContent("Skip outro");
 		const closeButton = view.getByRole("button", { name: "Close" });
 		expect(closeButton).toHaveFocus();
 		fireEvent.keyDown(closeButton, { key: "Escape" });
@@ -526,7 +565,9 @@ describe("video player controls", () => {
 			expect(dialog.getByText(label).previousElementSibling).toHaveTextContent(
 				key,
 			);
-			expect(dialog.queryByText(otherLabel)).not.toBeInTheDocument();
+			expect(dialog.getByText(otherLabel, { exact: false })).toHaveTextContent(
+				"Unavailable for this video",
+			);
 		},
 	);
 
@@ -588,8 +629,10 @@ describe("video player controls", () => {
 				.getByRole("button", { name: "English captions" })
 				.querySelector(".lucide-check"),
 		).not.toBeNull();
-		fireEvent.click(view.getByRole("button", { name: "Japanese captions" }));
-		player.focus();
+		const choice = view.getByRole("button", { name: "Japanese captions" });
+		choice.focus();
+		fireEvent.click(choice);
+		expect(player).toHaveFocus();
 		fireEvent.keyDown(player, { key: "S" });
 		expect(
 			view
@@ -625,6 +668,51 @@ describe("video player controls", () => {
 		).not.toBeInTheDocument();
 	});
 
+	it.each(["a", "q"])(
+		"keeps paused playback at the same position after a %s selection",
+		async (key) => {
+			const streams = {
+				source: { Id: "source", mode: "direct", url: "/video.mp4" },
+				audio: [
+					{ Index: 1, DisplayTitle: "Primary" },
+					{ Index: 2, DisplayTitle: "Alternate" },
+				],
+				subtitles: [],
+				qualities: [0, 4000000],
+			} as ReturnType<typeof playbackStreams>;
+			vi.mocked(playbackStreams).mockImplementation((value) => value as never);
+			vi.mocked(playbackUrl).mockImplementation((source) => source?.url ?? "");
+			vi.mocked(getPlaybackInfo).mockResolvedValue({
+				...streams,
+				source: { ...streams.source, url: "/changed.mp4" },
+			} as never);
+			const { view } = renderEpisodePlayer({
+				initialStreams: streams,
+				withNext: false,
+			});
+			await flushPlayerEffects();
+			const video = view.container.querySelector("video")!;
+			Object.defineProperty(video, "duration", { configurable: true, value: 120 });
+			video.currentTime = 45;
+			const loadedSources: string[] = [];
+			const load = vi.spyOn(video, "load").mockImplementation(() => {
+				if (video.hasAttribute("src")) loadedSources.push(video.src);
+				video.currentTime = 0;
+			});
+			const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+			fireEvent.keyDown(view.container.firstElementChild!, { key });
+			fireEvent.click(
+				view.getByRole("button", { name: key === "a" ? "Alternate" : "4 Mbps" }),
+			);
+			expect(load).not.toHaveBeenCalled();
+			await flushPlayerEffects();
+			expect(video.src).toContain("/changed.mp4");
+			expect(loadedSources).toEqual([video.src]);
+			fireEvent.loadedMetadata(video);
+			expect(video.currentTime).toBe(45);
+			expect(play).not.toHaveBeenCalled();
+		},
+	);
 	it("skips active markers and only advances through visible Next Up", async () => {
 		vi.mocked(playbackStreams).mockImplementation((value) => value as never);
 		vi.mocked(getPlaybackMarkers).mockResolvedValue({
@@ -2918,6 +3006,111 @@ describe("video player controls", () => {
 		expect(view.container.querySelector("track")).not.toBeInTheDocument();
 	});
 
+	it.each(["popup close", "close button", "return"])(
+		"hands off or stops a Desktop PiP session as appropriate on %s",
+		(action) => {
+			const frame = document.body.appendChild(document.createElement("iframe"));
+			const popup = Object.assign(new EventTarget(), {
+				document: frame.contentDocument!,
+				closed: false,
+				close: vi.fn(),
+			});
+			const capturedStream = new (class extends EventTarget {
+				getTracks() {
+					return [];
+				}
+				getVideoTracks() {
+					return [];
+				}
+				getAudioTracks() {
+					return [];
+				}
+			})();
+			const captureDescriptor = Object.getOwnPropertyDescriptor(
+				HTMLVideoElement.prototype,
+				"captureStream",
+			);
+			Object.defineProperty(HTMLVideoElement.prototype, "captureStream", {
+				configurable: true,
+				value: () => capturedStream,
+			});
+			const open = vi
+				.spyOn(window, "open")
+				.mockReturnValue(popup as unknown as Window);
+			const focus = vi.spyOn(window, "focus").mockImplementation(() => undefined);
+			vi.stubGlobal("zenstreamDesktop", {});
+			vi.stubGlobal("MediaStream", capturedStream.constructor);
+			const onClose = vi.fn();
+			const onExpand = vi.fn();
+			const session = { token: "token", userId: "user", username: "Alex" };
+			const player = (minimized: boolean) => (
+				<I18nProvider locale="en">
+					<SubtitlePreferencesProvider>
+						<VideoPlayer
+							item={{ Id: "movie", Name: "Movie", Type: "Movie" } as MediaItem}
+							session={session}
+							minimized={minimized}
+							onClose={onClose}
+							onExpand={onExpand}
+						/>
+					</SubtitlePreferencesProvider>
+				</I18nProvider>
+			);
+			const view = render(player(false));
+			try {
+				fireEvent.click(view.getByRole("button", { name: "Picture in Picture" }));
+				view.rerender(player(true));
+				const video = view.container.querySelector("video")!;
+				Object.defineProperty(video, "duration", { value: 300 });
+				video.currentTime = 123.25;
+
+				if (action === "return") {
+					fireEvent.click(
+						within(popup.document.body).getByRole("button", {
+							name: "Return to player",
+						}),
+					);
+					expect(onExpand).toHaveBeenCalledOnce();
+					view.rerender(player(false));
+					expect(onClose).not.toHaveBeenCalled();
+					expect(view.container.querySelector("video")).toBe(video);
+					expect(popup.close).toHaveBeenCalledOnce();
+				} else {
+					if (action === "popup close") {
+						act(() => {
+							popup.dispatchEvent(new Event("pagehide"));
+						});
+					} else {
+						fireEvent.click(
+							within(popup.document.body).getByRole("button", { name: "Close" }),
+						);
+					}
+					expect(onClose).toHaveBeenCalledOnce();
+					expect(reportPlayback).toHaveBeenCalledWith(
+						session,
+						"movie",
+						123.25,
+						true,
+						300,
+					);
+				}
+			} finally {
+				view.unmount();
+				frame.remove();
+				open.mockRestore();
+				focus.mockRestore();
+				vi.unstubAllGlobals();
+				if (captureDescriptor)
+					Object.defineProperty(
+						HTMLVideoElement.prototype,
+						"captureStream",
+						captureDescriptor,
+					);
+				else Reflect.deleteProperty(HTMLVideoElement.prototype, "captureStream");
+			}
+		},
+	);
+
 	it("requests Picture in Picture when the browser supports it", () => {
 		const requestPictureInPicture = vi.fn().mockResolvedValue(undefined);
 		Object.defineProperty(document, "pictureInPictureEnabled", {
@@ -3387,6 +3580,10 @@ describe("video player controls", () => {
 
 		expect(view.getByText("In 7s")).toBeInTheDocument();
 		fireEvent.click(view.getByRole("button", { name: "Keep watching" }));
+		const player = view.container.firstElementChild as HTMLElement;
+		player.focus();
+		fireEvent.keyDown(player, { key: "N", shiftKey: true });
+		expect(onNext).not.toHaveBeenCalled();
 		expect(view.queryByTestId("next-up")).not.toBeInTheDocument();
 		expect(onClose).not.toHaveBeenCalled();
 

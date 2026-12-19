@@ -79,6 +79,7 @@ export type AudioPlayerState = {
 };
 
 type AudioPlayerContextValue = AudioPlayerState & {
+	localPlayback?: LocalAudioPlayback;
 	session: AuthSession;
 	playAlbum: (
 		album: MediaItem,
@@ -153,13 +154,31 @@ function uniqueTracks(tracks: MediaItem[]) {
 	});
 }
 
+type LocalAudioPlayback = {
+	source: (
+		trackId: string,
+	) => { url: string; artwork: string | null } | undefined;
+	checkpoint: (
+		trackId: string,
+		position: number,
+		duration: number,
+		complete: boolean,
+	) => void;
+};
+
 export function AudioPlayerProvider({
 	session,
 	watchHistoryEnabled: historyEnabled = true,
+	localPlayback,
+	clearPlayback = false,
+	onPlaybackStart,
 	children,
 }: {
 	session: AuthSession;
+	clearPlayback?: boolean;
+	onPlaybackStart?: () => void;
 	watchHistoryEnabled?: boolean;
+	localPlayback?: LocalAudioPlayback;
 	children: ReactNode;
 }) {
 	const { t } = useI18n();
@@ -271,7 +290,11 @@ export function AudioPlayerProvider({
 
 	const sendPlayStart = useCallback(
 		(entry: AudioQueueEntry) => {
-			if (!watchHistoryEnabled.current || playStartCompleted.current.has(entry.id))
+			if (
+				localPlayback ||
+				!watchHistoryEnabled.current ||
+				playStartCompleted.current.has(entry.id)
+			)
 				return;
 			const pending = playStartPromises.current.get(entry.id);
 			if (pending) return;
@@ -299,17 +322,32 @@ export function AudioPlayerProvider({
 					);
 			});
 		},
-		[currentEntryId, session, watchHistoryEnabled],
+		[currentEntryId, localPlayback, session, watchHistoryEnabled],
 	);
 
 	const reportPosition = useCallback(
-		(force = false) => {
+		(force = false, complete = false) => {
 			const entry = queueRef.current[currentIndexRef.current];
 			const audio = audioRef.current;
-			if (!entry || !audio || !watchHistoryEnabled.current) return;
+			if (!entry || !audio || (!localPlayback && !watchHistoryEnabled.current))
+				return;
 			const now = Date.now();
 			if (!force && now - progressReportedAt.current < 10_000) return;
 			progressReportedAt.current = now;
+			if (localPlayback) {
+				if (
+					audio.src === localPlayback.source(entry.track.Id)?.url &&
+					(!audio.ended || complete)
+				) {
+					localPlayback.checkpoint(
+						entry.track.Id,
+						audio.currentTime,
+						audio.duration,
+						complete,
+					);
+				}
+				return;
+			}
 			void reportPlayback(
 				session,
 				entry.track.Id,
@@ -318,7 +356,7 @@ export function AudioPlayerProvider({
 				audio.duration,
 			).catch(() => undefined);
 		},
-		[session, watchHistoryEnabled],
+		[localPlayback, session, watchHistoryEnabled],
 	);
 
 	const attemptPlay = useCallback(
@@ -420,6 +458,7 @@ export function AudioPlayerProvider({
 		};
 		const onPlay = () => {
 			setIsPlaying(true);
+			onPlaybackStart?.();
 			if (currentEntry) sendPlayStart(currentEntry);
 		};
 		const onPause = () => {
@@ -427,7 +466,7 @@ export function AudioPlayerProvider({
 			reportPosition(true);
 		};
 		const onEnded = () => {
-			reportPosition(true);
+			reportPosition(true, true);
 			const currentEntryAtEnd = queueRef.current[currentIndexRef.current];
 			if (!currentEntryAtEnd) {
 				shouldPlayRef.current = false;
@@ -484,6 +523,7 @@ export function AudioPlayerProvider({
 	}, [
 		attemptPlay,
 		currentEntry,
+		onPlaybackStart,
 		reportPosition,
 		sendPlayStart,
 		transitionToQueueIndex,
@@ -648,7 +688,7 @@ export function AudioPlayerProvider({
 		};
 		// Snapshot this preference at source start. Toggling it must not reload
 		// media that already belongs to the current queue entry.
-		const dataSaver = musicDataSaverRef.current;
+		const dataSaver = !localPlayback && musicDataSaverRef.current;
 		const capabilityCheck = dataSaver ? new AbortController() : undefined;
 		let dataSaverViewerId: string | undefined;
 		const retireDataSaverViewer = () => {
@@ -658,6 +698,12 @@ export function AudioPlayerProvider({
 				void endPlaybackViewer(session, viewerId).catch(() => undefined);
 		};
 		const negotiate = async () => {
+			if (localPlayback) {
+				const source = localPlayback.source(entry.track.Id);
+				if (!source)
+					throw new Error("This track is no longer available on this device.");
+				return { source: { url: source.url } } satisfies PlaybackInfo;
+			}
 			if (capabilityCheck) {
 				const supported = await supportsMusicDataSaver(
 					session,
@@ -681,7 +727,11 @@ export function AudioPlayerProvider({
 					retireDataSaverViewer();
 					return;
 				}
-				const url = playbackUrl(playback.source);
+				const url = localPlayback
+					? playback.source?.url
+					: playbackUrl(playback.source);
+				if (!url)
+					throw new Error("This track is no longer available on this device.");
 				if (dataSaver && !confirmsMusicDataSaver(playback, url))
 					throw new MusicDataSaverError("musicDataSaverUnconfirmed");
 				scheduleAccessRenewal(
@@ -736,6 +786,18 @@ export function AudioPlayerProvider({
 				window.clearTimeout(accessRefreshTimer);
 			invalidatePlayAttempt();
 			audio.removeEventListener("loadedmetadata", applyStartPosition);
+			if (
+				localPlayback &&
+				!audio.ended &&
+				audio.src === localPlayback.source(entry.track.Id)?.url
+			) {
+				localPlayback.checkpoint(
+					entry.track.Id,
+					audio.currentTime,
+					audio.duration,
+					false,
+				);
+			}
 			audio.pause();
 			audio.removeAttribute("src");
 			audio.load();
@@ -745,6 +807,7 @@ export function AudioPlayerProvider({
 		currentEntryId,
 		invalidatePlayAttempt,
 		releaseHls,
+		localPlayback,
 		session,
 		sourceRetry,
 	]);
@@ -798,7 +861,9 @@ export function AudioPlayerProvider({
 			shuffleHistoryRef.current = [];
 			pendingStartPositionRef.current = {
 				entryId: entries[index].id,
-				positionSeconds: 0,
+				positionSeconds: localPlayback
+					? savedPlaybackPositionSeconds(entries[index].track)
+					: 0,
 			};
 			shouldPlayRef.current = true;
 			queueRef.current = entries;
@@ -808,7 +873,13 @@ export function AudioPlayerProvider({
 			setQueueOpen(false);
 			setError(null);
 		},
-		[cancelPendingAudio, invalidatePlayAttempt, makeEntries, shuffle],
+		[
+			cancelPendingAudio,
+			invalidatePlayAttempt,
+			localPlayback,
+			makeEntries,
+			shuffle,
+		],
 	);
 
 	const playAudioItem = useCallback(
@@ -1146,6 +1217,17 @@ export function AudioPlayerProvider({
 		playStartCompleted.current.clear();
 	}, [cancelPendingAudio, invalidatePlayAttempt, releaseHls]);
 
+	useEffect(() => {
+		if (!clearPlayback) return;
+		let active = true;
+		queueMicrotask(() => {
+			if (active) clearAudioPlayer();
+		});
+		return () => {
+			active = false;
+		};
+	}, [clearAudioPlayer, clearPlayback]);
+
 	const toggleLyrics = useCallback(() => {
 		setLyricsOpen((current) => !current);
 	}, []);
@@ -1156,6 +1238,7 @@ export function AudioPlayerProvider({
 
 	const value = useMemo<AudioPlayerContextValue>(
 		() => ({
+			localPlayback,
 			session,
 			queue,
 			currentIndex,
@@ -1223,6 +1306,7 @@ export function AudioPlayerProvider({
 			reorderQueue,
 			resume,
 			seek,
+			localPlayback,
 			session,
 			setVolume,
 			setLyricsOpen,

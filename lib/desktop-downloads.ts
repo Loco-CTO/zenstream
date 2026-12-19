@@ -1,0 +1,129 @@
+export type DownloadState =
+	"queued" | "preparing" | "downloading" | "paused" | "failed" | "saved";
+export type DownloadQuality = "original" | "video-720p" | "video-1080p";
+
+export interface DownloadEntry {
+	id: string;
+	itemId: string;
+	title: string;
+	type: "Movie" | "Episode" | "Audio" | "MusicAlbum";
+	parentId: string;
+	parentTitle: string;
+	overview: string;
+	year: number | null;
+	season: number | null;
+	index: number | null;
+	status: DownloadState;
+	preparationStage?: "request" | "server-queue" | "server" | "ready" | null;
+	quality: string;
+	total: number;
+	received: number;
+	resumeAt: number;
+	duration?: number;
+	error?: string | null;
+	url: string | null;
+	artwork: string | null;
+	subtitles: Array<{ url: string; label: string; language: string }>;
+}
+
+export type DesktopPreferences = {
+	background: boolean;
+	discord: boolean;
+	discordId: string;
+};
+export type StoragePreferences = {
+	limitBytes: number;
+	autoDownload: boolean;
+	ahead: number;
+};
+export interface DownloadSnapshot {
+	storage?: StoragePreferences & {
+		folder: string;
+		usedBytes: number;
+		moving?: boolean;
+		freeBytes: number | null;
+	};
+	profile: string | null;
+	offline: boolean;
+	connected: boolean;
+	authenticated: boolean;
+	quality: DownloadQuality;
+	entries: DownloadEntry[];
+	followedSeries: Array<{ id: string; title: string }>;
+}
+
+export interface DesktopAppScaleSnapshot {
+	percentage: number;
+	options: number[];
+}
+
+export interface DesktopAppScaling {
+	get(): Promise<DesktopAppScaleSnapshot>;
+	set(percentage: number): Promise<void>;
+	onChange(listener: (state: DesktopAppScaleSnapshot) => void): () => void;
+}
+
+export interface DesktopDownloads {
+	build?: {
+		desktopVersion: string;
+		desktopSha?: string;
+		webVersion?: string;
+		webSha?: string;
+		channel?: "stable" | "preview";
+	};
+	appScaling?: DesktopAppScaling;
+	preferences?(patch?: Partial<DesktopPreferences>): Promise<DesktopPreferences>;
+	storage?(patch: Partial<StoragePreferences>): Promise<void>;
+	folder?(locale: string): Promise<void>;
+	serverAddress(): Promise<string | null>;
+	serverProfiles?(): Promise<{ address: string; name: string }[]>;
+	forgetServer?(address: string): Promise<void>;
+	connectServer(address: string, name?: string): Promise<{ error?: string }>;
+	snapshot(): Promise<DownloadSnapshot>;
+	enqueue(
+		items:
+			import("@/lib/media-api").MediaItem | import("@/lib/media-api").MediaItem[],
+	): Promise<void>;
+	followSeries(id: string, enabled: boolean): Promise<void>;
+	action(id: string, action: "pause" | "retry" | "remove"): Promise<void>;
+	checkpoint(
+		id: string,
+		position: number,
+		duration: number,
+		complete: boolean,
+	): Promise<void>;
+	settings(quality: DownloadQuality): Promise<void>;
+	offline(enabled: boolean): Promise<void>;
+	lock(): Promise<void>;
+	onChange(callback: (snapshot: DownloadSnapshot) => void): () => void;
+}
+
+declare global {
+	interface Window {
+		zenstreamDesktop?: DesktopDownloads & {
+			movePictureInPicture?: (
+				start: boolean,
+				offsetX: number,
+				offsetY: number,
+			) => void;
+			playback?: import("@/lib/desktop-playback").DesktopPlayback;
+		};
+	}
+}
+
+export const downloadSettingsHref = "/settings?tab=downloads";
+export function downloadSize(bytes: number, locale: string) {
+	const [unit, divisor] =
+		bytes >= 1_000_000_000
+			? ["gigabyte", 1_000_000_000]
+			: bytes >= 1_000_000
+				? ["megabyte", 1_000_000]
+				: ["kilobyte", 1_000];
+	return new Intl.NumberFormat(locale, {
+		style: "unit",
+		unit,
+		maximumFractionDigits: divisor === 1_000 ? 0 : 1,
+	}).format(
+		bytes > 0 ? Math.max(divisor === 1_000 ? 1 : 0, bytes / divisor) : 0,
+	);
+}

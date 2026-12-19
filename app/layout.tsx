@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ProgressProvider } from "@/components/status/progress-indicator";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { AppRouteShell } from "@/components/app-route-shell";
+import { DesktopDownloadsProvider } from "@/components/desktop/downloads-provider";
 import "./globals.css";
 
 export const viewport = {
@@ -39,15 +40,30 @@ export default function RootLayout({
 	children: React.ReactNode;
 }>) {
 	return (
-		<html lang="en" className={`dark ${notoSans.variable}`}>
+		<html
+			lang="en"
+			suppressHydrationWarning
+			className={`dark ${notoSans.variable}`}
+		>
 			<body>
 				<Script src="/runtime-config.js" strategy="beforeInteractive" />
 				<ServiceWorkerRegistration />
-				<ProgressProvider>
-					<Suspense fallback={<div className="min-h-screen bg-background" />}>
-						<AppRouteShell>{children}</AppRouteShell>
-					</Suspense>
-				</ProgressProvider>
+				<div className="zenstream-window-titlebar" aria-hidden="true">
+					<div className="zenstream-window-drag">
+						<span>ZenStream</span>
+					</div>
+				</div>
+				<div className="zenstream-window-content contents">
+					<div className="zenstream-window-page contents">
+						<ProgressProvider>
+							<Suspense fallback={<div className="min-h-screen bg-background" />}>
+								<DesktopDownloadsProvider>
+									<AppRouteShell>{children}</AppRouteShell>
+								</DesktopDownloadsProvider>
+							</Suspense>
+						</ProgressProvider>
+					</div>
+				</div>
 			</body>
 		</html>
 	);

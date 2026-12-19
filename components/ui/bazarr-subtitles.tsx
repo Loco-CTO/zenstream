@@ -123,7 +123,7 @@ export function BazarrSubtitles({
 
 	return (
 		<div
-			className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
+			className="zenstream-window-sticky fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
 			onPointerDown={(event) => {
 				if (event.target === event.currentTarget) closeModal();
 			}}

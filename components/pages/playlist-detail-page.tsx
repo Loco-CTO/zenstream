@@ -25,6 +25,9 @@ import {
 } from "lucide-react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { AudioDetailPlaybackActions } from "@/components/audio/audio-detail-playback-actions";
+import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+import { useDetailDownload } from "@/components/desktop/detail-download";
 import { AudioPlayingIndicator } from "@/components/audio/audio-playing-indicator";
 import { useAudioRowReorder } from "@/components/audio/use-audio-row-reorder";
 import {
@@ -50,6 +53,7 @@ import {
 } from "@/lib/playlists";
 import { seriesPosterImage } from "@/lib/media-api";
 import type { AuthSession } from "@/lib/session";
+import { getPageScrollPane } from "@/lib/page-scroll";
 
 export function PlaylistDetailPage({
 	session,
@@ -243,6 +247,20 @@ export function PlaylistDetailPage({
 	}, []);
 
 	const items = useMemo(() => playlist?.items ?? [], [playlist?.items]);
+	const desktop = useDesktopDownloads();
+	const download = useDetailDownload(
+		playlist
+			? {
+					label: "downloadPlaylistAction",
+					load: async () => {
+						const current = shareToken
+							? await fetchSharedPlaylist(session, shareToken)
+							: await fetchPlaylist(session, playlist.id);
+						return current.items.map((entry) => entry.item);
+					},
+				}
+			: undefined,
+	);
 	const album = useMemo(
 		() =>
 			playlist
@@ -307,7 +325,7 @@ export function PlaylistDetailPage({
 			(entries) => {
 				if (entries[0]?.isIntersecting) void loadNextPage();
 			},
-			{ rootMargin: "600px 0px" },
+			{ root: getPageScrollPane(), rootMargin: "600px 0px" },
 		);
 		observer.observe(sentinel);
 		return () => observer.disconnect();
@@ -571,48 +589,86 @@ export function PlaylistDetailPage({
 				</div>
 			</header>
 			<div className="mt-7 flex flex-wrap items-center gap-2">
-				{playlist.isOwner && !playlist.isPrivate && (
-					<button
-						type="button"
-						onClick={() => void sharePlaylist()}
-						aria-label={copied ? t("linkCopied") : t("copyShareLink")}
-						title={copied ? t("linkCopied") : t("copyShareLink")}
-						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-					>
-						<Share2 className="h-5 w-5 icon-muted" />
-					</button>
-				)}
-				{playlist.isOwner && (
-					<button
-						type="button"
-						onClick={() => setEditOpen(true)}
-						aria-label={t("editPlaylist")}
-						title={t("editPlaylist")}
-						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
-					>
-						<SquarePen className="h-5 w-5 icon-muted" />
-					</button>
-				)}
-				{playlist.isOwner && (
-					<button
-						type="button"
-						onClick={() => setDeleteOpen(true)}
-						aria-label={t("deletePlaylist")}
-						title={t("deletePlaylist")}
-						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-red-200/65 transition-colors hover:bg-red-500/10 hover:text-red-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-					>
-						<Trash2 className="h-5 w-5" />
-					</button>
+				{!desktop && (
+					<>
+						{playlist.isOwner && !playlist.isPrivate && (
+							<button
+								type="button"
+								onClick={() => void sharePlaylist()}
+								aria-label={copied ? t("linkCopied") : t("copyShareLink")}
+								title={copied ? t("linkCopied") : t("copyShareLink")}
+								className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+							>
+								<Share2 className="h-5 w-5 icon-muted" />
+							</button>
+						)}
+						{playlist.isOwner && (
+							<button
+								type="button"
+								onClick={() => setEditOpen(true)}
+								aria-label={t("editPlaylist")}
+								title={t("editPlaylist")}
+								className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+							>
+								<SquarePen className="h-5 w-5 icon-muted" />
+							</button>
+						)}
+						{playlist.isOwner && (
+							<button
+								type="button"
+								onClick={() => setDeleteOpen(true)}
+								aria-label={t("deletePlaylist")}
+								title={t("deletePlaylist")}
+								className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-red-200/65 transition-colors hover:bg-red-500/10 hover:text-red-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+							>
+								<Trash2 className="h-5 w-5" />
+							</button>
+						)}
+					</>
 				)}
 				<AudioDetailPlaybackActions
-					className="ml-auto"
-					playLabel={t("playAll")}
+					className={desktop ? "" : "ml-auto"}
+					labelled={Boolean(desktop)}
+					playLabel={t(desktop ? "play" : "playAll")}
 					shuffleLabel={t("shuffle")}
 					onPlay={() => void playFullPlaylist()}
 					onShuffle={() => void playFullPlaylist(undefined, true)}
 					disabled={playlist.itemCount === 0 || playLoading}
 					busy={playLoading}
 				/>
+				{desktop && (
+					<>
+						<DetailActionsMenu
+							actions={[
+								download.action,
+								playlist.isOwner && !playlist.isPrivate
+									? {
+											id: "share",
+											label: t(copied ? "linkCopied" : "copyShareLink"),
+											icon: <Share2 />,
+											onSelect: () => void sharePlaylist(),
+										}
+									: null,
+								playlist.isOwner
+									? {
+											id: "edit",
+											label: t("editPlaylist"),
+											icon: <SquarePen />,
+											onSelect: () => setEditOpen(true),
+										}
+									: null,
+								playlist.isOwner
+									? {
+											id: "delete",
+											label: t("deletePlaylist"),
+											icon: <Trash2 />,
+											onSelect: () => setDeleteOpen(true),
+										}
+									: null,
+							]}
+						/>
+					</>
+				)}
 			</div>
 			{error && (
 				<p role="alert" className="mt-4 text-xs text-red-200/80">
@@ -668,7 +724,7 @@ export function PlaylistDetailPage({
 				/>
 			)}
 			{deleteOpen && (
-				<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm">
+				<div className="zenstream-window-sticky fixed inset-0 z-[100] flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm">
 					<div className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#171719] p-5">
 						<h2 className="text-base font-bold text-white">{t("deletePlaylist")}</h2>
 						<p className="mt-2 text-sm text-white/55">
@@ -846,18 +902,12 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 								className="flex items-center justify-end gap-1"
 								onClick={(event) => event.stopPropagation()}
 							>
-								{isOwner && (
-									<button
-										type="button"
-										disabled={busy}
-										aria-label={removeLabel}
-										title={removeLabel}
-										onClick={() => void onRemove(entry.entryId)}
-										className="rounded p-1 text-white/35 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-25"
-									>
-										<X className="h-4 w-4 icon-muted" />
-									</button>
-								)}
+								<PlaylistRowActions
+									item={entry.item}
+									removeLabel={removeLabel}
+									busy={busy}
+									onRemove={isOwner ? () => void onRemove(entry.entryId) : undefined}
+								/>
 							</div>
 						</div>
 					);
@@ -866,6 +916,59 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 		</div>
 	);
 });
+
+function PlaylistRowActions({
+	item,
+	removeLabel,
+	busy,
+	onRemove,
+}: {
+	item: Playlist["items"][number]["item"];
+	removeLabel: string;
+	busy: boolean;
+	onRemove?: () => void;
+}) {
+	const { t } = useI18n();
+	const desktop = useDesktopDownloads();
+	const download = useDetailDownload({
+		label: "downloadTrackAction",
+		item,
+	});
+	if (desktop)
+		return (
+			<>
+				<DetailActionsMenu
+					compact
+					label={t("detailItemMoreActions", { title: item.Name })}
+					actions={[
+						download.action,
+						onRemove
+							? {
+									id: "remove",
+									label: removeLabel,
+									icon: <X />,
+									onSelect: onRemove,
+									disabled: busy,
+								}
+							: null,
+					]}
+				/>
+			</>
+		);
+	if (!onRemove) return null;
+	return (
+		<button
+			type="button"
+			disabled={busy}
+			aria-label={removeLabel}
+			title={removeLabel}
+			onClick={onRemove}
+			className="rounded p-1 text-white/35 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-25"
+		>
+			<X className="h-4 w-4 icon-muted" />
+		</button>
+	);
+}
 
 function playlistTrackDurationSeconds(
 	track: Playlist["items"][number]["item"],
@@ -924,7 +1027,7 @@ function EditPlaylistDialog({
 
 	return (
 		<div
-			className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
+			className="zenstream-window-sticky fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
 			onMouseDown={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}

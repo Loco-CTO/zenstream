@@ -6,6 +6,13 @@ import { useI18n } from "@/lib/i18n";
 
 const FEEDBACK_DURATION = 1_800;
 
+export async function copyCurrentShareLink() {
+	if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+	const url = new URL(window.location.href);
+	url.hash = "";
+	await navigator.clipboard.writeText(url.toString());
+}
+
 export function CopyShareLinkButton({
 	className = "",
 }: {
@@ -25,11 +32,7 @@ export function CopyShareLinkButton({
 		setCopied(false);
 		setFailed(false);
 		try {
-			if (!navigator.clipboard?.writeText)
-				throw new Error("Clipboard unavailable");
-			const url = new URL(window.location.href);
-			url.hash = "";
-			await navigator.clipboard.writeText(url.toString());
+			await copyCurrentShareLink();
 			setCopied(true);
 		} catch {
 			setFailed(true);

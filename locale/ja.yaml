@@ -184,6 +184,22 @@ trackList: トラックリスト
 totalDuration: "{count}分"
 skipIntro: イントロをスキップ
 skipOutro: アウトロをスキップ
+shortcutVideo: 動画プレーヤー
+shortcutAudio: 音楽プレーヤー
+shortcutMini: ミニプレーヤー
+shortcutPip: デスクトップのピクチャー イン ピクチャー
+shortcutTimeline: シークバーにフォーカス中
+shortcutBounds: 先頭または末尾に移動
+shortcutFine: 0.1秒ずつ移動
+shortcutPage: Chrome で10%ずつ移動
+shortcutMusicPage: 閲覧中に音楽を再生／一時停止
+shortcutMusicFocus: その他の操作は音楽バーにフォーカスしてください。前後の曲への移動にはキューが必要です。
+shortcutTracks: 前の曲／次の曲
+shortcutOverlay: オーバーレイ字幕が必要です
+shortcutUnavailable: この動画では利用できません
+shortcutMarkers: 対象区間の再生中のみ
+shortcutPipReturn: ピクチャー イン ピクチャーから戻る
+shortcutPanel: ピクチャー イン ピクチャー設定を閉じる
 keyboardShortcuts: キーボードショートカット
 keyboardShortcutsDescription: プレーヤーにフォーカスがあるときに使用できます。
 openKeyboardShortcuts: キーボードショートカットを表示
@@ -277,6 +293,10 @@ passwordChanged: パスワードを変更しました
 passwordChangedDescription: パスワードを変更しました。続行するには再度サインインしてください。
 continueToLogin: 再度サインイン
 appearance: 外観
+settingsDisplay: 表示
+appScaling: アプリの表示倍率
+appScalingLoadFailed: アプリの表示倍率を読み込めませんでした。
+appScalingSaveFailed: アプリの表示倍率を保存できませんでした。
 languageDescription: ZenStream全体で使用する言語を選択します
 preferredMetadataLanguage: 優先メタデータ言語
 preferredMetadataLanguageDescription: タイトル、説明、アートワークに使用する言語を選択します
@@ -293,6 +313,9 @@ showRemainingTime: 残り時間を表示
 pictureInPicture: ピクチャー イン ピクチャー
 exitPictureInPicture: ピクチャー イン ピクチャーを終了
 pictureInPictureUnavailable: ピクチャー イン ピクチャーは利用できません。
+pictureInPictureReturn: プレーヤーに戻る
+pictureInPictureActive: ピクチャー イン ピクチャーで表示中
+pictureInPictureSeek: 再生位置
 audioLanguage: 音声言語
 subtitleLanguage: 字幕言語
 subtitleRenderer: 字幕レンダラー
@@ -582,3 +605,121 @@ connectionOfflineTitle: "オフラインです"
 connectionOfflineMessage: "インターネット接続を確認して、もう一度お試しください。"
 mediaNotFound: "タイトルが見つかりません"
 videoPlaybackFailedTitle: "動画を再生できませんでした"
+
+downloads: "ダウンロード"
+desktopOnlyDownloads: "ダウンロードは ZenStream デスクトップで利用できます。"
+downloadSaved: "保存済み"
+downloadTransfers: "転送状況"
+downloadSettings: "ダウンロード設定"
+downloadMusic: "音楽"
+downloadOffline: "オフラインモード"
+downloadServerUnavailable: "サーバーに接続できません"
+downloadGoOnline: "オンラインに戻る"
+downloadGoOffline: "オフラインにする"
+serverChoose: "サーバーを選択"
+serverConnectTitle: "サーバーに接続"
+serverAdd: "サーバーを追加"
+serverAddressLabel: "サーバーアドレス"
+serverNameLabel: "名前（任意）"
+serverCurrent: "現在"
+serverOpen: "接続"
+serverPending: "接続中…"
+serverRemove: "ショートカットを削除"
+serverRemoveHint: "ダウンロードとログイン情報はこの端末に残ります。"
+serverEdit: "サーバーを編集"
+serverFailure: "接続できませんでした。アドレスを確認して再試行してください。"
+downloadChangeServer: "サーバーを変更"
+downloadOfflineFailed: "オフラインに切り替えられませんでした。もう一度お試しください。"
+downloadReconnectFailed: "再接続できませんでした。もう一度お試しください。"
+downloadUpdateFailed: "ダウンロードを更新できませんでした。もう一度お試しください。"
+downloadSignOutFailed: "ログアウトできませんでした。もう一度お試しください。"
+downloadSaveQualityFailed: "ダウンロード画質を保存できませんでした。"
+downloadAvailableLocal: "この端末で再生できます"
+downloadLocalSize: "この端末に {size} 保存済み"
+downloadNoTransfers: "転送中のダウンロードはありません"
+downloadNoTransfersHint: "準備中や転送中のダウンロードがここに表示されます。"
+downloadFilter: "ダウンロードを絞り込む"
+downloadSearch: "ダウンロードを検索"
+downloadSavedEpisodesOne: "エピソード {count} 本を保存済み"
+downloadSavedEpisodes: "エピソード {count} 本を保存済み"
+downloadSavedTracksOne: "曲を {count} 曲保存済み"
+downloadSavedTracks: "曲を {count} 曲保存済み"
+downloadNoResults: "一致するダウンロードがありません"
+downloadNoResultsHint: "検索条件やフィルターを変更してください。"
+downloadEmpty: "まだダウンロードはありません"
+downloadEmptyOfflineHint: "サーバーに接続すると作品をダウンロードできます。"
+downloadEmptyHint: "映画、エピソード、アルバムをダウンロードすると、オフラインで再生できます。"
+downloadBrowseLibrary: "ライブラリを開く"
+downloadRemoveTitle: "ダウンロードを削除しますか？"
+downloadCancelTitle: "ダウンロードをキャンセルしますか？"
+downloadRemoveHint: "「{title}」がこの端末から削除されます。"
+downloadRemoveLastEpisodeHint: "「{title}」を削除すると、このシリーズの自動ダウンロードもオフになります。"
+downloadKeep: "ダウンロードを残す"
+downloadRemove: "削除"
+downloadCancel: "ダウンロードをキャンセル"
+downloadRemoveItem: "「{title}」のダウンロードを削除"
+downloadCancelItem: "「{title}」のダウンロードをキャンセル"
+downloadEpisode: "シーズン {season} · 第 {episode} 話"
+downloadFailed: "ダウンロードに失敗しました"
+downloadPaused: "一時停止中"
+downloadWaiting: "接続待ち"
+downloadPreparing: "準備中"
+downloadWaitingForServer: "サーバーで処理待ち"
+downloadPreparingOnServer: "サーバーで準備中"
+downloadReadyToTransfer: "転送待ち"
+downloadQueued: "待機中"
+downloadDownloading: "ダウンロード中 · {percent}"
+downloadProgressAmount: "{received} / {total}"
+downloadProgressTitle: "「{title}」のダウンロード進捗"
+downloadStorage: "使用中のストレージ"
+desktopOptions: "デスクトップ"
+desktopBackground: "閉じてもシステムトレイで実行"
+desktopBackgroundHint: "ウィンドウを閉じてもダウンロードと再生を続けます。終了するにはトレイから「終了」を選択してください。"
+desktopPresenceHint: "この端末のすべてのサーバーで、再生中の曲名や動画タイトルを Discord に表示します。一時停止中は非表示になります。"
+desktopDiscordId: "Discord アプリケーション ID"
+desktopError: "設定を保存できませんでした。選択内容を確認して再試行してください。"
+downloadFolder: "ダウンロード先"
+downloadFolderHint: "既存のダウンロードを新しいフォルダーに移動するか選択できます。"
+downloadMoving: "ダウンロードを移動中…"
+downloadChoose: "フォルダーを選択"
+downloadLimit: "容量制限"
+downloadUnlimited: "無制限"
+downloadFree: "空き容量"
+downloadSmart: "スマートダウンロード"
+downloadFuture: "新しいエピソードを自動ダウンロード"
+downloadAhead: "シリーズごとの未視聴エピソード数"
+downloadAheadHint: "登録したシリーズが対象です。視聴済みのエピソードは削除しません。"
+downloadStorageHint: "保存済みの作品と転送途中のデータ"
+downloadDefaultQuality: "既定の動画画質"
+downloadOriginal: "オリジナル"
+downloadDefaultQualityHint: "オリジナルは元の動画をそのまま保存します。変換するには 720p または 1080p を選択してください。"
+downloadFromDevice: "この端末のデータを再生中"
+downloadStartFailed: "ダウンロードを利用できません。ZenStream を開き直してください。"
+downloadAction: "ダウンロード"
+downloadAlbumAction: "アルバムをダウンロード"
+downloadCompleted: "ダウンロード済み"
+downloadViewTransfer: "転送状況を表示"
+downloadAdded: "ダウンロードに追加しました"
+downloadConnectToStart: "ダウンロードするにはサーバーに接続してください。"
+downloadQueueFailed: "ダウンロードを開始できませんでした。接続を確認するか、別の画質をお試しください。"
+downloadOpen: "ダウンロードを開く"
+downloadView: "ダウンロードを表示"
+downloadDismiss: "閉じる"
+
+detailMoreActions: "その他の操作"
+detailItemMoreActions: "「{title}」のその他の操作"
+downloadSeriesAction: "シリーズをダウンロード"
+downloadSeasonAction: "シーズンをダウンロード"
+downloadEpisodeAction: "エピソードをダウンロード"
+downloadMovieAction: "映画をダウンロード"
+downloadEpAction: "EP をダウンロード"
+downloadArtistAction: "楽曲をダウンロード"
+downloadTrackAction: "曲をダウンロード"
+downloadCollectionAction: "コレクションをダウンロード"
+downloadPlaylistAction: "プレイリストをダウンロード"
+downloadSelectionEmpty: "ダウンロードできる項目がありません。"
+downloadStopSeries: "自動ダウンロードを停止"
+downloadStopSeriesFor: "「{title}」の自動ダウンロードを停止"
+downloadSeriesFollowing: "このシリーズの自動ダウンロードをオンにしました"
+downloadSeriesStopped: "このシリーズの自動ダウンロードをオフにしました"
+downloadFollowedSeries: "シリーズの自動ダウンロード"

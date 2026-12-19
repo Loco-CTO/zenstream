@@ -1,6 +1,12 @@
 "use client";
+import {
+	KeyboardHelp,
+	isHelpKey,
+	ownsRangeKey,
+} from "@/components/player/keyboard-help";
 
 import { StatusIllustration } from "@/components/status/status-illustration";
+import { PrimaryActionButton } from "@/components/ui/primary-action-button";
 import { ErrorContent } from "@/components/status/error-content";
 import { startHlsViewerControl } from "@/lib/hls-viewer-control";
 import {
@@ -14,6 +20,12 @@ import {
 	type RefObject,
 } from "react";
 import Hls from "hls.js";
+import { useDesktopPlayback } from "@/lib/desktop-playback";
+import {
+	DesktopPictureInPicture,
+	useDesktopPictureInPicture,
+	type CapturableVideo,
+} from "@/components/player/desktop-picture-in-picture";
 import Image from "next/image";
 import {
 	ArrowLeft,
@@ -95,8 +107,18 @@ import {
 import { VideoStartupDiagnosticsPanel } from "@/components/player/video-startup-diagnostics";
 
 const videoDiagnosticsServerSnapshot = () => false;
+const subscribeToDesktopBridge = () => () => undefined;
+const desktopBridgeSnapshot = () => Boolean(window.zenstreamDesktop);
+const desktopBridgeServerSnapshot = () => false;
+
+type LocalVideoPlayback = {
+	url: string;
+	subtitleUrls: string[];
+	checkpoint: (position: number, duration: number, complete: boolean) => void;
+};
 
 type Props = {
+	localPlayback?: LocalVideoPlayback;
 	item: MediaItem;
 	session: AuthSession;
 	fullscreenHostRef?: { current: HTMLDivElement | null };
@@ -120,6 +142,7 @@ type Props = {
 	onBack?: () => void;
 	minimized?: boolean;
 	onExpand?: () => void;
+	onDesktopPipChange?: (itemId: string, active: boolean) => void;
 	onNext?: (item: MediaItem) => void;
 	onPlayedChange?: (played: boolean) => void;
 };
@@ -646,6 +669,7 @@ export function SkipMarkerActions({
 export function VideoPlayer({
 	item,
 	session,
+	localPlayback,
 	initialAudioStreamId,
 	initialSubtitleStreamIndex,
 	initialStreams,
@@ -662,6 +686,7 @@ export function VideoPlayer({
 	onBack,
 	minimized = false,
 	onExpand,
+	onDesktopPipChange,
 	onNext,
 	onPlayedChange,
 }: Props) {
@@ -686,8 +711,7 @@ export function VideoPlayer({
 	const nativeSubtitleTrackRef = useRef<HTMLTrackElement>(null);
 	const playerRef = useRef<HTMLDivElement>(null);
 	const toolbarRef = useRef<HTMLDivElement>(null);
-	const keyboardHelpCloseButtonRef = useRef<HTMLButtonElement>(null);
-	const keyboardHelpWasOpenRef = useRef(false);
+
 	const lastSubtitleRef = useRef<{ itemId: string; value: string }>(null);
 	const hlsRef = useRef<Hls | null>(null);
 	const handledViewerCommandsRef = useRef(new Set<string>());
@@ -736,8 +760,10 @@ export function VideoPlayer({
 	// Browsers briefly emit waiting/pause while a seek switches decoder
 	// timestamps. Do not publish that transient state to the Syncplay room.
 	const seekSettlingUntilRef = useRef(0);
-	const [url, setUrl] = useState<string | undefined>(() =>
-		initialStreams?.source ? playbackUrl(initialStreams.source) : undefined,
+	const [url, setUrl] = useState<string | undefined>(
+		() =>
+			localPlayback?.url ??
+			(initialStreams?.source ? playbackUrl(initialStreams.source) : undefined),
 	);
 	const [info, setInfo] = useState<ItemPlaybackInfo | undefined>(() =>
 		initialStreams ? { ...initialStreams, itemId: item.Id } : undefined,
@@ -837,6 +863,29 @@ export function VideoPlayer({
 	const [isFullscreen, setIsFullscreen] = useState(false);
 	const [pipSupported, setPipSupported] = useState(false);
 	const [isPictureInPicture, setIsPictureInPicture] = useState(false);
+	const [pipUnavailable, setPipUnavailable] = useState(false);
+	const desktopPip = useSyncExternalStore(
+		subscribeToDesktopBridge,
+		desktopBridgeSnapshot,
+		desktopBridgeServerSnapshot,
+	);
+	const closeWhileBrowsingRef = useRef<(() => void) | null>(null);
+	const {
+		floating,
+		open: openDesktopPip,
+		close: closeDesktopPip,
+		dismiss: dismissDesktopPip,
+	} = useDesktopPictureInPicture(item.Id, onDesktopPipChange, () =>
+		closeWhileBrowsingRef.current?.(),
+	);
+	const returnFromPipAfterExpand = useRef(false);
+
+	useEffect(() => {
+		if (minimized || !returnFromPipAfterExpand.current) return;
+		returnFromPipAfterExpand.current = false;
+		closeDesktopPip();
+		playerRef.current?.focus({ preventScroll: true });
+	}, [closeDesktopPip, minimized]);
 	const [timelinePreview, setTimelinePreview] = useState<
 		NonNullable<ReturnType<typeof trickplayPreview>> & {
 			time: number;
@@ -902,43 +951,6 @@ export function VideoPlayer({
 			? t("showElapsedTime")
 			: t("showRemainingTime");
 	const skipMarkerDisabled = Boolean(syncplay.active && !syncplay.canControl);
-	const keyboardShortcutRows = [
-		{ keys: "Space / K", label: t("keyboardShortcutPlayPause") },
-		{ keys: "← / →, J / L", label: t("keyboardShortcutSeek") },
-		{ keys: "↑ / ↓", label: t("keyboardShortcutVolume") },
-		{ keys: "M", label: t("keyboardShortcutMute") },
-		{ keys: "F", label: t("keyboardShortcutFullscreen") },
-		...(pipSupported
-			? [{ keys: "P", label: t("keyboardShortcutPictureInPicture") }]
-			: []),
-		...(info?.subtitles.length
-			? [
-					{ keys: "C", label: t("keyboardShortcutCaptions") },
-					{ keys: "S", label: t("keyboardShortcutSubtitleTracks") },
-				]
-			: []),
-		...(info?.audio.length && info.audio.length > 1
-			? [{ keys: "A", label: t("keyboardShortcutAudioTracks") }]
-			: []),
-		{ keys: "Q", label: t("keyboardShortcutQuality") },
-		{ keys: "< / >", label: t("keyboardShortcutSpeed") },
-		...(style.renderer === "overlay"
-			? [{ keys: "[ / ]", label: t("keyboardShortcutSubtitleOffset") }]
-			: []),
-		{ keys: "0–9, Home / End", label: t("keyboardShortcutSeekPosition") },
-		...(markers?.intro && !skipMarkerDisabled
-			? [{ keys: SKIP_MARKER_SHORTCUTS.intro, label: t("skipIntro") }]
-			: []),
-		...(markers?.outro && !skipMarkerDisabled
-			? [{ keys: SKIP_MARKER_SHORTCUTS.outro, label: t("skipOutro") }]
-			: []),
-		...(item.Type === "Episode"
-			? [{ keys: "Shift + N", label: t("keyboardShortcutNextEpisode") }]
-			: []),
-		{ keys: "T", label: t("keyboardShortcutTimeDisplay") },
-		{ keys: "Shift + / (?)", label: t("keyboardShortcutHelp") },
-		{ keys: "Esc", label: t("keyboardShortcutClose") },
-	];
 	const debugSource = sourceRef.current ?? info?.source;
 	const playbackSessionId = info?.source?.sessionId;
 	const viewerSessionId = info?.source?.viewerSessionId;
@@ -958,17 +970,26 @@ export function VideoPlayer({
 		);
 	}, [timeDisplayMode]);
 	useEffect(() => {
-		if (keyboardHelpOpen) {
-			keyboardHelpWasOpenRef.current = true;
-			keyboardHelpCloseButtonRef.current?.focus();
-			return;
-		}
-		if (keyboardHelpWasOpenRef.current) {
-			keyboardHelpWasOpenRef.current = false;
+		if (
+			(!minimized || document.activeElement === document.body) &&
+			!floating &&
+			!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')
+		)
 			playerRef.current?.focus({ preventScroll: true });
-		}
-	}, [keyboardHelpOpen]);
+	}, [item.Id, minimized, floating]);
+	function showSettingsSection(section: typeof settingsSection) {
+		// The selected row unmounts when switching sections. Keep Escape in the player.
+		playerRef.current?.focus({ preventScroll: true });
+		setSettingsSection(section);
+	}
+	function dismissMenus() {
+		setTrackMenu(null);
+		setSettingsOpen(false);
+		setSettingsSection("root");
+		playerRef.current?.focus({ preventScroll: true });
+	}
 	function openKeyboardHelp() {
+		playerRef.current?.focus({ preventScroll: true });
 		setSettingsOpen(false);
 		setTrackMenu(null);
 		setKeyboardHelpOpen(true);
@@ -979,10 +1000,13 @@ export function VideoPlayer({
 	const selectedSubtitleStream = info?.subtitles.find(
 		(stream) => subtitle !== "" && stream.Index === Number(subtitle),
 	);
-	const subtitleTrackUrl =
-		subtitle && info?.source
-			? subtitleUrl(session, item.Id, info.source, Number(subtitle))
-			: "";
+	const subtitleTrackUrl = subtitle
+		? localPlayback
+			? (localPlayback.subtitleUrls[Number(subtitle)] ?? "")
+			: info?.source
+				? subtitleUrl(session, item.Id, info.source, Number(subtitle))
+				: ""
+		: "";
 	const cancelPlaybackSource = useCallback(
 		async (source: MediaSource | undefined, reason: string) => {
 			if (!source) return;
@@ -1021,12 +1045,50 @@ export function VideoPlayer({
 		(reason: string) => cancelPlaybackSource(sourceRef.current, reason),
 		[cancelPlaybackSource],
 	);
+	const reportCurrentProgress = useCallback(
+		(video: HTMLVideoElement | null, closing = false) => {
+			if (!watchHistoryEnabled && !localPlayback) return;
+			if (!video || !Number.isFinite(video.currentTime)) return;
+			// An unloaded source can still read as zero before its resume seek.
+			if (video.currentTime <= 0 && !(closing && mediaLoadActiveRef.current))
+				return;
+			const mediaDuration = Number.isFinite(video.duration) ? video.duration : 0;
+			const durationSeconds =
+				mediaDuration > 0 ? mediaDuration : duration || knownDuration;
+			const position = video.currentTime;
+			if (localPlayback) {
+				if (!video.ended)
+					localPlayback.checkpoint(position, durationSeconds, false);
+				return;
+			}
+			void reportPlayback(
+				session,
+				item.Id,
+				position,
+				video.paused,
+				durationSeconds,
+			).catch(() => undefined);
+		},
+		[
+			duration,
+			item.Id,
+			knownDuration,
+			localPlayback,
+			session,
+			watchHistoryEnabled,
+		],
+	);
 	const handleClose = useCallback(() => {
+		closeDesktopPip();
 		if (document.pictureInPictureElement === videoRef.current)
 			void document.exitPictureInPicture().catch(() => undefined);
+		reportCurrentProgress(videoRef.current, true);
 		void cancelActiveSession("player_close");
 		onClose();
-	}, [cancelActiveSession, onClose]);
+	}, [cancelActiveSession, closeDesktopPip, onClose, reportCurrentProgress]);
+	useLayoutEffect(() => {
+		closeWhileBrowsingRef.current = minimized ? handleClose : null;
+	}, [handleClose, minimized]);
 	const handleCloseRef = useRef(handleClose);
 	useEffect(() => {
 		handleCloseRef.current = handleClose;
@@ -1271,25 +1333,6 @@ export function VideoPlayer({
 		viewerSessionId,
 	]);
 
-	const reportCurrentProgress = useCallback(
-		(video: HTMLVideoElement | null) => {
-			if (!watchHistoryEnabled) return;
-			if (!video || !Number.isFinite(video.currentTime) || video.currentTime <= 0)
-				return;
-			const mediaDuration = Number.isFinite(video.duration) ? video.duration : 0;
-			const durationSeconds =
-				mediaDuration > 0 ? mediaDuration : duration || knownDuration;
-			const position = video.currentTime;
-			void reportPlayback(
-				session,
-				item.Id,
-				position,
-				video.paused,
-				durationSeconds,
-			).catch(() => undefined);
-		},
-		[duration, item.Id, knownDuration, session, watchHistoryEnabled],
-	);
 	const updateBufferedRanges = useCallback(
 		(video: HTMLVideoElement, expectedLoadId = mediaLoadIdRef.current) => {
 			if (mediaLoadIdRef.current !== expectedLoadId) return;
@@ -1568,6 +1611,10 @@ export function VideoPlayer({
 				mediaLoadIdRef.current === expectedLoadId &&
 				(expectedSourceId == null || sourceRef.current?.Id === expectedSourceId);
 			if (!isCurrentLoad()) return false;
+			if (localPlayback) {
+				failPlayback("Unable to load saved media.");
+				return false;
+			}
 			if (transcodedFallbackRef.current) return transcodedFallbackRef.current;
 			if (fallbackUsedRef.current) {
 				if (isCurrentLoad()) {
@@ -1627,6 +1674,7 @@ export function VideoPlayer({
 		},
 		[
 			fetchTranscodedPlayback,
+			localPlayback,
 			failPlayback,
 			invalidateMediaLoad,
 			item.Id,
@@ -1867,6 +1915,7 @@ export function VideoPlayer({
 			}
 		});
 		if (
+			Boolean(localPlayback) ||
 			item.Type !== "Episode" ||
 			!item.SeriesId ||
 			item.IndexNumber == null ||
@@ -1914,6 +1963,7 @@ export function VideoPlayer({
 		item.SeriesId,
 		item.IndexNumber,
 		item.ParentIndexNumber,
+		localPlayback,
 		session,
 	]);
 
@@ -1968,6 +2018,7 @@ export function VideoPlayer({
 	);
 
 	useEffect(() => {
+		if (localPlayback) return;
 		let active = true;
 		if (deferPlaybackNegotiation && !initialStreams) {
 			return () => {
@@ -2071,6 +2122,7 @@ export function VideoPlayer({
 		initialAudioStreamId,
 		initialStreams,
 		initialStartupAttempt,
+		localPlayback,
 		deferPlaybackNegotiation,
 		savedPositionSeconds,
 		invalidateMediaLoad,
@@ -2208,7 +2260,7 @@ export function VideoPlayer({
 	useEffect(() => {
 		const source = info?.source;
 		const sourceId = source?.Id;
-		if (!sourceId) return;
+		if (!sourceId || localPlayback) return;
 		let active = true;
 		let timer: number | undefined;
 		const expiresIn = Math.max(30, source.accessExpiresIn ?? 15 * 60);
@@ -2271,8 +2323,11 @@ export function VideoPlayer({
 			active = false;
 			if (timer !== undefined) window.clearTimeout(timer);
 		};
-	}, [info?.source, item.Id, session]);
+	}, [info?.source, item.Id, localPlayback, session]);
 
+	// Recovery depends on the selected audio track. Updating that callback must
+	// not reload the current URL before the replacement stream is negotiated.
+	const onHlsError = useEffectEvent(handleHlsError);
 	useEffect(() => {
 		const video = videoRef.current;
 		if (!video || !url) return;
@@ -2532,7 +2587,7 @@ export function VideoPlayer({
 					lastHlsError: `${data.type}/${data.details}${data.fatal ? " (fatal)" : ""}`,
 				}));
 				if (!isCurrentLoad() || !data.fatal) return;
-				handleHlsError(hls, data, loadId, sourceId);
+				onHlsError(hls, data, loadId, sourceId);
 			});
 			hls.loadSource(url);
 			hls.attachMedia(video);
@@ -2567,7 +2622,6 @@ export function VideoPlayer({
 	}, [
 		clearMediaWaitTimers,
 		acknowledgeMediaReady,
-		handleHlsError,
 		startSyncedPlayback,
 		updateBufferedRanges,
 		url,
@@ -2580,7 +2634,7 @@ export function VideoPlayer({
 	]);
 
 	useEffect(() => {
-		if (!metadataSourceId) return;
+		if (!metadataSourceId || localPlayback) return;
 		const controller = new AbortController();
 		const { signal } = controller;
 		const scope = { session, itemId: item.Id, sourceId: metadataSourceId };
@@ -2607,7 +2661,7 @@ export function VideoPlayer({
 			})
 			.catch(() => undefined);
 		return () => controller.abort();
-	}, [item.Id, metadataSourceId, session]);
+	}, [item.Id, localPlayback, metadataSourceId, session]);
 
 	useEffect(() => {
 		return () => releaseSyncplayPresence("item exit");
@@ -2624,12 +2678,13 @@ export function VideoPlayer({
 		if (videoRef.current) videoRef.current.volume = volume;
 	}, [volume]);
 
+	const needsSubtitleOverlay = style.renderer === "overlay" || Boolean(floating);
 	useEffect(() => {
-		if (style.renderer !== "overlay" || !subtitleTrackUrl) return;
+		if (!needsSubtitleOverlay || !subtitleTrackUrl) return;
 		const controller = new AbortController();
 		void fetch(subtitleTrackUrl, {
 			cache: "no-store",
-			credentials: "include",
+			credentials: localPlayback ? "omit" : "include",
 			signal: controller.signal,
 		})
 			.then(async (response) => {
@@ -2643,7 +2698,7 @@ export function VideoPlayer({
 					setSubtitleCueData({ url: subtitleTrackUrl, cues: [] });
 			});
 		return () => controller.abort();
-	}, [style.renderer, subtitleTrackUrl]);
+	}, [localPlayback, needsSubtitleOverlay, subtitleTrackUrl]);
 
 	useEffect(() => {
 		const timer = window.setInterval(() => {
@@ -2750,11 +2805,14 @@ export function VideoPlayer({
 		const video = videoRef.current;
 		if (!video) return;
 		setPipSupported(
-			Boolean(
-				document.pictureInPictureEnabled &&
-				typeof video.requestPictureInPicture === "function",
-			),
+			desktopPip
+				? typeof (video as CapturableVideo).captureStream === "function"
+				: Boolean(
+						document.pictureInPictureEnabled &&
+						typeof video.requestPictureInPicture === "function",
+					),
 		);
+		if (desktopPip) return;
 		const onEnter = () => setIsPictureInPicture(true);
 		const onLeave = () => setIsPictureInPicture(false);
 		video.addEventListener("enterpictureinpicture", onEnter);
@@ -2765,7 +2823,7 @@ export function VideoPlayer({
 			if (document.pictureInPictureElement === video)
 				void document.exitPictureInPicture().catch(() => undefined);
 		};
-	}, []);
+	}, [desktopPip]);
 
 	const scheduleControlsAutoHide = useCallback(() => {
 		if (controlsTimerRef.current) window.clearTimeout(controlsTimerRef.current);
@@ -2824,7 +2882,31 @@ export function VideoPlayer({
 		if (video.paused) void video.play().catch(() => undefined);
 		else video.pause();
 	}
+	useDesktopPlayback(
+		"video",
+		Boolean(url),
+		playing,
+		{
+			toggle: nextUpCanPlay && !playbackPending && !error ? togglePlay : undefined,
+			next: nextUpCanPlay && nextItem ? () => void playNext() : undefined,
+		},
+		[item.SeriesName, item.Name].filter(Boolean).join(" · "),
+	);
+
+	function returnFromDesktopPip() {
+		window.focus();
+		if (minimized && onExpand) {
+			// Keep the floating session alive until the full player route is visible.
+			returnFromPipAfterExpand.current = true;
+			onExpand();
+			return;
+		}
+		closeDesktopPip();
+		playerRef.current?.focus({ preventScroll: true });
+	}
+
 	function toggleFullscreen() {
+		closeDesktopPip();
 		if (videoClickTimerRef.current) {
 			window.clearTimeout(videoClickTimerRef.current);
 			videoClickTimerRef.current = null;
@@ -2838,6 +2920,20 @@ export function VideoPlayer({
 	}
 	function togglePictureInPicture() {
 		const video = videoRef.current;
+		if (desktopPip) {
+			setPipUnavailable(false);
+			if (floating) {
+				closeDesktopPip();
+			} else if (
+				video &&
+				!document.fullscreenElement &&
+				!document.documentElement.hasAttribute("data-zenstream-fullscreen") &&
+				!openDesktopPip(video, item.Name)
+			) {
+				setPipUnavailable(true);
+			}
+			return;
+		}
 		if (!video || !document.pictureInPictureEnabled) {
 			setError(t("pictureInPictureUnavailable"));
 			return;
@@ -2882,6 +2978,7 @@ export function VideoPlayer({
 	}
 	function handlePlay() {
 		if (
+			localPlayback ||
 			!watchHistoryLoaded ||
 			!watchHistoryEnabled ||
 			!item.UserData?.Played ||
@@ -2975,19 +3072,40 @@ export function VideoPlayer({
 		stageSeek(Number(value));
 		commitPendingSeek();
 	}
+	function prepareSourceSwitch(source: MediaSource, reason: string) {
+		const previous = sourceRef.current;
+		if (
+			playbackUrl(source) === url &&
+			previous &&
+			source.Id === previous.Id &&
+			source.sessionId === previous.sessionId &&
+			source.mode === previous.mode
+		) {
+			// React retains the current media element when negotiation returns the same stream.
+			setBuffering(false);
+			return;
+		}
+		const video = videoRef.current;
+		// A second switch can arrive before the first stream has metadata.
+		// Keep its pending seek and play state until the replacement is ready.
+		if (video && !syncplay.active && resumeTimeRef.current === null) {
+			resumePlayingRef.current = !video.paused;
+			resumeTimeRef.current = Number.isFinite(video.currentTime)
+				? video.currentTime
+				: currentTime;
+		}
+		invalidateMediaLoad(reason);
+	}
 	function chooseQuality(value: string) {
+		if (localPlayback) return;
 		// The route owns startup until a source is ready. Do not race the
 		// initial negotiation (or its explicit Retry) from the quality menu.
 		if (deferPlaybackNegotiation && !info?.source) return;
-		const video = videoRef.current;
-		resumeTimeRef.current =
-			video && Number.isFinite(video.currentTime)
-				? video.currentTime
-				: currentTime;
 		setError("");
 		setBuffering(true);
 		setDuration(knownDuration);
 		setQuality(value);
+		dismissMenus();
 		const bitrate = Number(value);
 		const request = ++qualityRequestRef.current;
 		let pendingSessionId: string | undefined;
@@ -3019,10 +3137,10 @@ export function VideoPlayer({
 					playback.source.sessionState = "ready";
 				}
 				const parsed = playbackStreams(playback);
-				if (!parsed.source)
-					throw new Error("The server did not return a playback source.");
 				const source = preserveTrickplay(parsed.source, info?.source);
-				invalidateMediaLoad("quality changed");
+				if (!source)
+					throw new Error("The server did not return a playback source.");
+				prepareSourceSwitch(source, "quality changed");
 				sourceRef.current = source;
 				fallbackUsedRef.current = source?.mode === "video-transcode";
 				setInfo((previous) => ({
@@ -3048,26 +3166,19 @@ export function VideoPlayer({
 			});
 	}
 	function chooseTrack(kind: "audio" | "subtitle", value: string) {
+		dismissMenus();
 		if (kind === "subtitle") {
 			const changed = subtitle !== value;
 			if (value || subtitle)
 				lastSubtitleRef.current = { itemId: item.Id, value: value || subtitle };
 			setSubtitleSelection({ itemId: item.Id, value });
 			if (changed) setSubtitleCueData(undefined);
-			setTrackMenu(null);
 			return;
 		}
-		const video = videoRef.current;
-		const position =
-			video && Number.isFinite(video.currentTime)
-				? video.currentTime
-				: currentTime;
 		const nextAudio = value;
-		setAudio(value);
 		if (!info?.source) return;
 		const request = ++qualityRequestRef.current;
 		let pendingSessionId: string | undefined;
-		resumeTimeRef.current = position;
 		setBuffering(true);
 		setError("");
 		getPlaybackInfo(session, item.Id, {
@@ -3097,7 +3208,8 @@ export function VideoPlayer({
 				const parsed = playbackStreams(playback);
 				const source = preserveTrickplay(parsed.source, info.source);
 				if (!source) throw new Error("The server did not return a media source.");
-				invalidateMediaLoad("audio track changed");
+				prepareSourceSwitch(source, "audio track changed");
+				setAudio(nextAudio);
 				sourceRef.current = source;
 				fallbackUsedRef.current = source.mode === "video-transcode";
 				setInfo((previous) => ({
@@ -3107,7 +3219,6 @@ export function VideoPlayer({
 					qualities: previous?.qualities ?? parsed.qualities,
 				}));
 				setUrl(playbackUrl(source));
-				setTrackMenu(null);
 			})
 			.catch(() => {
 				if (pendingSessionId && pendingSessionId !== info.source?.sessionId)
@@ -3145,6 +3256,7 @@ export function VideoPlayer({
 		setTrackMenu(kind);
 	}
 	function openQualitySettings() {
+		if (localPlayback) return;
 		setTrackMenu(null);
 		setSettingsSection("quality");
 		setSettingsOpen(true);
@@ -3180,13 +3292,46 @@ export function VideoPlayer({
 		commitPendingSeek();
 	}
 	function handlePlayerKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		if ((event.target as Node).ownerDocument !== document) return;
+		if (floating) {
+			if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+			switch (event.key.toLowerCase()) {
+				case "escape":
+				case "p":
+					event.preventDefault();
+					returnFromDesktopPip();
+					break;
+				case "f":
+					event.preventDefault();
+					if (minimized) onExpand?.();
+					toggleFullscreen();
+					break;
+			}
+			return;
+		}
+		if (
+			event.defaultPrevented ||
+			event.nativeEvent.isComposing ||
+			keyboardHelpOpen
+		)
+			return;
 		if (minimized) {
-			if ((event.target as Element).closest("input,button,a")) return;
-			if (event.key === " " || event.key.toLowerCase() === "k") {
+			if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+			const key = event.key.toLowerCase();
+			if (isHelpKey(event)) {
+				event.preventDefault();
+				openKeyboardHelp();
+				return;
+			}
+			if (event.shiftKey) return;
+			if (key === " " && (event.target as Element).closest("button,a")) return;
+			if (key === " " || key === "k") {
 				event.preventDefault();
 				togglePlay();
-			}
-			if (event.key.toLowerCase() === "f") {
+			} else if (key === "t") {
+				event.preventDefault();
+				toggleTimeDisplay();
+			} else if (key === "f") {
 				event.preventDefault();
 				onExpand?.();
 			}
@@ -3196,36 +3341,24 @@ export function VideoPlayer({
 		const target = event.target instanceof Element ? event.target : null;
 		const key = event.key;
 		if (!event.currentTarget.contains(document.activeElement)) return;
-		if (keyboardHelpOpen) {
-			if (key === "Escape") {
-				event.preventDefault();
-				closeKeyboardHelp();
-			}
-			return;
-		}
 		if (key === "Escape") {
-			if (trackMenu) {
+			if (trackMenu || settingsOpen) {
 				event.preventDefault();
-				setTrackMenu(null);
-				playerRef.current?.focus({ preventScroll: true });
-			} else if (settingsOpen) {
-				event.preventDefault();
-				setSettingsOpen(false);
-				setSettingsSection("root");
-				playerRef.current?.focus({ preventScroll: true });
+				dismissMenus();
 			}
 			return;
 		}
+		if (ownsRangeKey(target, key)) return;
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		if (
 			target?.closest(
-				"input, textarea, select, [contenteditable='true'], [data-player-context]",
+				"input:not([type=range]), textarea, select, [contenteditable=true], [data-player-context]",
 			)
 		)
 			return;
 		if (settingsOpen || trackMenu) return;
 
-		const isHelpShortcut = (key === "?" || key === "/") && event.shiftKey;
+		const isHelpShortcut = isHelpKey(event);
 		const isNextShortcut = key.toLowerCase() === "n" && event.shiftKey;
 		const isSpeedShortcut = key === "<" || key === ">";
 		if (event.shiftKey && !isHelpShortcut && !isNextShortcut && !isSpeedShortcut)
@@ -3319,7 +3452,13 @@ export function VideoPlayer({
 				event.preventDefault();
 				skip(marker);
 			}
-		} else if (isNextShortcut && nextUpVisible && nextItem) {
+		} else if (
+			isNextShortcut &&
+			nextUpVisible &&
+			!nextUpDismissed &&
+			nextUpCanPlay &&
+			nextItem
+		) {
 			event.preventDefault();
 			void playNext();
 		} else if (isHelpShortcut) {
@@ -3419,14 +3558,15 @@ export function VideoPlayer({
 					setPreviewUnavailable(false);
 				}}
 				onPointerDown={previewTimeline}
-				onPointerUp={(event) => commitTimelineSeek(event.currentTarget.value)}
+				onPointerUp={(event) => {
+					// A focused slider commits on blur. Touch input may never focus it.
+					if (document.activeElement === event.currentTarget)
+						playerRef.current?.focus({ preventScroll: true });
+					else commitTimelineSeek(event.currentTarget.value);
+				}}
 				onBlur={(event) => commitTimelineSeek(event.currentTarget.value)}
 				onKeyUp={(event) => {
-					if (
-						["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(
-							event.key,
-						)
-					)
+					if (ownsRangeKey(event.currentTarget, event.key))
 						commitTimelineSeek(event.currentTarget.value);
 				}}
 				onInput={(event) => stageSeek(Number(event.currentTarget.value))}
@@ -3457,8 +3597,8 @@ export function VideoPlayer({
 			className={`${
 				fullscreenHostRef
 					? "absolute inset-0 h-full w-full"
-					: "fixed inset-0 z-[200] h-[100dvh]"
-			} overflow-hidden bg-black text-white ${minimized || controlsVisible ? "cursor-default" : "cursor-none"}`}
+					: "zenstream-window-viewport fixed inset-0 z-[200] h-[100dvh]"
+			} overflow-hidden bg-black text-white ${floating || minimized || controlsVisible ? "cursor-default" : "cursor-none"}`}
 			onPointerMove={showControls}
 			onPointerDown={(event) => {
 				showControls();
@@ -3475,71 +3615,34 @@ export function VideoPlayer({
 			onKeyDown={handlePlayerKeyDown}
 			tabIndex={0}
 		>
-			{keyboardHelpOpen && (
-				<div
-					onClick={(event) => {
-						if (event.target === event.currentTarget) closeKeyboardHelp();
+			{!floating && keyboardHelpOpen && (
+				<KeyboardHelp
+					context={minimized ? "mini" : "video"}
+					closeKeyboardHelp={closeKeyboardHelp}
+					video={{
+						pip: pipSupported,
+						captions: Boolean(info?.subtitles.length),
+						audio: (info?.audio.length ?? 0) > 1,
+						quality: !localPlayback,
+						overlay: style.renderer === "overlay",
+						intro: Boolean(markers?.intro && !skipMarkerDisabled),
+						outro: Boolean(markers?.outro && !skipMarkerDisabled),
+						next: item.Type === "Episode" && Boolean(nextItem) && nextUpCanPlay,
+						speed: canChangeSpeed,
 					}}
-					className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-				>
-					<section
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="player-keyboard-shortcuts-title"
-						onKeyDown={(event) => {
-							if (event.key === "Tab") {
-								event.preventDefault();
-								keyboardHelpCloseButtonRef.current?.focus();
-							}
-						}}
-						className="max-h-[calc(100dvh-2rem)] w-[min(36rem,100%)] overflow-y-auto rounded-2xl border border-white/20 bg-[#101114] p-4 shadow-2xl sm:p-6"
-					>
-						<div className="mb-4 flex items-start justify-between gap-4">
-							<div>
-								<h2
-									id="player-keyboard-shortcuts-title"
-									className="text-lg font-semibold"
-								>
-									{t("keyboardShortcuts")}
-								</h2>
-								<p className="mt-1 text-sm text-white/65">
-									{t("keyboardShortcutsDescription")}
-								</p>
-							</div>
-							<button
-								ref={keyboardHelpCloseButtonRef}
-								type="button"
-								aria-label={t("close")}
-								onClick={closeKeyboardHelp}
-								className="group flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/70 transition hover:bg-white/10 hover:text-white"
-							>
-								<X className="icon-muted group-hover:opacity-100 group-focus-visible:opacity-100" />
-							</button>
-						</div>
-						<dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
-							{keyboardShortcutRows.map(({ keys, label }) => (
-								<div className="contents" key={keys}>
-									<dt>
-										<kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-white">
-											{keys}
-										</kbd>
-									</dt>
-									<dd className="text-white/75">{label}</dd>
-								</div>
-							))}
-						</dl>
-					</section>
-				</div>
+				/>
 			)}
 			{style.renderer === "native" && (
 				<style>{nativeSubtitleCueCss(style, minimized)}</style>
 			)}
 			<video
 				ref={videoRef}
-				className="zenstream-video h-full w-full object-contain"
-				crossOrigin="use-credentials"
+				className={`zenstream-video h-full w-full object-contain ${floating ? "pointer-events-none opacity-0" : ""}`}
+				aria-hidden={floating ? true : undefined}
+				crossOrigin={localPlayback ? "anonymous" : "use-credentials"}
 				onPointerDown={minimized ? undefined : handleVideoPointerDown}
 				playsInline
+				disablePictureInPicture={desktopPip}
 				preload="auto"
 				onClick={handleVideoClick}
 				onDoubleClick={minimized ? undefined : toggleFullscreen}
@@ -3684,8 +3787,10 @@ export function VideoPlayer({
 					);
 				}}
 				onEmptied={() => setPlaying(false)}
-				onEnded={() => {
+				onEnded={(event) => {
 					setPlaying(false);
+					const video = event.currentTarget;
+					localPlayback?.checkpoint(video.currentTime, video.duration, true);
 					if (nextChecked && nextItem && !nextUpDismissed) {
 						if (autoplayNextEpisode) void playNext(true);
 						return;
@@ -3834,7 +3939,8 @@ export function VideoPlayer({
 					/>
 				)}
 			</video>
-			{style.renderer === "overlay" &&
+			{!floating &&
+				style.renderer === "overlay" &&
 				subtitleTrackUrl &&
 				subtitleCueData?.url === subtitleTrackUrl &&
 				subtitleCueData.cues.length > 0 && (
@@ -3847,7 +3953,78 @@ export function VideoPlayer({
 						compact={minimized}
 					/>
 				)}
-			{!minimized && (
+			{floating && (
+				<DesktopPictureInPicture
+					floating={floating}
+					playing={playing}
+					canControl={nextUpCanPlay && !playbackPending && !error}
+					status={error || (buffering ? t("loading") : undefined)}
+					muted={muted}
+					volume={volume}
+					position={timerPosition}
+					duration={totalDuration}
+					time={`${formatPlayerTime(timerPosition)} / ${formatPlayerTime(totalDuration)}`}
+					subtitle={subtitle}
+					subtitles={(info?.subtitles ?? []).map((track) => ({
+						value: String(track.Index),
+						label: track.DisplayTitle ?? track.Language ?? t("subtitleTrack"),
+					}))}
+					onPlayPause={togglePlay}
+					onJump={seek}
+					onSeek={stageSeek}
+					onSeekCommit={commitPendingSeek}
+					onMute={() => setVideoMuted(!muted)}
+					onVolume={setVideoVolume}
+					onSubtitle={(value) => chooseTrack("subtitle", value)}
+					onClose={dismissDesktopPip}
+					onReturn={returnFromDesktopPip}
+					onFullscreen={() => {
+						window.focus();
+						if (minimized) onExpand?.();
+						toggleFullscreen();
+					}}
+				>
+					{subtitleTrackUrl &&
+						subtitleCueData?.url === subtitleTrackUrl &&
+						subtitleCueData.cues.length > 0 && (
+							<PlaybackSubtitleOverlay
+								key={subtitleTrackUrl}
+								videoRef={videoRef}
+								cues={subtitleCueData.cues}
+								offset={offset}
+								style={style}
+								compact
+								animationWindow={floating.window}
+							/>
+						)}
+				</DesktopPictureInPicture>
+			)}
+			{floating && (
+				<div className="absolute inset-0 grid place-content-center gap-3 bg-black p-3 text-center">
+					{onBack && !minimized && (
+						<button
+							type="button"
+							aria-label={t("back")}
+							onClick={onBack}
+							className="absolute left-5 top-5 rounded-full p-2 text-white/70 hover:bg-white/10 hover:text-white"
+						>
+							<ArrowLeft className="size-5" aria-hidden="true" />
+						</button>
+					)}
+					<p className="text-xs text-white/60 sm:text-sm">
+						{t("pictureInPictureActive")}
+					</p>
+					<PrimaryActionButton
+						type="button"
+						onClick={returnFromDesktopPip}
+						className="mx-auto"
+					>
+						<PictureInPicture className="size-4" aria-hidden="true" />
+						{t("pictureInPictureReturn")}
+					</PrimaryActionButton>
+				</div>
+			)}
+			{!floating && !minimized && (
 				<>
 					<div
 						className={`pointer-events-none absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/85 transition-opacity duration-300 ${controlsVisible || settingsOpen || trackMenu ? "opacity-100" : "opacity-0"}`}
@@ -3856,7 +4033,7 @@ export function VideoPlayer({
 						className={`absolute left-3 top-[calc(0.75rem+env(safe-area-inset-top))] flex max-w-[calc(100%-4.5rem)] items-start gap-2 transition-opacity duration-300 sm:left-5 sm:top-5 sm:gap-3 md:left-10 md:top-8 ${controlsVisible || settingsOpen || trackMenu ? "opacity-100" : "pointer-events-none opacity-0"}`}
 					>
 						<button
-							aria-label="Back"
+							aria-label={t("back")}
 							className="group pointer-events-auto rounded-full bg-black/30 p-2 text-white/70 hover:text-white"
 							onClick={onBack ?? handleClose}
 						>
@@ -3878,12 +4055,18 @@ export function VideoPlayer({
 					<div
 						className={`absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top))] transition-opacity duration-300 sm:right-5 sm:top-5 md:right-10 md:top-8 ${controlsVisible || settingsOpen || trackMenu ? "opacity-100" : "pointer-events-none opacity-0"}`}
 					>
-						<SyncplayGroupMenu
-							userId={session.userId}
-							avatarVersion={session.avatarVersion}
-							playerContext
-							buttonClassName="flex h-10 w-10 items-center justify-center rounded-full bg-black/30 text-white/70 transition hover:bg-black/50 hover:text-white"
-						/>
+						{localPlayback ? (
+							<span className="rounded-full bg-black/55 px-3 py-1.5 text-xs text-white/75">
+								{t("downloadFromDevice")}
+							</span>
+						) : (
+							<SyncplayGroupMenu
+								userId={session.userId}
+								avatarVersion={session.avatarVersion}
+								playerContext
+								buttonClassName="flex h-10 w-10 items-center justify-center rounded-full bg-black/30 text-white/70 transition hover:bg-black/50 hover:text-white"
+							/>
+						)}
 					</div>
 					<SyncplayStatusBanner
 						room={
@@ -4125,6 +4308,7 @@ export function VideoPlayer({
 										</div>
 										<input
 											aria-label="Volume"
+											onPointerUp={() => playerRef.current?.focus({ preventScroll: true })}
 											type="range"
 											min="0"
 											max="1"
@@ -4191,10 +4375,20 @@ export function VideoPlayer({
 							>
 								<Settings />
 							</button>
-							{pipSupported && (
+							{pipUnavailable && (
+								<span
+									role="status"
+									className="absolute bottom-full right-0 mb-3 w-max max-w-52 rounded-md bg-neutral-900 px-3 py-2 text-xs text-white"
+								>
+									{t("pictureInPictureUnavailable")}
+								</span>
+							)}
+							{pipSupported && (!desktopPip || !isFullscreen) && (
 								<button
 									aria-label={
-										isPictureInPicture ? t("exitPictureInPicture") : t("pictureInPicture")
+										floating || isPictureInPicture
+											? t("exitPictureInPicture")
+											: t("pictureInPicture")
 									}
 									aria-keyshortcuts="P"
 									onClick={togglePictureInPicture}
@@ -4243,18 +4437,20 @@ export function VideoPlayer({
 								>
 									{settingsSection === "root" && (
 										<div className="grid gap-1">
-											<MenuRow
-												label={t("quality")}
-												onClick={() => setSettingsSection("quality")}
-											/>
+											{!localPlayback && (
+												<MenuRow
+													label={t("quality")}
+													onClick={() => showSettingsSection("quality")}
+												/>
+											)}
 											<MenuRow
 												label={t("speed")}
-												onClick={() => setSettingsSection("speed")}
+												onClick={() => showSettingsSection("speed")}
 											/>
 											{style.renderer === "overlay" && (
 												<MenuRow
 													label={t("subtitleOffset")}
-													onClick={() => setSettingsSection("offset")}
+													onClick={() => showSettingsSection("offset")}
 												/>
 											)}
 											<MenuRow
@@ -4267,7 +4463,7 @@ export function VideoPlayer({
 												onClick={() => {
 													writeVideoDiagnosticsEnabled(!debugOpen);
 													if (debugOpen) startupDiagnostics?.clear();
-													setSettingsOpen(false);
+													dismissMenus();
 												}}
 											/>
 										</div>
@@ -4275,7 +4471,7 @@ export function VideoPlayer({
 									{settingsSection === "quality" && (
 										<SettingsSubmenu
 											title={t("quality")}
-											onBack={() => setSettingsSection("root")}
+											onBack={() => showSettingsSection("root")}
 										>
 											<ChoicePanel
 												floating={false}
@@ -4291,7 +4487,7 @@ export function VideoPlayer({
 									{settingsSection === "speed" && (
 										<SettingsSubmenu
 											title={t("speed")}
-											onBack={() => setSettingsSection("root")}
+											onBack={() => showSettingsSection("root")}
 										>
 											<ChoicePanel
 												floating={false}
@@ -4301,14 +4497,17 @@ export function VideoPlayer({
 												}))}
 												value={String(speed)}
 												disabled={!canChangeSpeed}
-												onChange={(value) => changePlaybackSpeed(Number(value))}
+												onChange={(value) => {
+													changePlaybackSpeed(Number(value));
+													dismissMenus();
+												}}
 											/>
 										</SettingsSubmenu>
 									)}
 									{settingsSection === "offset" && (
 										<SettingsSubmenu
 											title={t("subtitleOffset")}
-											onBack={() => setSettingsSection("root")}
+											onBack={() => showSettingsSection("root")}
 										>
 											<div className="grid gap-2">
 												<span className="text-white/60">
@@ -4334,7 +4533,7 @@ export function VideoPlayer({
 					</div>
 				</>
 			)}
-			{minimized && (
+			{!floating && minimized && (
 				<>
 					<div className="zenstream-mini-controls pointer-events-none absolute inset-0 bg-black/55 opacity-0 transition-opacity duration-150">
 						<button
@@ -4715,7 +4914,7 @@ function NativeSubtitleTrack({
 		// Attach one pre-positioned track. Resizes and style changes update its cues in place.
 		void fetch(url, {
 			cache: "no-store",
-			credentials: "include",
+			credentials: url.startsWith("zenstream-local:") ? "omit" : "include",
 			signal: controller.signal,
 		})
 			.then(async (response) => {
@@ -4810,17 +5009,20 @@ function PlaybackSubtitleOverlay({
 	offset,
 	style,
 	compact,
+	animationWindow,
 }: {
 	videoRef: RefObject<HTMLVideoElement | null>;
 	cues: SubtitleCue[];
 	offset: number;
 	style: SubtitleStyle;
 	compact: boolean;
+	animationWindow?: Window;
 }) {
 	const [time, setTime] = useState<number>();
 	useEffect(() => {
 		const video = videoRef.current;
 		if (!video || cues.length === 0) return;
+		const frameWindow = animationWindow ?? window;
 		let frame: number | undefined;
 		let previousTime = Infinity;
 		let nextCueChange = -Infinity;
@@ -4838,11 +5040,11 @@ function PlaybackSubtitleOverlay({
 		};
 		const sync = () => {
 			update();
-			const shouldTick = !video.paused && !video.ended;
+			const shouldTick = !frameWindow.closed && !video.paused && !video.ended;
 			if (shouldTick && frame === undefined)
-				frame = window.requestAnimationFrame(tick);
+				frame = frameWindow.requestAnimationFrame(tick);
 			if (!shouldTick && frame !== undefined) {
-				window.cancelAnimationFrame(frame);
+				if (!frameWindow.closed) frameWindow.cancelAnimationFrame(frame);
 				frame = undefined;
 			}
 		};
@@ -4864,10 +5066,11 @@ function PlaybackSubtitleOverlay({
 		for (const event of events) video.addEventListener(event, sync);
 		sync();
 		return () => {
-			if (frame !== undefined) window.cancelAnimationFrame(frame);
+			if (frame !== undefined && !frameWindow.closed)
+				frameWindow.cancelAnimationFrame(frame);
 			for (const event of events) video.removeEventListener(event, sync);
 		};
-	}, [cues, offset, videoRef]);
+	}, [animationWindow, cues, offset, videoRef]);
 
 	return time === undefined ? null : (
 		<CustomSubtitleCue cues={cues} time={time} style={style} compact={compact} />

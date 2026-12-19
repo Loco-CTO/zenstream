@@ -182,6 +182,22 @@ trackList: Track list
 totalDuration: "{count} min"
 skipIntro: Skip intro
 skipOutro: Skip outro
+shortcutVideo: Video player
+shortcutAudio: Music player
+shortcutMini: Mini-player
+shortcutPip: Desktop Picture in Picture
+shortcutTimeline: Focused timeline
+shortcutBounds: Jump to the start or end
+shortcutFine: Seek by 0.1 seconds
+shortcutPage: Seek by 10% in Chrome
+shortcutMusicPage: Play or pause music while browsing
+shortcutMusicFocus: Focus the music bar for the other controls. Previous and next require a queue.
+shortcutTracks: Previous / next track
+shortcutOverlay: Requires overlay subtitles
+shortcutUnavailable: Unavailable for this video
+shortcutMarkers: Only during the marked section
+shortcutPipReturn: Return from desktop Picture in Picture
+shortcutPanel: Close Picture in Picture settings
 keyboardShortcuts: Keyboard shortcuts
 keyboardShortcutsDescription: These shortcuts work while focus is within the player.
 openKeyboardShortcuts: Show keyboard shortcuts
@@ -286,6 +302,10 @@ passwordChanged: Password changed
 passwordChangedDescription: Your password was changed. Sign in again to continue.
 continueToLogin: Continue to sign in
 appearance: Appearance
+settingsDisplay: Display
+appScaling: App Scaling
+appScalingLoadFailed: Could not load app scaling.
+appScalingSaveFailed: Could not save app scaling.
 languageDescription: Choose the language used throughout ZenStream
 preferredMetadataLanguage: Preferred Metadata Language
 preferredMetadataLanguageDescription: Choose the language used for titles, descriptions, and artwork
@@ -302,6 +322,9 @@ showRemainingTime: Show remaining time
 pictureInPicture: Picture in Picture
 exitPictureInPicture: Exit Picture in Picture
 pictureInPictureUnavailable: Picture in Picture is unavailable.
+pictureInPictureReturn: Return to player
+pictureInPictureActive: Video is in Picture in Picture
+pictureInPictureSeek: Seek playback
 audioLanguage: Audio Language
 subtitleLanguage: Subtitle Language
 subtitleRenderer: Subtitle Renderer
@@ -582,3 +605,121 @@ connectionOfflineTitle: "You're offline"
 connectionOfflineMessage: "Check your internet connection and try again."
 mediaNotFound: "Title not found"
 videoPlaybackFailedTitle: "Video could not be played"
+
+downloads: "Downloads"
+desktopOnlyDownloads: "Downloads are available in ZenStream Desktop."
+downloadSaved: "Saved"
+downloadTransfers: "Transfers"
+downloadSettings: "Download settings"
+downloadMusic: "Music"
+downloadOffline: "Offline mode"
+downloadServerUnavailable: "Server unavailable"
+downloadGoOnline: "Go online"
+downloadGoOffline: "Go offline"
+serverChoose: "Choose a server"
+serverConnectTitle: "Connect to your server"
+serverAdd: "Add server"
+serverAddressLabel: "Server address"
+serverNameLabel: "Name (optional)"
+serverCurrent: "Current"
+serverOpen: "Connect"
+serverPending: "Connecting…"
+serverRemove: "Remove shortcut"
+serverRemoveHint: "Your downloads and sign-in will stay on this device."
+serverEdit: "Edit server"
+serverFailure: "Couldn’t open the server. Check the address and try again."
+downloadChangeServer: "Change server"
+downloadOfflineFailed: "Could not go offline. Try again."
+downloadReconnectFailed: "Could not reconnect. Try again."
+downloadUpdateFailed: "Could not update this download. Try again."
+downloadSignOutFailed: "Could not sign out. Try again."
+downloadSaveQualityFailed: "Could not save download quality."
+downloadAvailableLocal: "Available on this device"
+downloadLocalSize: "{size} on this device"
+downloadNoTransfers: "No transfers"
+downloadNoTransfersHint: "New downloads appear here while they’re being prepared and saved."
+downloadFilter: "Filter downloads"
+downloadSearch: "Search downloads"
+downloadSavedEpisodesOne: "{count} saved episode"
+downloadSavedEpisodes: "{count} saved episodes"
+downloadSavedTracksOne: "{count} saved track"
+downloadSavedTracks: "{count} saved tracks"
+downloadNoResults: "No matching downloads"
+downloadNoResultsHint: "Try a different search or filter."
+downloadEmpty: "Nothing downloaded yet"
+downloadEmptyOfflineHint: "Connect to your server to save something for later."
+downloadEmptyHint: "Download a movie, episode, or album to play it offline."
+downloadBrowseLibrary: "Browse Library"
+downloadRemoveTitle: "Remove download?"
+downloadCancelTitle: "Cancel download?"
+downloadRemoveHint: "{title} will be removed from this device."
+downloadRemoveLastEpisodeHint: "Removing {title} also turns off auto-downloads for this series."
+downloadKeep: "Keep download"
+downloadRemove: "Remove"
+downloadCancel: "Cancel download"
+downloadRemoveItem: "Remove download of {title}"
+downloadCancelItem: "Cancel download of {title}"
+downloadEpisode: "Season {season} · Episode {episode}"
+downloadFailed: "Download failed"
+downloadPaused: "Paused"
+downloadWaiting: "Waiting for connection"
+downloadPreparing: "Preparing"
+downloadWaitingForServer: "Waiting in the server queue"
+downloadPreparingOnServer: "Preparing on the server"
+downloadReadyToTransfer: "Ready to transfer"
+downloadQueued: "Queued"
+downloadDownloading: "Downloading · {percent}"
+downloadProgressAmount: "{received} of {total}"
+downloadProgressTitle: "Download progress for {title}"
+downloadStorage: "Storage used"
+desktopOptions: "Desktop"
+desktopBackground: "Keep running in the system tray"
+desktopBackgroundHint: "Downloads and playback continue when you close the window. Choose Quit in the tray to stop."
+desktopPresenceHint: "Share the current track or video title on Discord for all servers on this device. Sharing stops when paused."
+desktopDiscordId: "Discord application ID"
+desktopError: "Could not save this setting. Check your selection and try again."
+downloadFolder: "Download location"
+downloadFolderHint: "Choose whether to move existing downloads to the new folder."
+downloadMoving: "Moving downloads…"
+downloadChoose: "Choose folder"
+downloadLimit: "Storage limit"
+downloadUnlimited: "Unlimited"
+downloadFree: "Available space"
+downloadSmart: "Smart downloads"
+downloadFuture: "Automatically download new episodes"
+downloadAhead: "Unwatched episodes per series"
+downloadAheadHint: "Applies to followed series. Watched episodes stay saved."
+downloadStorageHint: "Saved media and partial downloads"
+downloadDefaultQuality: "Default video quality"
+downloadOriginal: "Original"
+downloadDefaultQualityHint: "Original saves the source video as-is. Choose 720p or 1080p for a converted copy."
+downloadFromDevice: "Playing from this device"
+downloadStartFailed: "Downloads could not start. Reopen ZenStream to try again."
+downloadAction: "Download"
+downloadAlbumAction: "Download album"
+downloadCompleted: "Downloaded"
+downloadViewTransfer: "View transfer"
+downloadAdded: "Added to Downloads"
+downloadConnectToStart: "Connect to your server to start a download."
+downloadQueueFailed: "Could not start the download. Check your connection or try a different quality."
+downloadOpen: "Open Downloads"
+downloadView: "View Downloads"
+downloadDismiss: "Dismiss"
+
+detailMoreActions: "More actions"
+detailItemMoreActions: "More actions for {title}"
+downloadSeriesAction: "Download series"
+downloadSeasonAction: "Download season"
+downloadEpisodeAction: "Download episode"
+downloadMovieAction: "Download movie"
+downloadEpAction: "Download EP"
+downloadArtistAction: "Download music"
+downloadTrackAction: "Download track"
+downloadCollectionAction: "Download collection"
+downloadPlaylistAction: "Download playlist"
+downloadSelectionEmpty: "No playable items are available to download."
+downloadStopSeries: "Stop auto-downloading"
+downloadStopSeriesFor: "Stop auto-downloading {title}"
+downloadSeriesFollowing: "Auto-download is on for this series"
+downloadSeriesStopped: "Auto-download is off for this series"
+downloadFollowedSeries: "Series auto-downloads"

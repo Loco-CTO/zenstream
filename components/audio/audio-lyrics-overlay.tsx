@@ -73,7 +73,8 @@ export function AudioLyricsOverlay({
 	const closeTimerRef = useRef<number | null>(null);
 	const previousOpenRef = useRef(open);
 	const isOpen = open && !closing;
-	const lyricsVisible = isOpen && activeTab === "lyrics";
+	const lyricsVisible =
+		isOpen && activeTab === "lyrics" && !player.localPlayback;
 
 	useEffect(() => {
 		if (!open) {
@@ -270,7 +271,7 @@ export function AudioLyricsOverlay({
 			aria-modal={isOpen ? "true" : undefined}
 			aria-hidden={!isOpen}
 			aria-label={`${activeTab === "nextUp" ? t("queue") : t("lyrics")}: ${track.Name}`}
-			className="zenstream-audio-lyrics-overlay fixed inset-x-0 top-0 z-[70] overflow-hidden bg-[#100c10] text-white"
+			className="zenstream-window-sticky zenstream-audio-lyrics-overlay fixed inset-x-0 top-0 z-[70] overflow-hidden bg-[#100c10] text-white"
 			data-open={isOpen ? "true" : "false"}
 		>
 			<div className="absolute inset-0 overflow-hidden">
@@ -291,7 +292,7 @@ export function AudioLyricsOverlay({
 						</button>
 					</div>
 					<nav
-						aria-label={t("lyrics")}
+						aria-label={t(player.localPlayback ? "queue" : "lyrics")}
 						role="tablist"
 						className="mx-auto flex h-full items-center gap-7 md:col-start-2 md:mx-0"
 					>
@@ -304,15 +305,17 @@ export function AudioLyricsOverlay({
 							tabId="audio-next-up-tab"
 							panelId="audio-next-up-panel"
 						/>
-						<TabButton
-							active={activeTab === "lyrics"}
-							label={t("lyrics")}
-							onClick={() => {
-								player.setQueueOpen(false);
-							}}
-							tabId="audio-lyrics-tab"
-							panelId="audio-lyrics-panel"
-						/>
+						{!player.localPlayback && (
+							<TabButton
+								active={activeTab === "lyrics"}
+								label={t("lyrics")}
+								onClick={() => {
+									player.setQueueOpen(false);
+								}}
+								tabId="audio-lyrics-tab"
+								panelId="audio-lyrics-panel"
+							/>
+						)}
 					</nav>
 				</header>
 

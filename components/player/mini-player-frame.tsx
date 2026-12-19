@@ -163,6 +163,7 @@ export function MiniPlayerFrame({
 		<div
 			ref={frameRef}
 			data-testid="video-player-frame"
+			data-video-playback-frame
 			data-minimized={minimized}
 			className={
 				minimized

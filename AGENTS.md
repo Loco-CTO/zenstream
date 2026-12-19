@@ -19,6 +19,7 @@ This repository owns the ZenStream browser client. The Orchestrator owns catalog
 - The persistent app shell owns browse-route prefetch and document scroll restoration. Keep speculative catalog reads in the in-memory client cache, and route interactions in the page components.
 - Private artwork uses the authenticated Orchestrator image routes and a session-bound in-memory capability. Do not add private artwork to a persistent browser or service-worker cache.
 - Browser-local sound and playback-behavior preferences remain separate from account preferences; see `docs/playback.md`.
+- Direct Play and HLS use the same video viewer connection with an HTTP fallback. See `docs/playback.md`.
 - Audio and video have separate route and player ownership. Read `docs/playback.md` before changing either player or queue behavior.
 - Use Lucide icons from `lucide-react` for new or changed controls.
 - Before interface changes, read `docs/ui-design.md` and inspect the closest existing screen. Reuse its visual system and navigation patterns, and review the changed flow against that reference.
@@ -31,6 +32,9 @@ This repository owns the ZenStream browser client. The Orchestrator owns catalog
 - `pnpm test` — run Vitest.
 - `pnpm build` — build the Next.js application.
 - Pull request CI runs the production Docker Compose smoke against its local CI image. The release workflow runs the same smoke against the exact amd64 image it publishes.
+- After pushing a version-counter commit, the main-version workflow calls the coverage steps directly. DeepSource reports use the checked-out commit SHA because `GITHUB_TOKEN` pushes do not trigger push CI.
+- Release workflows prepare editable GitHub drafts with verified artifacts. Keep PR history at the bottom of the notes and require a separate `publish-draft` dispatch. RC publication advances only the workflow-managed `preview` branch. Keep its tip on a published release that includes the current `stable` commit. See the Releases section of `README.md`.
+- Release candidates carry the RC suffix in `package.json` so the app, service-worker cache key, and verified image metadata identify the same candidate.
 
 ## Documentation conventions
 

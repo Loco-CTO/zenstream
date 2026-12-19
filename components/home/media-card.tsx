@@ -23,6 +23,7 @@ import {
 	useHoverPreview,
 } from "@/components/ui/hover-preview";
 import { useSyncplayPlayback } from "@/lib/syncplay-playback";
+import { useVideoCardPlayback } from "@/components/player/video-card-playback";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 
 export function WideCard({
@@ -239,7 +240,7 @@ export function SquareAudioCard({
 	>;
 }) {
 	const image = seriesPosterImage(item);
-	const { playTrack } = useAudioPlayer();
+	const { playAudioItem } = useAudioPlayer();
 	const { t } = useI18n();
 	void session;
 	const isTrack = item.Type === "Audio";
@@ -285,7 +286,7 @@ export function SquareAudioCard({
 				<MediaCardOverlay
 					href={href}
 					title={item.Name}
-					onPlay={() => playTrack(item)}
+					onPlay={() => playAudioItem(item)}
 					className="inset-x-0 top-0 aspect-square"
 				/>
 			</div>
@@ -324,6 +325,7 @@ export function MediaCardOverlay({
 	const router = useRouter();
 	const { t } = useI18n();
 	const { canStartPlayback, startPlayback } = useSyncplayPlayback(session);
+	const openVideoPlayer = useVideoCardPlayback();
 
 	return (
 		<div
@@ -337,9 +339,17 @@ export function MediaCardOverlay({
 				onClick={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
-					if (onPlay) void onPlay();
-					else if (item && session) void startPlayback(item).catch(() => undefined);
-					else router.push(playHref(href));
+					if (onPlay) {
+						void onPlay();
+						return;
+					}
+					const launch = (signal?: AbortSignal) => {
+						if (item && session) return startPlayback(item, signal);
+						router.push(playHref(href));
+						return Promise.resolve(true);
+					};
+					if (openVideoPlayer) void openVideoPlayer(launch);
+					else void launch().catch(() => undefined);
 				}}
 				className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur transition duration-200 hover:scale-110 hover:border-white/60 hover:bg-white/30 focus:outline-none focus:ring-2 focus:ring-violet-300 focus:ring-offset-2 focus:ring-offset-black disabled:cursor-not-allowed disabled:opacity-40"
 			>

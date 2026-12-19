@@ -1,5 +1,7 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
+import { ErrorContent } from "@/components/status/error-content";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -277,16 +279,19 @@ export function SearchPage({
 				)}
 
 				{error ? (
-					<ErrorPanel message={t("searchLoadFailed")} onRetry={retry} />
+					<ErrorPanel
+						titleKey="searchLoadFailed"
+						onRetry={retry}
+						variant="section"
+					/>
 				) : loading ? (
 					<SearchResultsSkeleton />
 				) : items.length === 0 ? (
-					<div className="px-6 py-20 text-center">
-						<h2 className="text-lg font-semibold text-white/80">
-							{t("noSearchResults")}
-						</h2>
-						<p className="mt-2 text-sm text-white/30">{t("searchPlaceholder")}</p>
-					</div>
+					<ErrorContent
+						kind="no-results"
+						title={t("noSearchResults")}
+						variant="section"
+					/>
 				) : (
 					<>
 						{featured && (
@@ -310,7 +315,10 @@ export function SearchPage({
 								)}
 								{loadMoreError && (
 									<div className="mt-5">
-										<ErrorPanel message={t("searchLoadFailed")} onRetry={loadMore} />
+										<InlineRetry
+											message={t("libraryLoadMoreFailed")}
+											onRetry={loadMore}
+										/>
 									</div>
 								)}
 							</>

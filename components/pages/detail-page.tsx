@@ -341,7 +341,7 @@ export function DetailPage({
 						aria-label={t("back")}
 						className="absolute left-4 top-[calc(4rem+env(safe-area-inset-top))] flex items-center gap-1 rounded-md px-2 py-2 text-xs uppercase tracking-wider text-white/60 hover:text-white sm:left-5 md:left-8 md:top-20"
 					>
-						<ChevronLeft className="h-4 w-4 text-neutral-500" />
+						<ChevronLeft className="h-4 w-4 icon-muted" />
 						{returnTitle}
 					</button>
 					<div className="absolute bottom-6 left-4 right-4 flex items-end gap-3 sm:left-6 sm:right-6 md:bottom-8 md:left-14 md:right-14 md:gap-6">
@@ -667,7 +667,7 @@ function ActionButton({
 			aria-label={label}
 			title={label}
 			onClick={onClick}
-			className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${active ? "border-violet-400/40 bg-violet-500/15 text-violet-300" : "border-white/15 bg-white/5 text-neutral-500 hover:bg-white/10 hover:text-white"}`}
+			className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${active ? "border-violet-400/40 bg-violet-500/15 text-violet-300" : "border-white/15 bg-white/5 text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 hover:bg-white/10"}`}
 		>
 			{icon}
 		</button>
@@ -890,7 +890,8 @@ function ItemActionButtons({
 	const buttonClass =
 		"flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-white/[.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/50";
 	const activeButtonClass = "text-violet-300 hover:text-white";
-	const inactiveButtonClass = "text-neutral-500 hover:text-white";
+	const inactiveButtonClass =
+		"text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100";
 	return (
 		<div className="flex shrink-0 items-center gap-0.5">
 			<button

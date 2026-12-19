@@ -3,6 +3,20 @@ name: Version and Release
 on:
   workflow_dispatch:
     inputs:
+      release_action:
+        description: Prepare a stable or RC draft, or publish a reviewed draft
+        required: true
+        type: choice
+        default: prepare-stable
+        options:
+          - prepare-stable
+          - prepare-rc
+          - publish-draft
+      rc_number:
+        description: Positive RC number for a new prepare-rc run
+        required: false
+        type: string
+        default: '1'
       bump:
         description: Version component to bump
         required: true
@@ -13,7 +27,7 @@ on:
           - minor
           - major
       retry_version:
-        description: Candidate or published release version to retry without bumping
+        description: Existing tag to retry, or the tag to publish with publish-draft
         required: false
         type: string
 
@@ -51,17 +65,27 @@ jobs:
           package-manager-cache: false
 
       - name: Set up pnpm
+        if: inputs.release_action != 'publish-draft'
         uses: pnpm/action-setup@v6
         with:
           version: 11.10.0
           cache: true
 
       - name: Install frontend dependencies
+        if: inputs.release_action != 'publish-draft'
         run: pnpm install --frozen-lockfile
+
+      - name: Test release candidate and workflow guards
+        run: |
+          bash scripts/release-candidate.test.sh
+          bash scripts/release-draft.test.sh
+          python3 scripts/release-workflow.test.py
 
       - name: Prepare or reuse release candidate
         id: prepare
         env:
+          RELEASE_ACTION: ${{ inputs.release_action }}
+          RC_NUMBER: ${{ inputs.rc_number }}
           BUMP: ${{ inputs.bump }}
           RETRY_VERSION: ${{ inputs.retry_version }}
           GH_TOKEN: ${{ github.token }}
@@ -69,15 +93,25 @@ jobs:
         run: |
           set -euo pipefail
           source scripts/release-candidate.sh
+          source scripts/release-draft.sh
+          if [[ "$RELEASE_ACTION" == publish-draft && -z "$RETRY_VERSION" ]]; then
+            echo "Enter the draft tag in retry_version to publish it." >&2
+            exit 1
+          fi
+          if [[ "$RELEASE_ACTION" == prepare-rc && -z "$RETRY_VERSION" && ! "$RC_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "rc_number must be a positive integer." >&2
+            exit 1
+          fi
           git fetch origin main stable
 
           if [[ -n "$RETRY_VERSION" ]]; then
-            version="${RETRY_VERSION#v}"
-            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-              echo "retry_version must be a semantic version such as 1.6.5 or v1.6.5." >&2
+            tag="v${RETRY_VERSION#v}"
+            version="$(release_version_from_tag "$tag")"
+            if { [[ "$RELEASE_ACTION" == prepare-stable ]] && is_release_candidate_tag "$tag"; } ||
+               { [[ "$RELEASE_ACTION" == prepare-rc ]] && ! is_release_candidate_tag "$tag"; }; then
+              echo "The retry tag must match the selected release action." >&2
               exit 1
-            }
-            tag="v$version"
+            fi
             candidate_ref="refs/heads/release-candidate/$tag"
             tag_ref="refs/tags/$tag"
             candidate_ref_sha="$(remote_ref_sha "$candidate_ref")"
@@ -87,23 +121,32 @@ jobs:
             fi
             tag_sha="$(remote_tag_commit_sha "$tag_ref")"
             published=false
-            if gh release view "$tag" --json isDraft --jq '.isDraft' >"$RUNNER_TEMP/release-is-draft" 2>/dev/null; then
-              if [[ "$(cat "$RUNNER_TEMP/release-is-draft")" == "false" ]]; then
-                published=true
-              fi
+            has_release=false
+            if draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)"; then
+              [[ "$draft" == true ]] || published=true
+              has_release=true
+            elif [[ "$RELEASE_ACTION" == publish-draft ]]; then
+              echo "No GitHub draft found for $tag. Prepare it before publishing." >&2
+              exit 1
+            fi
+            if [[ "$published" == true && "$RELEASE_ACTION" != publish-draft ]]; then
+              echo "Release $tag is already public. Use publish-draft to retry finalization." >&2
+              exit 1
             fi
             sha="$(resolve_retry_candidate "$candidate_ref" "$tag_ref" "$published")"
             if [[ -n "$candidate_ref_sha" ]]; then
-              git fetch origin "$candidate_ref:refs/remotes/origin/release-candidate/$version"
+              git fetch origin "$candidate_ref:refs/remotes/origin/release-candidate/$tag"
             else
               git fetch origin "$tag_ref:refs/tags/$tag"
             fi
             git checkout --detach "$sha"
             actual_version="$(node -p "require('./package.json').version")"
-            [[ "$actual_version" == "$version" ]] || {
+            # Existing candidates may have been built before RC versions carried the suffix.
+            [[ "$actual_version" == "$version" || "$actual_version" == "${version%-rc.*}" ]] || {
               echo "Candidate $sha contains version $actual_version, not requested version $version." >&2
               exit 1
             }
+            version="$actual_version"
             base_main="$(release_trailer "$sha" main)"
             base_stable="$(release_trailer "$sha" stable)"
             if [[ -z "$base_main" || -z "$base_stable" ]]; then
@@ -119,7 +162,7 @@ jobs:
                 exit 1
               }
             fi
-            if [[ "$candidate_ref_present" == true && "$published" == false ]]; then
+            if [[ "$RELEASE_ACTION" != publish-draft && "$candidate_ref_present" == true && "$has_release" == false && -z "$tag_sha" ]]; then
               pnpm exec prettier --write package.json .main-version.json
               if ! git diff --quiet -- package.json .main-version.json; then
                 git config user.name 'github-actions[bot]'
@@ -162,14 +205,18 @@ jobs:
             esac
             version="$major.$minor.$fix"
             tag="v$version"
+            if [[ "$RELEASE_ACTION" == prepare-rc ]]; then
+              tag="$tag-rc.$RC_NUMBER"
+            fi
+            version="$(release_version_from_tag "$tag")"
             candidate_ref="refs/heads/release-candidate/$tag"
             tag_ref="refs/tags/$tag"
             [[ -z "$(remote_ref_sha "$candidate_ref")" ]] || {
-              echo "Candidate $candidate_ref already exists; retry it with retry_version=$version." >&2
+              echo "Candidate $candidate_ref already exists; retry it with retry_version=$tag." >&2
               exit 1
             }
             [[ -z "$(remote_tag_commit_sha "$tag_ref")" ]] || {
-              echo "Release tag $tag already exists; retry it with retry_version=$version." >&2
+              echo "Release tag $tag already exists; retry it with retry_version=$tag." >&2
               exit 1
             }
             VERSION="$version" node -e "const fs=require('fs'); const p=require('./package.json'); p.version=process.env.VERSION; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n')"
@@ -200,13 +247,9 @@ jobs:
           echo "base_main=$base_main" >> "$GITHUB_OUTPUT"
           echo "base_stable=$base_stable" >> "$GITHUB_OUTPUT"
 
-      - name: Test release candidate and workflow guards
-        run: |
-          bash scripts/release-candidate.test.sh
-          python3 scripts/release-workflow.test.py
-
   validate:
     needs: candidate
+    if: inputs.release_action != 'publish-draft'
     uses: ./.github/workflows/ci.yml
     with:
       candidate_sha: ${{ needs.candidate.outputs.sha }}
@@ -215,6 +258,7 @@ jobs:
 
   image-amd64:
     needs: candidate
+    if: inputs.release_action != 'publish-draft'
     runs-on: ubuntu-latest
     steps:
       - name: Check out exact candidate
@@ -263,6 +307,7 @@ jobs:
 
   image-arm64:
     needs: candidate
+    if: inputs.release_action != 'publish-draft'
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Check out exact candidate
@@ -303,7 +348,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
+  prepare-draft:
+    name: Prepare editable release draft
     needs: [candidate, validate, image-amd64, image-arm64]
     runs-on: ubuntu-latest
     steps:
@@ -311,19 +357,23 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.candidate.outputs.sha }}
+          fetch-depth: 0
 
       - name: Verify branch refs before publishing
         env:
           CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
           CANDIDATE_REF: ${{ needs.candidate.outputs.candidate_ref }}
+          TAG: ${{ needs.candidate.outputs.tag }}
           CANDIDATE_REF_PRESENT: ${{ needs.candidate.outputs.candidate_ref_present }}
           BASE_MAIN: ${{ needs.candidate.outputs.base_main }}
           BASE_STABLE: ${{ needs.candidate.outputs.base_stable }}
         run: |
           source scripts/release-candidate.sh
           assert_candidate_ref_state "$CANDIDATE_REF" "$CANDIDATE_SHA" "$CANDIDATE_REF_PRESENT"
-          assert_ref_state refs/heads/main "$BASE_MAIN" "$CANDIDATE_SHA"
-          assert_ref_state refs/heads/stable "$BASE_STABLE" "$CANDIDATE_SHA"
+          if [[ "$TAG" != *-rc.* ]]; then
+            assert_ref_state refs/heads/main "$BASE_MAIN" "$CANDIDATE_SHA"
+            assert_ref_state refs/heads/stable "$BASE_STABLE" "$CANDIDATE_SHA"
+          fi
 
       - uses: actions/download-artifact@v8
         with:
@@ -350,25 +400,26 @@ jobs:
       - name: Publish immutable platform images and manifests
         id: image
         env:
-          VERSION: ${{ needs.candidate.outputs.version }}
+          TAG: ${{ needs.candidate.outputs.tag }}
           CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
         run: |
           set -euo pipefail
           image=ghcr.io/loco-cto/zenstream
+          image_version="${TAG#v}"
           sha_tag="sha-$CANDIDATE_SHA"
           for arch in amd64 arm64; do
-            docker tag "zenstream:$arch" "$image:$VERSION-$arch"
+            docker tag "zenstream:$arch" "$image:$image_version-$arch"
             docker tag "zenstream:$arch" "$image:$sha_tag-$arch"
-            docker push "$image:$VERSION-$arch"
+            docker push "$image:$image_version-$arch"
             docker push "$image:$sha_tag-$arch"
           done
           docker buildx imagetools create \
-            --tag "$image:v$VERSION" \
-            "$image:$VERSION-amd64" "$image:$VERSION-arm64"
+            --tag "$image:$TAG" \
+            "$image:$image_version-amd64" "$image:$image_version-arm64"
           docker buildx imagetools create \
             --tag "$image:$sha_tag" \
             "$image:$sha_tag-amd64" "$image:$sha_tag-arm64"
-          version_info="$(docker buildx imagetools inspect "$image:v$VERSION")"
+          version_info="$(docker buildx imagetools inspect "$image:$TAG")"
           sha_info="$(docker buildx imagetools inspect "$image:$sha_tag")"
           version_digest="$(awk '/^Digest:/ { print $2; exit }' <<<"$version_info")"
           sha_digest="$(awk '/^Digest:/ { print $2; exit }' <<<"$sha_info")"
@@ -377,7 +428,7 @@ jobs:
             exit 1
           }
           version_platforms="$(
-            docker buildx imagetools inspect --raw "$image:v$VERSION" |
+            docker buildx imagetools inspect --raw "$image:$TAG" |
               python3 -c '
           import json
           import sys
@@ -403,33 +454,36 @@ jobs:
 
       - name: Verify the version tag is anonymously pullable
         env:
-          VERSION: ${{ needs.candidate.outputs.version }}
+          TAG: ${{ needs.candidate.outputs.tag }}
         run: |
           docker logout ghcr.io
-          if ! docker buildx imagetools inspect "ghcr.io/loco-cto/zenstream:v$VERSION"; then
+          if ! docker buildx imagetools inspect "ghcr.io/loco-cto/zenstream:$TAG"; then
             echo "::error::GHCR package ghcr.io/loco-cto/zenstream must be public before release. Set its visibility in GitHub package settings, then retry the release." >&2
             exit 1
           fi
 
-      - name: Ensure the release tag references the verified candidate
+      - name: Check out release workflow helpers
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .release-workflow
+          sparse-checkout: scripts/release-draft.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Create or reuse draft GitHub release
+        shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.candidate.outputs.tag }}
           CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
         run: |
           set -euo pipefail
           source scripts/release-candidate.sh
-          tag_ref="refs/tags/$TAG"
-          tag_sha="$(remote_tag_commit_sha "$tag_ref")"
-          if [[ -z "$tag_sha" ]]; then
-            git push origin "$CANDIDATE_SHA:$tag_ref"
-            tag_sha="$(remote_tag_commit_sha "$tag_ref")"
-          fi
-          [[ "$tag_sha" == "$CANDIDATE_SHA" ]] || {
-            echo "Release tag $TAG points to ${tag_sha:-<missing>}, not candidate $CANDIDATE_SHA." >&2
-            exit 1
-          }
+          source .release-workflow/scripts/release-draft.sh
+          create_release_draft "$TAG" "$CANDIDATE_SHA"
 
-      - name: Prepare and publish the verified release manifest
+      - name: Upload and verify the release manifest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.candidate.outputs.version }}
@@ -438,33 +492,28 @@ jobs:
           IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           set -euo pipefail
-          source scripts/release-candidate.sh
-          tag_ref="refs/tags/$TAG"
+          source .release-workflow/scripts/release-draft.sh
           cat > release-manifest.json <<EOF
           {
             "version": "$VERSION",
+            "tag": "$TAG",
             "candidateSha": "$CANDIDATE_SHA",
-            "image": "ghcr.io/loco-cto/zenstream:v$VERSION",
+            "image": "ghcr.io/loco-cto/zenstream:$TAG",
             "shaImage": "ghcr.io/loco-cto/zenstream:sha-$CANDIDATE_SHA",
             "multiPlatformManifestDigest": "$IMAGE_DIGEST",
             "platforms": ["linux/amd64", "linux/arm64"]
           }
           EOF
-          if ! gh release view "$TAG" --json tagName >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --target "$CANDIDATE_SHA" --draft --title "$TAG" --generate-notes
-          fi
-          [[ "$(remote_tag_commit_sha "$tag_ref")" == "$CANDIDATE_SHA" ]] || {
-            echo "Release tag $TAG does not point to candidate $CANDIDATE_SHA." >&2
-            exit 1
-          }
           gh release upload "$TAG" release-manifest.json --clobber
           mkdir -p "$RUNNER_TEMP/release-assets"
           gh release download "$TAG" --pattern release-manifest.json --dir "$RUNNER_TEMP/release-assets"
           cmp release-manifest.json "$RUNNER_TEMP/release-assets/release-manifest.json"
-          gh release edit "$TAG" --draft=false
+          seal_release_draft "$TAG" "$CANDIDATE_SHA" release-manifest.json
 
   promote:
-    needs: [candidate, publish]
+    needs: candidate
+    if: inputs.release_action == 'publish-draft'
+    name: Publish reviewed draft
     runs-on: ubuntu-latest
     steps:
       - name: Check out exact release candidate
@@ -473,7 +522,65 @@ jobs:
           ref: ${{ needs.candidate.outputs.sha }}
           fetch-depth: 0
 
+      - name: Check out release workflow helpers
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .release-workflow
+          sparse-checkout: |
+            scripts/release-candidate.sh
+            scripts/release-draft.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Verify staged release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.candidate.outputs.tag }}
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          source scripts/release-candidate.sh
+          source .release-workflow/scripts/release-draft.sh
+          release_draft_state "$TAG" "$CANDIDATE_SHA"
+          directory="$(mktemp -d)"
+          verify_release_draft_assets "$TAG" "$CANDIDATE_SHA" "$directory" 1 release-manifest.json
+          image=ghcr.io/loco-cto/zenstream
+          manifest="$directory/release-manifest.json"
+          digest="$(jq -er --arg sha "$CANDIDATE_SHA" --arg image "$image:$TAG" \
+            --arg shaImage "$image:sha-$CANDIDATE_SHA" \
+            'select(.candidateSha == $sha and .image == $image and .shaImage == $shaImage)
+             | .multiPlatformManifestDigest | select(test("^sha256:[a-f0-9]{64}$"))' "$manifest")"
+          for image_tag in "$TAG" "sha-$CANDIDATE_SHA"; do
+            image_info="$(docker buildx imagetools inspect "$image:$image_tag")"
+            [[ "$(awk '/^Digest:/ { print $2; exit }' <<<"$image_info")" == "$digest" ]] || {
+              echo "Staged image $image:$image_tag no longer matches the verified manifest." >&2
+              exit 1
+            }
+          done
+
+      - name: Publish reviewed GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.candidate.outputs.tag }}
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+          CANDIDATE_REF: ${{ needs.candidate.outputs.candidate_ref }}
+          CANDIDATE_REF_PRESENT: ${{ needs.candidate.outputs.candidate_ref_present }}
+          BASE_MAIN: ${{ needs.candidate.outputs.base_main }}
+          BASE_STABLE: ${{ needs.candidate.outputs.base_stable }}
+        run: |
+          set -euo pipefail
+          source scripts/release-candidate.sh
+          source .release-workflow/scripts/release-draft.sh
+          assert_candidate_ref_state "$CANDIDATE_REF" "$CANDIDATE_SHA" "$CANDIDATE_REF_PRESENT"
+          if ! is_release_candidate_tag "$TAG"; then
+            assert_ref_state refs/heads/main "$BASE_MAIN" "$CANDIDATE_SHA"
+            assert_ref_state refs/heads/stable "$BASE_STABLE" "$CANDIDATE_SHA"
+          fi
+          publish_release_draft "$TAG" "$CANDIDATE_SHA"
+
       - name: Promote branches with compare-and-swap
+        if: ${{ !contains(needs.candidate.outputs.tag, '-rc.') }}
         env:
           CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
           CANDIDATE_REF: ${{ needs.candidate.outputs.candidate_ref }}
@@ -488,6 +595,7 @@ jobs:
           promote_refs "$CANDIDATE_SHA" refs/heads/main "$BASE_MAIN" refs/heads/stable "$BASE_STABLE"
 
       - name: Advance mutable GHCR aliases
+        if: ${{ !contains(needs.candidate.outputs.tag, '-rc.') }}
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -495,15 +603,14 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Tag latest and stable after branch promotion
+        if: ${{ !contains(needs.candidate.outputs.tag, '-rc.') }}
         env:
-          CANDIDATE_REF: ${{ needs.candidate.outputs.candidate_ref }}
           CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
         run: |
           set -euo pipefail
           image=ghcr.io/loco-cto/zenstream
           docker buildx imagetools create --tag "$image:latest" "$image:sha-$CANDIDATE_SHA"
           docker buildx imagetools create --tag "$image:stable" "$image:sha-$CANDIDATE_SHA"
-          source scripts/release-candidate.sh
           immutable_digest="$(docker buildx imagetools inspect "$image:sha-$CANDIDATE_SHA" | awk '/^Digest:/ { print $2; exit }')"
           for alias in latest stable; do
             alias_digest="$(docker buildx imagetools inspect "$image:$alias" | awk '/^Digest:/ { print $2; exit }')"
@@ -512,5 +619,18 @@ jobs:
               exit 1
             }
           done
-          delete_candidate_ref "$CANDIDATE_REF" "$CANDIDATE_SHA"
 
+      - name: Update the preview branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .release-workflow/scripts/release-candidate.sh
+          sync_preview_branch
+
+      - name: Clean up the verified candidate ref
+        env:
+          CANDIDATE_REF: ${{ needs.candidate.outputs.candidate_ref }}
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+        run: |
+          source scripts/release-candidate.sh
+          delete_candidate_ref "$CANDIDATE_REF" "$CANDIDATE_SHA"

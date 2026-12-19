@@ -10,7 +10,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-export NEXT_PUBLIC_ZSO_URL="${NEXT_PUBLIC_ZSO_URL:-http://127.0.0.1:9088}"
+export ZENSTREAM_ORCHESTRATOR_URL="${ZENSTREAM_ORCHESTRATOR_URL:-http://127.0.0.1:9088}"
 export ZENSTREAM_PORT="$port"
 
 case "${1:-}" in

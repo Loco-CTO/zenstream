@@ -98,6 +98,12 @@ export type CatalogItem = {
 	};
 };
 
+export class CatalogResponseError extends Error {
+	constructor(readonly status: number) {
+		super(`Request failed with ${status}.`);
+	}
+}
+
 export async function catalogRequest<T>(
 	session: AuthSession,
 	path: string,
@@ -122,7 +128,7 @@ export async function catalogRequest<T>(
 		window.clearTimeout(timeout);
 		init.signal?.removeEventListener("abort", abort);
 	}
-	if (!response.ok) throw new Error(`Request failed with ${response.status}.`);
+	if (!response.ok) throw new CatalogResponseError(response.status);
 	if (response.status === 204) return null as T;
 	return response.json() as Promise<T>;
 }

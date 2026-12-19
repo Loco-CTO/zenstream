@@ -163,6 +163,38 @@ function Controls({
 			</button>
 			<button
 				onClick={() =>
+					void syncplay
+						.command({
+							action: "pause",
+							itemId: "movie",
+							position: 0,
+							playing: false,
+						})
+						.catch(() => undefined)
+				}
+			>
+				Pause
+			</button>
+			<button
+				onClick={() => {
+					const request = syncplay.command({
+						action: "speed",
+						playbackRate: 1.25,
+					});
+					if (onCommandSettled)
+						void request.then(
+							() => onCommandSettled("resolved"),
+							() => onCommandSettled("rejected"),
+						);
+				}}
+			>
+				Set speed
+			</button>
+			<span data-testid="pending-playback">
+				{syncplay.pendingPlaybackAction ?? "none"}
+			</span>
+			<button
+				onClick={() =>
 					void syncplay.command({
 						action: "media",
 						itemId: "movie",
@@ -178,24 +210,28 @@ function Controls({
 			</button>
 			<button
 				onClick={() =>
-					void syncplay.command({
-						action: "seek",
-						itemId: "movie",
-						position: 10,
-						playing: true,
-					})
+					void syncplay
+						.command({
+							action: "seek",
+							itemId: "movie",
+							position: 10,
+							playing: true,
+						})
+						.catch(() => undefined)
 				}
 			>
 				Seek 10
 			</button>
 			<button
 				onClick={() =>
-					void syncplay.command({
-						action: "seek",
-						itemId: "movie",
-						position: 20,
-						playing: true,
-					})
+					void syncplay
+						.command({
+							action: "seek",
+							itemId: "movie",
+							position: 20,
+							playing: true,
+						})
+						.catch(() => undefined)
 				}
 			>
 				Seek 20
@@ -252,6 +288,76 @@ function SyncplayTestProvider({ children }: { children: ReactNode }) {
 			</ToastProvider>
 		</I18nProvider>
 	);
+}
+
+function latestClockProbe(socket: TestSocket): number {
+	const message = JSON.parse(String(socket.send.mock.calls.at(-1)?.[0]));
+	expect(message.type).toBe("clock");
+	return message.clientSentAt;
+}
+
+function mountClockLab() {
+	vi.useFakeTimers({
+		toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+	});
+	let monotonicMs = 0;
+	let wallSkew = 0;
+	const initialEpoch = 1_800_000_000;
+	vi.spyOn(performance, "now").mockImplementation(() => monotonicMs);
+	vi
+		.spyOn(Date, "now")
+		.mockImplementation(() => initialEpoch * 1000 + monotonicMs + wallSkew);
+	vi
+		.spyOn(globalThis, "fetch")
+		.mockImplementation(
+			async () => new Response(JSON.stringify({ groups: [joinedGroup(7)] })),
+		);
+	const received = vi.fn<(time: number) => void>();
+	function ReadClock() {
+		const { serverNow } = useSyncplay();
+		return <button onClick={() => received(serverNow())}>Read clock</button>;
+	}
+	const view = render(
+		<SyncplayTestProvider>
+			<Controls />
+			<ReadClock />
+		</SyncplayTestProvider>,
+	);
+	const serverTime = (offset: number) =>
+		initialEpoch + monotonicMs / 1000 + offset;
+	return {
+		view,
+		serverTime,
+		elapseWithoutTimers: (milliseconds: number) => {
+			monotonicMs += milliseconds;
+		},
+		jumpWall: (milliseconds: number) => {
+			wallSkew += milliseconds;
+		},
+		tick: async (milliseconds: number) => {
+			monotonicMs += milliseconds;
+			await act(async () => vi.advanceTimersByTimeAsync(milliseconds));
+		},
+		reply: (
+			socket: TestSocket,
+			sent: number,
+			elapsedMs: number,
+			offset: number,
+		) => {
+			const serverSentAt = serverTime(offset) - (elapsedMs - 2) / 2000;
+			act(() =>
+				socket.receive("clock", {
+					clientSentAt: sent,
+					serverReceivedAt: serverSentAt - 0.002,
+					serverSentAt,
+				}),
+			);
+		},
+		read: () => {
+			fireEvent.click(screen.getByRole("button", { name: "Read clock" }));
+			return received.mock.calls.at(-1)![0];
+		},
+	};
 }
 
 describe("syncplayPresenceReportIsCurrent", () => {
@@ -499,6 +605,26 @@ describe("SyncplayProvider", () => {
 		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
 		view.unmount();
 	});
+	it("stops retrying the group snapshot when the provider unmounts", async () => {
+		vi.useFakeTimers();
+		TestSocket.openAutomatically = false;
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async () => new Response("{}", { status: 503 }));
+		const groupReads = () =>
+			fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/groups"));
+		const view = render(
+			<SyncplayTestProvider>
+				<GroupCount />
+			</SyncplayTestProvider>,
+		);
+		await act(async () => vi.advanceTimersByTimeAsync(0));
+		expect(groupReads()).toHaveLength(1);
+
+		view.unmount();
+		await act(async () => vi.advanceTimersByTimeAsync(5_000));
+		expect(groupReads()).toHaveLength(1);
+	});
 	it("retains a failed ready report with its operation and sequence until acknowledged", async () => {
 		TestSocket.openAutomatically = false;
 		const room = joinedGroup(1);
@@ -591,6 +717,93 @@ describe("SyncplayProvider", () => {
 		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
 		view.unmount();
 	});
+	it("keeps the server clock and socket liveness independent of a local wall-clock jump", async () => {
+		const lab = mountClockLab();
+		await lab.tick(1);
+		const socket = TestSocket.latest!;
+		const sent = latestClockProbe(socket);
+		await lab.tick(10);
+		lab.reply(socket, sent, 10, 0.125);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+
+		lab.jumpWall(60 * 60_000);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+		await lab.tick(30_000);
+		expect(socket.close).not.toHaveBeenCalled();
+
+		const next = latestClockProbe(socket);
+		await lab.tick(8);
+		lab.jumpWall(-2 * 60 * 60_000);
+		await lab.tick(2);
+		lab.reply(socket, next, 10, 0.125);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+		lab.view.unmount();
+	});
+
+	it("uses a new socket's sample even on a slower network and ignores an old socket's reply", async () => {
+		const lab = mountClockLab();
+		await lab.tick(1);
+		const firstSocket = TestSocket.latest!;
+		const first = latestClockProbe(firstSocket);
+		await lab.tick(10);
+		lab.reply(firstSocket, first, 10, 0.125);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.125), 5);
+		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
+
+		act(() => firstSocket.drop());
+		await lab.tick(501);
+		const replacement = TestSocket.latest!;
+		expect(replacement).not.toBe(firstSocket);
+		const next = latestClockProbe(replacement);
+		await lab.tick(1000);
+		lab.reply(replacement, next, 1000, 0.75);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.75), 5);
+		lab.reply(firstSocket, first, 1, 600);
+		expect(lab.read()).toBeCloseTo(lab.serverTime(0.75), 5);
+		expect(screen.getByTestId("active-group")).toHaveTextContent("group");
+		expect(screen.getByTestId("active-revision")).toHaveTextContent("7");
+		lab.view.unmount();
+	});
+
+	it("stops preferring an expired fast sample on a continuously connected socket", async () => {
+		const lab = mountClockLab();
+		await lab.tick(1);
+		const socket = TestSocket.latest!;
+		await lab.tick(10);
+		lab.reply(socket, latestClockProbe(socket), 10, 0.125);
+		for (let index = 1; index <= 5; index += 1) {
+			await lab.tick(index === 1 ? 30_000 : 29_000);
+			const sent = latestClockProbe(socket);
+			await lab.tick(1000);
+			lab.reply(socket, sent, 1000, 0.75);
+			expect(lab.read()).toBeCloseTo(lab.serverTime(index >= 4 ? 0.75 : 0.125), 5);
+		}
+		expect(socket.close).not.toHaveBeenCalled();
+		lab.view.unmount();
+	});
+
+	it.each([true, false])(
+		"probes after delayed browser timers and closes only if unanswered (answered: %s)",
+		async (answered) => {
+			const lab = mountClockLab();
+			await lab.tick(1);
+			const socket = TestSocket.latest;
+			if (!socket) throw new Error("Expected a SyncPlay connection.");
+			lab.elapseWithoutTimers(120_000);
+			await lab.tick(30_000);
+			expect(socket.close).not.toHaveBeenCalled();
+			if (answered) lab.reply(socket, latestClockProbe(socket), 0, 0);
+			await lab.tick(10_000);
+			if (answered) {
+				expect(TestSocket.instances).toHaveLength(1);
+				expect(socket.close).not.toHaveBeenCalled();
+			} else {
+				expect(socket.close).toHaveBeenCalledOnce();
+			}
+			lab.view.unmount();
+		},
+	);
+
 	it("reconnects after 90 seconds without a valid clock reply and ignores late socket frames", async () => {
 		vi.useFakeTimers();
 		vi
@@ -941,6 +1154,211 @@ describe("SyncplayProvider", () => {
 		);
 		expect(screen.getByTestId("active-group")).toHaveTextContent("none");
 		TestSocket.openAutomatically = true;
+	});
+
+	it.each([
+		{ action: "Play", confirmation: "socket" },
+		{ action: "Play", confirmation: "snapshot" },
+		{ action: "Play", confirmation: "unconfirmed" },
+		{ action: "Set speed", confirmation: "socket" },
+		{ action: "Set speed", confirmation: "snapshot" },
+		{ action: "Set speed", confirmation: "unconfirmed" },
+	])(
+		"coalesces repeated $action and checks the room after a stalled response body ($confirmation)",
+		async ({ action, confirmation }) => {
+			const isPlay = action === "Play";
+			const paused = { ...joinedGroup(1), timelineRevision: 1, playbackRate: 1 };
+			const updated: SyncplayGroup = isPlay
+				? {
+						...joinedGroup(2),
+						timelineRevision: 2,
+						anchorPosition: 0,
+						playbackState: "playing",
+						playing: true,
+					}
+				: { ...paused, revision: 2, timelineRevision: 2, playbackRate: 1.25 };
+			const unrelatedUpdate = isPlay
+				? { ...paused, revision: 2 }
+				: { ...paused, revision: 2, timelineRevision: 2, playbackRate: 1.5 };
+			const stalled = new Response("");
+			const readBody = vi
+				.spyOn(stalled, "json")
+				.mockImplementation(() => new Promise(() => undefined));
+			const send = vi.fn(() => stalled);
+			const getSnapshot = vi.fn(
+				() =>
+					new Response(
+						JSON.stringify(confirmation === "snapshot" ? updated : unrelatedUpdate),
+					),
+			);
+			vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+				const url = String(input);
+				if (url.endsWith("/groups/group/command")) return send();
+				if (url.endsWith("/groups/group/join"))
+					return new Response(JSON.stringify(paused));
+				if (url.endsWith("/groups/group")) return getSnapshot();
+				if (url.endsWith("/groups"))
+					return new Response(JSON.stringify({ groups: [paused] }));
+				throw new Error("Unexpected request: " + url);
+			});
+			const settled = vi.fn();
+			render(
+				<SyncplayTestProvider>
+					<Controls onCommandSettled={settled} />
+				</SyncplayTestProvider>,
+			);
+			await waitFor(() =>
+				expect(screen.getByTestId("active-group")).toHaveTextContent("group"),
+			);
+			vi.useFakeTimers();
+			const button = screen.getByRole("button", { name: action });
+			fireEvent.click(button);
+			fireEvent.click(button);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(readBody).toHaveBeenCalledOnce();
+			expect(screen.getByTestId("pending-playback")).toHaveTextContent(
+				isPlay ? "play" : "none",
+			);
+			expect(settled).not.toHaveBeenCalled();
+
+			await act(async () => {
+				if (confirmation === "socket") {
+					TestSocket.latest?.receive("syncplay:group", { group: updated });
+				}
+				await vi.advanceTimersByTimeAsync(8_000);
+			});
+
+			const confirmed = confirmation !== "unconfirmed";
+			expect(send).toHaveBeenCalledOnce();
+			expect(getSnapshot).toHaveBeenCalledTimes(confirmation === "socket" ? 0 : 1);
+			expect(settled.mock.calls).toEqual([
+				[confirmed ? "resolved" : "rejected"],
+				[confirmed ? "resolved" : "rejected"],
+			]);
+			expect(screen.getByTestId("pending-playback")).toHaveTextContent("none");
+			const warning = screen.queryByText("Could not update Syncplay playback.");
+			if (confirmed) expect(warning).not.toBeInTheDocument();
+			else expect(warning).toBeInTheDocument();
+		},
+	);
+
+	it.each(["confirmed", "superseded", "different position"])(
+		"does not replay a stalled Seek (%s)",
+		async (result) => {
+			const initial = { ...joinedGroup(1), timelineRevision: 1 };
+			const roomAt = (position: number) => ({
+				...joinedGroup(2),
+				timelineRevision: 2,
+				anchorPosition: position,
+				pauseReason: "seek",
+			});
+			const stalled = new Response("");
+			const readBody = vi
+				.spyOn(stalled, "json")
+				.mockImplementation(() => new Promise(() => undefined));
+			const positions: number[] = [];
+			const snapshot = vi.fn(
+				() =>
+					new Response(JSON.stringify(roomAt(result === "confirmed" ? 10 : 45))),
+			);
+			vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+				const url = String(input);
+				if (url.endsWith("/groups/group/command")) {
+					const { position } = JSON.parse(String(init?.body)) as {
+						position: number;
+					};
+					positions.push(position);
+					return positions.length === 1
+						? stalled
+						: new Response(JSON.stringify(roomAt(position)));
+				}
+				if (url.endsWith("/groups/group")) return snapshot();
+				if (url.endsWith("/groups"))
+					return new Response(JSON.stringify({ groups: [initial] }));
+				throw new Error("Unexpected request: " + url);
+			});
+			render(
+				<SyncplayTestProvider>
+					<Controls />
+				</SyncplayTestProvider>,
+			);
+			await waitFor(() =>
+				expect(screen.getByTestId("active-group")).toHaveTextContent("group"),
+			);
+			vi.useFakeTimers();
+			const seek = screen.getByRole("button", { name: "Seek 10" });
+			fireEvent.click(seek);
+			fireEvent.click(seek);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(1);
+			});
+			expect(readBody).toHaveBeenCalledOnce();
+			if (result === "superseded")
+				fireEvent.click(screen.getByRole("button", { name: "Seek 20" }));
+
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(8_000);
+			});
+
+			expect(positions).toEqual(result === "superseded" ? [10, 20] : [10]);
+			expect(snapshot).toHaveBeenCalledTimes(result === "superseded" ? 0 : 1);
+			expect(screen.getByTestId("active-revision")).toHaveTextContent("2");
+			const warning = screen.queryByText("Could not update Syncplay playback.");
+			if (result === "different position") expect(warning).toBeInTheDocument();
+			else expect(warning).not.toBeInTheDocument();
+		},
+	);
+
+	it("keeps a later Play after an intervening Pause", async () => {
+		const initial = joinedGroup(1);
+		let releasePlay!: (response: Response) => void;
+		const firstPlay = new Promise<Response>((resolve) => {
+			releasePlay = resolve;
+		});
+		const actions: string[] = [];
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+			const url = String(input);
+			if (url.endsWith("/groups/group/command")) {
+				const { action } = JSON.parse(String(init?.body)) as { action: string };
+				actions.push(action);
+				if (actions.length === 1) return firstPlay;
+				return new Response(
+					JSON.stringify({
+						...joinedGroup(actions.length + 1),
+						playing: action === "play",
+					}),
+				);
+			}
+			if (url.endsWith("/groups"))
+				return new Response(JSON.stringify({ groups: [initial] }));
+			throw new Error("Unexpected request: " + url);
+		});
+		const settled = vi.fn();
+		render(
+			<SyncplayTestProvider>
+				<Controls onCommandSettled={settled} />
+			</SyncplayTestProvider>,
+		);
+		await waitFor(() =>
+			expect(screen.getByTestId("active-group")).toHaveTextContent("group"),
+		);
+		const play = screen.getByRole("button", { name: "Play" });
+		const pause = screen.getByRole("button", { name: "Pause" });
+		fireEvent.click(play);
+		fireEvent.click(play);
+		fireEvent.click(pause);
+		fireEvent.click(play);
+		await waitFor(() => expect(actions).toEqual(["play"]));
+
+		await act(async () => {
+			releasePlay(
+				new Response(JSON.stringify({ ...joinedGroup(2), playing: true })),
+			);
+		});
+		expect(actions).toEqual(["play", "pause", "play"]);
+		expect(settled).toHaveBeenCalledTimes(3);
 	});
 
 	it("refreshes the revision and retries a stale playback command once", async () => {

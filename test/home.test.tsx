@@ -97,8 +97,11 @@ describe("home screen", () => {
 		);
 
 		expect(
-			await screen.findByText("Orchestrator unavailable"),
+			await screen.findByRole("heading", {
+				name: "Could not connect to ZenStream",
+			}),
 		).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 		expect(fetchHomeData).not.toHaveBeenCalled();
 	});
 

@@ -1,10 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AlertTriangle, Home, RotateCcw } from "lucide-react";
+import { Home } from "lucide-react";
+import { ErrorContent } from "./error-content";
 import { Navbar } from "@/components/layout/navbar";
 import {
 	I18nProvider,
@@ -72,10 +72,12 @@ export function ErrorPage({
 	statusCode,
 	titleKey,
 	messageKey,
+	onRetry,
 }: {
 	statusCode?: string;
 	titleKey: TranslationKey;
 	messageKey: TranslationKey;
+	onRetry?: () => void;
 }) {
 	const { hydrated, locale, session } = useSyncExternalStore(
 		subscribeToErrorPage,
@@ -96,6 +98,7 @@ export function ErrorPage({
 				statusCode={statusCode}
 				titleKey={titleKey}
 				messageKey={messageKey}
+				onRetry={onRetry}
 				onLogout={handleLogout}
 			/>
 		</I18nProvider>
@@ -108,6 +111,7 @@ function ErrorPageFrame({
 	statusCode,
 	titleKey,
 	messageKey,
+	onRetry,
 	onLogout,
 }: {
 	hydrated: boolean;
@@ -115,13 +119,13 @@ function ErrorPageFrame({
 	statusCode?: string;
 	titleKey: TranslationKey;
 	messageKey: TranslationKey;
+	onRetry?: () => void;
 	onLogout: () => void;
 }) {
 	const { t } = useI18n();
 
 	return (
 		<div className="relative min-h-screen overflow-hidden bg-background text-foreground">
-			<div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(124,58,237,0.16),transparent_34%),linear-gradient(180deg,#121212,#080808_48%,#050505)]" />
 			{hydrated && session ? (
 				<Navbar
 					displayName={session.username}
@@ -131,22 +135,26 @@ function ErrorPageFrame({
 			) : (
 				<IconOnlyTopbar />
 			)}
-			<ErrorContent
-				statusCode={statusCode}
-				title={t(titleKey)}
-				message={t(messageKey)}
-				action={
-					hydrated && session ? (
-						<Link
-							href="/"
-							className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-white px-5 text-sm font-semibold tracking-normal text-black shadow-lg shadow-black/30 transition hover:bg-white/90"
-						>
-							<Home className="h-4 w-4" />
-							{t("returnHome")}
-						</Link>
-					) : null
-				}
-			/>
+			<main>
+				<ErrorContent
+					kind={statusCode === "404" ? "not-found" : "server-unavailable"}
+					onRetry={onRetry}
+					statusCode={statusCode}
+					title={t(titleKey)}
+					message={t(messageKey)}
+					action={
+						hydrated && session ? (
+							<Link
+								href="/"
+								className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-white px-5 text-sm font-semibold tracking-normal text-black shadow-lg shadow-black/30 transition hover:bg-white/90"
+							>
+								<Home className="h-4 w-4" />
+								{t("returnHome")}
+							</Link>
+						) : null
+					}
+				/>
+			</main>
 		</div>
 	);
 }
@@ -165,59 +173,5 @@ function IconOnlyTopbar() {
 				/>
 			</Link>
 		</nav>
-	);
-}
-
-export function ErrorContent({
-	statusCode,
-	title,
-	message,
-	action,
-	onRetry,
-}: {
-	statusCode?: string;
-	title: string;
-	message?: string | null;
-	action?: ReactNode;
-	onRetry?: () => void;
-}) {
-	const { t } = useI18n();
-
-	return (
-		<main className="relative z-10 flex min-h-screen items-center justify-center px-4 py-24 sm:px-6">
-			<section className="w-full max-w-2xl text-center">
-				<div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-white/[0.055] text-white/70 shadow-2xl shadow-black/30 backdrop-blur-xl">
-					<AlertTriangle className="h-6 w-6" />
-				</div>
-				{statusCode && (
-					<p className="mt-7 text-xs font-bold uppercase tracking-[0.28em] text-violet-300/75">
-						{statusCode}
-					</p>
-				)}
-				<h1 className="mx-auto mt-3 max-w-xl text-3xl font-black leading-tight tracking-normal text-white sm:text-4xl md:text-5xl">
-					{title}
-				</h1>
-				{message && (
-					<p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-white/45 md:text-base">
-						{message}
-					</p>
-				)}
-				{(action || onRetry) && (
-					<div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-						{action}
-						{onRetry && (
-							<button
-								type="button"
-								onClick={onRetry}
-								className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-white px-5 text-sm font-semibold tracking-normal text-black shadow-lg shadow-black/30 transition hover:bg-white/90"
-							>
-								<RotateCcw className="h-4 w-4" />
-								{t("retry")}
-							</button>
-						)}
-					</div>
-				)}
-			</section>
-		</main>
 	);
 }

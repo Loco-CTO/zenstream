@@ -7,7 +7,7 @@ import type { AuthSession } from "@/lib/session";
 import { useSyncplay } from "@/lib/syncplay";
 
 export function syncplayMediaStartCommand(itemId: string) {
-	return { action: "media", itemId, position: 0, playing: true };
+	return { action: "media" as const, itemId, position: 0, playing: true };
 }
 
 export async function resolvePlaybackTarget(
@@ -32,11 +32,13 @@ export function useSyncplayPlayback(session?: AuthSession) {
 	const canStartPlayback = !active || canControl;
 
 	const startPlayback = useCallback(
-		async (item: MediaItem) => {
+		async (item: MediaItem, signal?: AbortSignal) => {
 			if (!session || !canStartPlayback) return false;
-			const target = await resolvePlaybackTarget(session, item);
-			if (!target?.Id) return false;
+			const target =
+				item.Type === "Series" ? await resolvePlaybackTarget(session, item) : item;
+			if (!target?.Id || signal?.aborted) return false;
 			if (active) await command(syncplayMediaStartCommand(target.Id));
+			if (signal?.aborted) return false;
 			router.push(`/play/${encodeURIComponent(target.Id)}`);
 			return true;
 		},

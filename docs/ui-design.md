@@ -41,6 +41,7 @@ Reuse an existing component when it fits. Extend the shared component when a reu
 
 - Use the existing dark neutral surfaces, Noto Sans typography, CSS variables, and shared Tailwind patterns. Match button height, radius, icon size, stroke, and text weight to the corresponding role in adjacent screens.
 - Preserve the existing white primary media-action treatment and the accent roles of the owning component. Do not make every button violet or invent a feature-specific gradient, shadow, font scale, or palette.
+- Apply `icon-muted` to the complete SVG so intersecting strokes have uniform opacity. Provide a dark backing where muted controls sit over bright artwork or video.
 - Use Lucide icons from `lucide-react`. Keep the same icon and selected-state treatment for the same action. Add visible text when meaning is ambiguous; tooltips supplement labels.
 - Allow long titles and translated labels to wrap appropriately. Use truncation only when the full value remains available in an accessible detail view.
 - Use restrained motion to explain transitions. Respect reduced-motion preferences and avoid layout shifts or animation that delays interaction.
@@ -49,8 +50,10 @@ Reuse an existing component when it fits. Extend the shared component when a reu
 
 - Provide immediate pressed, selected, pending, and completed feedback. Disable only the action that cannot safely repeat while it is pending; keep navigation and recovery available.
 - Keep useful content visible during refresh where safe. Distinguish initial loading, an empty library, no filter matches, permission limits, and a failed request.
+- Use the shared illustrated status when an error or empty state takes over the main content area. The video player and its mini-player can also use it. Use concise text and the relevant action in menus, settings sections, pagination, and audio playback. Keep field validation beside its input.
 - Errors should name the failed task and offer a useful next step. Retain form values after failure and put field errors beside labeled fields; never rely on a disappearing toast for essential recovery.
 - Keep shared overlays such as tooltips, toast feedback, menus, and dialogs inside the active fullscreen element. Browser fullscreen displays that element and its descendants above the rest of the page, regardless of `z-index`.
+- In a dropdown, use arrow keys to browse options, Enter to select, and Escape to dismiss. Tab and Shift+Tab move focus normally and close the dropdown without changing the selection.
 - Follow the existing form save model. State whether a setting saves immediately or needs Save; expose unsaved changes when leaving could lose work. Use confirmations for consequential destructive actions, not routine navigation.
 - Dialogs need a clear title, an obvious exit, sensible initial focus, contained keyboard focus, and focus restoration on close. Do not silently discard edited values through accidental backdrop dismissal.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
@@ -45,6 +45,11 @@ export function Dropdown({
 	const [menuStyle, setMenuStyle] = useState<React.CSSProperties>();
 	const positioned = Boolean(menuStyle);
 	const selected = options.find((option) => option.value === value);
+
+	const closeMenu = useCallback(() => {
+		setOpen(false);
+		setMenuStyle(undefined);
+	}, []);
 
 	useEffect(() => {
 		if (!open) return;
@@ -93,8 +98,7 @@ export function Dropdown({
 				!triggerRef.current?.contains(target) &&
 				!document.getElementById(listboxId)?.contains(target)
 			) {
-				setOpen(false);
-				setMenuStyle(undefined);
+				closeMenu();
 			}
 		};
 
@@ -116,7 +120,7 @@ export function Dropdown({
 			window.removeEventListener("resize", positionMenu);
 			window.removeEventListener("scroll", positionMenu, true);
 		};
-	}, [listboxId, open, options.length, portalTarget]);
+	}, [closeMenu, listboxId, open, options.length, portalTarget]);
 
 	useEffect(() => {
 		if (!open || !positioned || !scrollActiveRef.current) return;
@@ -145,16 +149,16 @@ export function Dropdown({
 	function choose(option: DropdownOption) {
 		if (option.disabled) return;
 		onChange(option.value);
-		setOpen(false);
-		setMenuStyle(undefined);
+		closeMenu();
 		triggerRef.current?.focus();
 	}
 
 	function toggleMenu() {
 		if (open) {
-			setOpen(false);
-			setMenuStyle(undefined);
+			closeMenu();
 		} else {
+			// Some browsers do not focus buttons on pointer click.
+			triggerRef.current?.focus({ preventScroll: true });
 			scrollActiveRef.current = true;
 			setActiveIndex(selectedIndex(options, value));
 			setOpen(true);
@@ -179,8 +183,18 @@ export function Dropdown({
 			}
 		} else if (event.key === "Escape" && open) {
 			event.preventDefault();
-			setOpen(false);
-			setMenuStyle(undefined);
+			closeMenu();
+		}
+	}
+
+	function closeOnFocusLeave(event: React.FocusEvent<HTMLElement>) {
+		const next = event.relatedTarget;
+		if (
+			open &&
+			!triggerRef.current?.contains(next) &&
+			!menuRef.current?.contains(next)
+		) {
+			closeMenu();
 		}
 	}
 
@@ -195,13 +209,14 @@ export function Dropdown({
 				aria-controls={listboxId}
 				aria-haspopup="listbox"
 				aria-activedescendant={open ? `${listboxId}-${activeIndex}` : undefined}
+				onBlur={closeOnFocusLeave}
 				onClick={toggleMenu}
 				onKeyDown={handleKeyDown}
 				className={`${triggerClassName} ${className}`}
 			>
 				<span className="truncate">{selected?.label ?? value}</span>
 				<ChevronDown
-					className={`h-3.5 w-3.5 shrink-0 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`}
+					className={`h-3.5 w-3.5 shrink-0 icon-muted transition-transform ${open ? "rotate-180" : ""}`}
 				/>
 			</button>
 			{open &&
@@ -211,6 +226,14 @@ export function Dropdown({
 						ref={menuRef}
 						id={listboxId}
 						role="listbox"
+						tabIndex={-1}
+						onBlur={closeOnFocusLeave}
+						onKeyDown={(event) => {
+							if (event.key !== "Escape") return;
+							event.preventDefault();
+							closeMenu();
+							triggerRef.current?.focus();
+						}}
 						aria-label={props["aria-label"]}
 						style={menuStyle ?? { visibility: "hidden" }}
 						className={panelClassName}
@@ -221,12 +244,15 @@ export function Dropdown({
 								id={`${listboxId}-${index}`}
 								type="button"
 								role="option"
+								tabIndex={-1}
 								aria-selected={option.value === value}
 								disabled={option.disabled}
 								onPointerMove={() => {
 									scrollActiveRef.current = false;
 									if (!option.disabled) setActiveIndex(index);
 								}}
+								// Keep focus on the combobox while clicking an option.
+								onMouseDown={(event) => event.preventDefault()}
 								onClick={() => choose(option)}
 								className={`flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left text-xs transition ${
 									index === activeIndex
@@ -238,9 +264,7 @@ export function Dropdown({
 									{option.leadingIcon}
 									<span className="truncate">{option.label}</span>
 								</span>
-								{option.value === value && (
-									<Check className="h-3.5 w-3.5 text-neutral-500" />
-								)}
+								{option.value === value && <Check className="h-3.5 w-3.5 icon-muted" />}
 							</button>
 						))}
 					</div>,

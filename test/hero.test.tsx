@@ -398,6 +398,7 @@ describe("Hero", () => {
 		const iframe = screen.getByTitle(
 			"Trailer First trailer",
 		) as HTMLIFrameElement;
+		expect(iframe).toHaveAttribute("sandbox", "allow-scripts allow-same-origin");
 		expect(iframe).toHaveAttribute("src", expect.stringContaining("mute=1"));
 		expect(iframe).toHaveAttribute(
 			"src",

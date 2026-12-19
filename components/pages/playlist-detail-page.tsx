@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineRetry } from "@/components/status/inline-retry";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -498,7 +499,8 @@ export function PlaylistDetailPage({
 			return (
 				<main className="min-h-screen px-6 pb-28 pt-28">
 					<ErrorPanel
-						message={t("playlistLoadFailed")}
+						titleKey="playlistLoadFailed"
+						variant="section"
 						onRetry={() => setRetry((value) => value + 1)}
 					/>
 				</main>
@@ -512,7 +514,8 @@ export function PlaylistDetailPage({
 		return (
 			<main className="min-h-screen px-6 pb-28 pt-28">
 				<ErrorPanel
-					message={t("playlistLoadFailed")}
+					titleKey="playlistLoadFailed"
+					variant="section"
 					onRetry={() => setRetry((value) => value + 1)}
 				/>
 			</main>
@@ -528,7 +531,7 @@ export function PlaylistDetailPage({
 				href="/my-lists?tab=playlists"
 				className="mb-7 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/45 hover:text-white"
 			>
-				<ArrowLeft className="h-4 w-4 text-neutral-500" />
+				<ArrowLeft className="h-4 w-4 icon-muted" />
 				{t("backToMyLists")}
 			</Link>
 			<header className="flex flex-col gap-6 sm:flex-row sm:items-end">
@@ -576,7 +579,7 @@ export function PlaylistDetailPage({
 						title={copied ? t("linkCopied") : t("copyShareLink")}
 						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
 					>
-						<Share2 className="h-5 w-5 text-neutral-500" />
+						<Share2 className="h-5 w-5 icon-muted" />
 					</button>
 				)}
 				{playlist.isOwner && (
@@ -587,7 +590,7 @@ export function PlaylistDetailPage({
 						title={t("editPlaylist")}
 						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
 					>
-						<SquarePen className="h-5 w-5 text-neutral-500" />
+						<SquarePen className="h-5 w-5 icon-muted" />
 					</button>
 				)}
 				{playlist.isOwner && (
@@ -640,9 +643,10 @@ export function PlaylistDetailPage({
 			{nextPage && (
 				<div ref={sentinelRef} className="py-5 text-center text-xs text-white/40">
 					{pageError ? (
-						<button type="button" onClick={() => void loadNextPage()}>
-							{t("retry")}
-						</button>
+						<InlineRetry
+							message={t("libraryLoadMoreFailed")}
+							onRetry={() => void loadNextPage()}
+						/>
 					) : pageLoading ? (
 						t("loading")
 					) : null}
@@ -851,7 +855,7 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 										onClick={() => void onRemove(entry.entryId)}
 										className="rounded p-1 text-white/35 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-25"
 									>
-										<X className="h-4 w-4 text-neutral-500" />
+										<X className="h-4 w-4 icon-muted" />
 									</button>
 								)}
 							</div>
@@ -946,7 +950,7 @@ function EditPlaylistDialog({
 						onClick={onClose}
 						className="shrink-0 rounded-lg p-2 text-white/45 transition hover:bg-white/10 hover:text-white"
 					>
-						<X className="h-5 w-5 text-neutral-500" />
+						<X className="h-5 w-5 icon-muted" />
 					</button>
 				</div>
 

@@ -15,7 +15,7 @@ export function MobileNav() {
 				className={`flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2 ${pathname === "/" ? "text-violet-400" : "text-white/30"}`}
 			>
 				<Home
-					className={`h-5 w-5 ${pathname === "/" ? "text-violet-400" : "text-neutral-500"}`}
+					className={`h-5 w-5 ${pathname === "/" ? "text-violet-400" : "icon-muted"}`}
 				/>
 				<span className="text-xs font-medium uppercase tracking-[0.12em]">
 					{t("home")}
@@ -27,7 +27,7 @@ export function MobileNav() {
 				className={`flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2 ${pathname === "/library" ? "text-violet-400" : "text-white/30"}`}
 			>
 				<Library
-					className={`h-5 w-5 ${pathname === "/library" ? "text-violet-400" : "text-neutral-500"}`}
+					className={`h-5 w-5 ${pathname === "/library" ? "text-violet-400" : "icon-muted"}`}
 				/>
 				<span className="text-xs font-medium uppercase tracking-[0.12em]">
 					{t("library")}
@@ -38,7 +38,7 @@ export function MobileNav() {
 				className={`flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2 ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-violet-400" : "text-white/30"}`}
 			>
 				<LayoutGrid
-					className={`h-5 w-5 ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-violet-400" : "text-neutral-500"}`}
+					className={`h-5 w-5 ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-violet-400" : "icon-muted"}`}
 				/>
 				<span className="text-xs font-medium uppercase tracking-[0.12em]">
 					{t("myLists")}
@@ -49,7 +49,7 @@ export function MobileNav() {
 				className={`flex min-w-0 flex-1 flex-col items-center gap-1 px-0.5 py-2 ${pathname === "/calendar" ? "text-violet-400" : "text-white/30"}`}
 			>
 				<CalendarDays
-					className={`h-5 w-5 ${pathname === "/calendar" ? "text-violet-400" : "text-neutral-500"}`}
+					className={`h-5 w-5 ${pathname === "/calendar" ? "text-violet-400" : "icon-muted"}`}
 				/>
 				<span className="text-xs font-medium uppercase tracking-[0.12em]">
 					{t("calendar")}

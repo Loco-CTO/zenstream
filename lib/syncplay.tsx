@@ -18,6 +18,7 @@ type Socket = SyncplaySocket;
 type SyncplayEvent = unknown;
 const SYNCPLAY_RECONNECT_INITIAL_MS = 500;
 const SYNCPLAY_RECONNECT_MAX_MS = 30_000;
+const SYNCPLAY_CLOCK_SAMPLE_MAX_AGE_MS = 120_000;
 class SyncplaySocket {
 	private ws: WebSocket | null = null;
 	private connecting: Promise<void> | null = null;
@@ -29,6 +30,7 @@ class SyncplaySocket {
 	private openingTimer: ReturnType<typeof setTimeout> | null = null;
 	private livenessTimer: ReturnType<typeof setInterval> | null = null;
 	private lastClockReplyAt = 0;
+	private clockProbeTimer: ReturnType<typeof setTimeout> | null = null;
 	private clockReply: {
 		sent: number;
 		callback?: (value: unknown) => void;
@@ -108,9 +110,24 @@ class SyncplaySocket {
 		ws.onopen = () => {
 			if (isCurrent()) {
 				this.clearSocketTimers();
-				this.lastClockReplyAt = Date.now();
+				let lastCheckAt = performance.now();
+				this.lastClockReplyAt = lastCheckAt;
 				this.livenessTimer = setInterval(() => {
-					if (Date.now() - this.lastClockReplyAt >= 90_000) abandon("clock timeout");
+					const now = performance.now();
+					const timerWasDelayed = now - lastCheckAt > 45_000;
+					lastCheckAt = now;
+					if (now - this.lastClockReplyAt < 90_000) return;
+
+					// A suspended tab may wake before its queued clock report runs.
+					if (timerWasDelayed) {
+						this.clockProbeTimer ??= setTimeout(
+							() => abandon("clock timeout"),
+							10_000,
+						);
+						this.fire("clock_probe");
+						return;
+					}
+					abandon("clock timeout");
 				}, 30_000);
 				this.reconnectAttempt = 0;
 				this.fire("connect");
@@ -149,7 +166,9 @@ class SyncplaySocket {
 				Number.isFinite(message.serverSentAt) &&
 				this.clockReply?.sent === message.clientSentAt
 			) {
-				this.lastClockReplyAt = Date.now();
+				this.lastClockReplyAt = performance.now();
+				if (this.clockProbeTimer !== null) clearTimeout(this.clockProbeTimer);
+				this.clockProbeTimer = null;
 				const callback = this.clockReply.callback;
 				this.clockReply = null;
 				callback?.(message);
@@ -209,7 +228,8 @@ class SyncplaySocket {
 	private clearSocketTimers() {
 		if (this.openingTimer !== null) clearTimeout(this.openingTimer);
 		if (this.livenessTimer !== null) clearInterval(this.livenessTimer);
-		this.openingTimer = this.livenessTimer = null;
+		if (this.clockProbeTimer !== null) clearTimeout(this.clockProbeTimer);
+		this.openingTimer = this.livenessTimer = this.clockProbeTimer = null;
 		this.clockReply = null;
 	}
 	disconnect() {
@@ -262,6 +282,7 @@ export type SyncplayGroup = {
 	timelineRevision?: number;
 	anchorPosition?: number;
 	anchorServerTime?: number;
+	playbackRate?: number;
 	effectiveAt?: number;
 	playbackState?: "playing" | "paused";
 	pauseReason?: string | null;
@@ -274,6 +295,7 @@ export type SyncplayGroup = {
 		watchingTogether?: boolean;
 		viewing: boolean;
 		loading: boolean;
+		disconnected?: boolean;
 		readyGeneration?: number;
 		role: "host" | "viewer";
 	}[];
@@ -303,17 +325,89 @@ export function syncplayPresenceReportIsCurrent(
 		report.timelineRevision === (active.timelineRevision ?? active.revision),
 	);
 }
-type Command = {
-	action: string;
-	itemId?: string;
-	position: number;
-	playing: boolean;
+type Command = { itemId?: string } & (
+	| {
+			action: "media" | "play" | "pause" | "seek";
+			position: number;
+			playing: boolean;
+	  }
+	| { action: "speed"; playbackRate: number }
+);
+type PlaybackAction = "play" | "pause";
+type PendingCommand = {
+	command: Command;
+	groupId: string;
+	itemId: string | null;
+	mediaGeneration: number | undefined;
+	membershipGeneration: number;
+	promise: Promise<void>;
 };
+
+function playbackCommandReachedRoom(
+	command: Command,
+	before: SyncplayGroup,
+	room: SyncplayGroup | null,
+): boolean {
+	if (
+		!room ||
+		room.id !== before.id ||
+		(room.timelineRevision ?? room.revision) <=
+			(before.timelineRevision ?? before.revision)
+	)
+		return false;
+
+	if (command.action === "media") {
+		return (
+			room.itemId === command.itemId &&
+			before.mediaGeneration != null &&
+			room.mediaGeneration === before.mediaGeneration + 1
+		);
+	}
+
+	if (
+		room.itemId !== (command.itemId ?? before.itemId) ||
+		room.mediaGeneration !== before.mediaGeneration
+	)
+		return false;
+
+	if (command.action === "speed")
+		return room.playbackRate === command.playbackRate;
+
+	const atRequestedPosition =
+		(room.anchorPosition ?? room.position) === command.position;
+	if (command.action === "seek") {
+		return (
+			atRequestedPosition &&
+			(room.pauseReason === "seek" ||
+				room.playing === command.playing ||
+				(command.playing && room.resumeWhenReady))
+		);
+	}
+	if (command.action === "play") {
+		return (
+			atRequestedPosition &&
+			(room.playing ||
+				room.playbackState === "playing" ||
+				(room.resumeWhenReady && room.pauseReason === "readiness"))
+		);
+	}
+	return (
+		command.action === "pause" &&
+		!room.playing &&
+		room.playbackState !== "playing" &&
+		!room.resumeWhenReady &&
+		(room.pauseReason == null || room.pauseReason === "command")
+	);
+}
+
 type Context = {
 	groups: SyncplayGroup[];
 	active: SyncplayGroup | null;
 	currentMember: SyncplayGroup["members"][number] | null;
 	recoveryEpoch: number;
+	connectionInterrupted: boolean;
+	endedPlaybackItem: string | null;
+	dismissEndedPlayback: () => void;
 	create: () => Promise<void>;
 	join: (id: string) => Promise<SyncplayGroup | undefined>;
 	leave: () => Promise<void>;
@@ -322,6 +416,7 @@ type Context = {
 	removeMember: (userId: string) => Promise<void>;
 	setWatchingTogether: (value: boolean) => Promise<void>;
 	command: (value: Command) => Promise<void>;
+	pendingPlaybackAction: PlaybackAction | null;
 	presence: (
 		viewing: boolean,
 		loading: boolean,
@@ -336,6 +431,9 @@ const emptyContext: Context = {
 	active: null,
 	currentMember: null,
 	recoveryEpoch: 0,
+	connectionInterrupted: false,
+	endedPlaybackItem: null,
+	dismissEndedPlayback: () => undefined,
 	create: async () => undefined,
 	join: async () => undefined,
 	leave: async () => undefined,
@@ -344,6 +442,7 @@ const emptyContext: Context = {
 	removeMember: async () => undefined,
 	setWatchingTogether: async () => undefined,
 	command: async () => undefined,
+	pendingPlaybackAction: null,
 	presence: async () => "superseded",
 	canControl: false,
 	serverNow: () => Date.now() / 1000,
@@ -561,6 +660,10 @@ function SyncplaySessionProvider({
 	const [groups, setGroups] = useState<SyncplayGroup[]>([]);
 	const [active, setActive] = useState<SyncplayGroup | null>(null);
 	const [recoveryEpoch, setRecoveryEpoch] = useState(0);
+	const [connectionInterrupted, setConnectionInterrupted] = useState(false);
+	const [endedPlaybackItem, setEndedPlaybackItem] = useState<string | null>(
+		null,
+	);
 	const sessionRef = useRef(session);
 	const recoveryControllerRef = useRef<AbortController | null>(null);
 	const recoveryJobRef = useRef<Promise<void> | null>(null);
@@ -568,6 +671,10 @@ function SyncplaySessionProvider({
 	const activeRef = useRef<SyncplayGroup | null>(null);
 	const socketRef = useRef<Socket | null>(null);
 	const commandChainRef = useRef(Promise.resolve());
+	const pendingCommandRef = useRef<PendingCommand | null>(null);
+	const [pendingPlayback, setPendingPlayback] = useState<PendingCommand | null>(
+		null,
+	);
 	const latestSeekRef = useRef(0);
 	const lastPresenceRef = useRef<SyncplayPresenceReport | null>(null);
 	const replayPresenceRef = useRef<
@@ -577,8 +684,14 @@ function SyncplaySessionProvider({
 	const tombstonesRef = useRef(new Map<string, number>());
 	const leftGroupsRef = useRef(new Set<string>());
 	const membershipGenerationRef = useRef(0);
-	const clockOffsetRef = useRef(0);
-	const bestRttRef = useRef(Infinity);
+	const [clock] = useState(() => {
+		const initialOffset = Date.now() / 1000 - performance.now() / 1000;
+		return {
+			initialOffset,
+			serverOffset: initialOffset,
+			best: null as { rtt: number; receivedAt: number } | null,
+		};
+	});
 	const hydratedRef = useRef(false);
 	const titleCache = useRef(new Map<string, string>());
 	const announcedMediaGenerationRef = useRef<string | null>(null);
@@ -600,8 +713,8 @@ function SyncplaySessionProvider({
 	const socketOrigin = orchestratorBaseUrl();
 	const presenceSequenceRef = useRef(readPresenceSequence(currentParticipantId));
 	const serverNow = useCallback(
-		() => Date.now() / 1000 + clockOffsetRef.current,
-		[],
+		() => performance.now() / 1000 + clock.serverOffset,
+		[clock],
 	);
 	useEffect(() => {
 		sessionRef.current = session;
@@ -654,6 +767,7 @@ function SyncplaySessionProvider({
 			if (controlsUpdateRef.current?.groupId === groupId)
 				controlsUpdateRef.current = null;
 			setGroups((old) => old.filter((entry) => entry.id !== groupId));
+			setEndedPlaybackItem(current.itemId);
 			setCurrent(null);
 			syncplayDebug("stale group cleared", { groupId });
 		},
@@ -787,10 +901,13 @@ function SyncplaySessionProvider({
 			)
 				return;
 			const revision = eventRevision ?? next?.revision ?? previous?.revision ?? -1;
-			if (previous && !next)
+			if (next) setEndedPlaybackItem(null);
+			if (previous && !next) {
+				setEndedPlaybackItem(previous.itemId);
 				announceOnce(`group:${previous.id}:${revision}:ended`, () =>
 					toast.success(t("syncplayGroupEnded", { group: previous.name })),
 				);
+			}
 			if (previous && next && previous.id === next.id) {
 				if (!previous.hostDisconnectedAt && next.hostDisconnectedAt)
 					announceOnce(`group:${next.id}:${next.revision}:host-disconnected`, () =>
@@ -1015,6 +1132,7 @@ function SyncplaySessionProvider({
 	useEffect(() => {
 		let disposed = false;
 		let firstConnection = true;
+		let transportReady = false;
 		presenceQueue.resume();
 		const recover = () => {
 			if (disposed || recoveryJobRef.current) return;
@@ -1022,7 +1140,7 @@ function SyncplaySessionProvider({
 			recoveryControllerRef.current = controller;
 			const job = (async () => {
 				let attempt = 0;
-				while (!disposed && !controller.signal.aborted) {
+				while (!controller.signal.aborted) {
 					try {
 						await refreshRef.current(controller.signal);
 						if (controller.signal.aborted) return;
@@ -1042,10 +1160,13 @@ function SyncplaySessionProvider({
 						) {
 							throw new Error("Presence was not acknowledged");
 						}
-						if (!controller.signal.aborted) syncplayDebug("recovery complete");
+						if (!controller.signal.aborted) {
+							if (transportReady) setConnectionInterrupted(false);
+							syncplayDebug("recovery complete");
+						}
 						return;
 					} catch (error) {
-						if (disposed || controller.signal.aborted) return;
+						if (controller.signal.aborted) return;
 						if (!isRetryableSyncplayError(error)) {
 							syncplayDebug("recovery stopped", error);
 							return;
@@ -1081,26 +1202,44 @@ function SyncplaySessionProvider({
 		const syncClock = () => {
 			if (typeof (socket as unknown as { emit?: unknown }).emit !== "function")
 				return;
-			const sent = Date.now() / 1000;
+			const sentAt = performance.now();
 			socket.emit(
 				"syncplay:clock",
-				{ clientSentAt: sent },
+				{ clientSentAt: clock.initialOffset + sentAt / 1000 },
 				(reply?: { serverReceivedAt?: number; serverSentAt?: number }) => {
-					const received = Date.now() / 1000;
-					if (!reply?.serverReceivedAt || !reply.serverSentAt) return;
+					const receivedAt = performance.now();
+					const serverReceivedAt = reply?.serverReceivedAt;
+					const serverSentAt = reply?.serverSentAt;
+					if (
+						disposed ||
+						typeof serverReceivedAt !== "number" ||
+						typeof serverSentAt !== "number" ||
+						!Number.isFinite(serverReceivedAt) ||
+						!Number.isFinite(serverSentAt) ||
+						serverSentAt < serverReceivedAt
+					)
+						return;
 					const rtt = Math.max(
 						0,
-						received - sent - (reply.serverSentAt - reply.serverReceivedAt),
+						(receivedAt - sentAt) / 1000 - (serverSentAt - serverReceivedAt),
 					);
-					if (rtt <= bestRttRef.current) {
-						bestRttRef.current = rtt;
-						clockOffsetRef.current =
-							(reply.serverReceivedAt + reply.serverSentAt - (sent + received)) / 2;
+					// Prefer a low-latency sample, not the fastest one this tab has ever seen.
+					if (
+						!clock.best ||
+						rtt <= clock.best.rtt ||
+						receivedAt - clock.best.receivedAt >= SYNCPLAY_CLOCK_SAMPLE_MAX_AGE_MS
+					) {
+						clock.best = { rtt, receivedAt };
+						clock.serverOffset = serverSentAt + rtt / 2 - receivedAt / 1000;
 					}
 				},
 			);
 		};
+		socket.on("clock_probe", syncClock);
 		socket.on("connect", () => {
+			transportReady = true;
+			// Keep projecting the last server time until the new connection supplies a sample.
+			clock.best = null;
 			syncplayDebug("socket connected", { id: socket.id });
 			if (firstConnection && recoveryJobRef.current) {
 				firstConnection = false;
@@ -1120,6 +1259,9 @@ function SyncplaySessionProvider({
 			}),
 		);
 		socket.on<string>("disconnect", (reason) => {
+			if (disposed) return;
+			transportReady = false;
+			setConnectionInterrupted(true);
 			recoveryControllerRef.current?.abort();
 			recoveryJobRef.current = null;
 			syncplayDebug("socket disconnected", { reason });
@@ -1176,7 +1318,7 @@ function SyncplaySessionProvider({
 			socket.disconnect();
 			if (socketRef.current === socket) socketRef.current = null;
 		};
-	}, [currentParticipantId, presenceQueue, session.userId, socketOrigin]);
+	}, [clock, currentParticipantId, presenceQueue, session.userId, socketOrigin]);
 	const create = async () => {
 		if (activeRef.current || membershipActionRef.current) return;
 		membershipActionRef.current = true;
@@ -1365,6 +1507,27 @@ function SyncplaySessionProvider({
 		const group = activeRef.current;
 		if (!group) return Promise.resolve();
 		const itemId = value.itemId ?? group.itemId;
+		const playbackAction =
+			value.action === "play" || value.action === "pause" ? value.action : null;
+		const membershipGeneration = membershipGenerationRef.current;
+		const pending = pendingCommandRef.current;
+		if (
+			pending?.command.action === value.action &&
+			pending.groupId === group.id &&
+			pending.itemId === itemId &&
+			pending.membershipGeneration === membershipGeneration &&
+			(value.action === "media" ||
+				pending.mediaGeneration === group.mediaGeneration) &&
+			(playbackAction ||
+				(value.action === "speed"
+					? pending.command.action === "speed" &&
+						pending.command.playbackRate === value.playbackRate
+					: pending.command.action !== "speed" &&
+						pending.command.position === value.position &&
+						pending.command.playing === value.playing))
+		) {
+			return pending.promise;
+		}
 		const shouldAnnounce =
 			itemId &&
 			(session.userId === group.hostUserId || value.action === "media") &&
@@ -1378,20 +1541,34 @@ function SyncplaySessionProvider({
 		}
 		const groupId = group.id;
 		const seekVersion = value.action === "seek" ? ++latestSeekRef.current : null;
+		const seekSuperseded = () =>
+			seekVersion != null && seekVersion !== latestSeekRef.current;
+		const sameMembership = () =>
+			membershipGenerationRef.current === membershipGeneration &&
+			activeRef.current?.id === groupId;
 		const run = async () => {
 			syncplayDebug("command queued", { groupId, value, seekVersion });
 			// Arrow-key seeks can arrive faster than a round trip. Older queued
 			// seeks are obsolete, so only send the destination the user settled on.
-			if (seekVersion != null && seekVersion !== latestSeekRef.current) return;
+			if (seekSuperseded()) return;
 			const current = activeRef.current;
-			if (!current || current.id !== groupId) return;
+			if (
+				!current ||
+				!sameMembership() ||
+				(value.action !== "media" &&
+					current.mediaGeneration !== group.mediaGeneration)
+			)
+				return;
 			const id = operationId();
-			const send = (revision: number) =>
-				call(session, `groups/${groupId}/command`, "POST", {
+			let sentFrom = current;
+			const send = (state: SyncplayGroup) => {
+				sentFrom = state;
+				return call(session, `groups/${groupId}/command`, "POST", {
 					...value,
-					expectedRevision: revision,
+					expectedRevision: state.revision,
 					operationId: id,
 				}) as Promise<SyncplayGroup>;
+			};
 			try {
 				try {
 					syncplayDebug("command send", {
@@ -1400,7 +1577,7 @@ function SyncplaySessionProvider({
 						operationId: id,
 						value,
 					});
-					adopt(await send(current.revision), true);
+					adopt(await send(current), true);
 				} catch (error) {
 					if (!(error instanceof SyncplayRequestError) || error.status !== 409)
 						throw error;
@@ -1413,7 +1590,7 @@ function SyncplaySessionProvider({
 					});
 					adopt(latest);
 					try {
-						adopt(await send(latest.revision), true);
+						adopt(await send(latest), true);
 					} catch (retryError) {
 						if (
 							!(retryError instanceof SyncplayRequestError) ||
@@ -1429,13 +1606,57 @@ function SyncplaySessionProvider({
 					clearStaleGroup(groupId);
 					return;
 				}
+				if (error instanceof DOMException && error.name === "TimeoutError") {
+					// The room may have applied the command before the HTTP body stalled.
+					const reachedRoom = () =>
+						playbackCommandReachedRoom(value, sentFrom, activeRef.current);
+					if (!sameMembership()) throw error;
+					if (seekSuperseded()) return;
+					if (reachedRoom()) return;
+					try {
+						const snapshot = (await call(
+							session,
+							`groups/${groupId}`,
+						)) as SyncplayGroup;
+						if (sameMembership()) adopt(snapshot);
+					} catch (snapshotError) {
+						if (!sameMembership()) throw error;
+						if (seekSuperseded()) return;
+						if (isTerminalSyncplayError(snapshotError)) {
+							clearStaleGroup(groupId);
+							return;
+						}
+					}
+					if (!sameMembership()) throw error;
+					if (seekSuperseded() || reachedRoom()) return;
+				}
 				syncplayDebug("command failed", { groupId, value, error });
 				toast.error(t("syncplayPlaybackFailed"));
 				throw error;
 			}
 		};
-		const next = commandChainRef.current.catch(() => undefined).then(run);
+		const next = commandChainRef.current
+			.catch(() => undefined)
+			.then(run)
+			.finally(() => {
+				if (pendingCommandRef.current?.promise === next)
+					pendingCommandRef.current = null;
+				if (playbackAction)
+					setPendingPlayback((pending) =>
+						pending?.promise === next ? null : pending,
+					);
+			});
 		commandChainRef.current = next;
+		const nextPending: PendingCommand = {
+			command: value,
+			groupId,
+			itemId,
+			mediaGeneration: group.mediaGeneration,
+			membershipGeneration,
+			promise: next,
+		};
+		pendingCommandRef.current = nextPending;
+		if (playbackAction) setPendingPlayback(nextPending);
 		return next;
 	};
 	const presence = useCallback(
@@ -1486,10 +1707,13 @@ function SyncplaySessionProvider({
 			replayPresenceRef.current = async () => undefined;
 		};
 	}, [presence]);
-	const value = {
+	const value: Context = {
 		groups,
 		active,
 		recoveryEpoch,
+		connectionInterrupted,
+		endedPlaybackItem,
+		dismissEndedPlayback: () => setEndedPlaybackItem(null),
 		currentMember:
 			active?.members.find((member) =>
 				isCurrentParticipant(member, currentParticipantId, session.userId),
@@ -1502,6 +1726,16 @@ function SyncplaySessionProvider({
 		removeMember,
 		setWatchingTogether,
 		command,
+		pendingPlaybackAction:
+			pendingPlayback &&
+			active &&
+			pendingPlayback.groupId === active.id &&
+			pendingPlayback.itemId === active.itemId &&
+			pendingPlayback.mediaGeneration === active.mediaGeneration &&
+			(pendingPlayback.command.action === "play" ||
+				pendingPlayback.command.action === "pause")
+				? pendingPlayback.command.action
+				: null,
 		presence,
 		canControl: Boolean(
 			active &&

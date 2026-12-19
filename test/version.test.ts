@@ -10,8 +10,12 @@ describe("version metadata", () => {
 		expect(formatVersion("1.0.0", 0)).toBe("v1.0.0");
 	});
 
+	it("preserves the release candidate suffix in the frontend version", () => {
+		expect(formatVersion("1.12.0-rc.2", 0)).toBe("v1.12.0-rc.2");
+	});
+
 	it("formats the frontend version", () => {
-		expect(zenstreamVersion).toMatch(/^v\d+\.\d+\.\d+(?:-main\.\d+)?$/);
+		expect(zenstreamVersion).toMatch(/^v\d+\.\d+\.\d+(?:-(?:main|rc)\.\d+)?$/);
 	});
 
 	it("formats the orchestrator version response", async () => {
@@ -36,6 +40,18 @@ describe("version metadata", () => {
 				),
 		);
 		expect(await fetchOrchestratorVersion()).toBe("v1.4.3");
+	});
+
+	it("preserves the release candidate suffix from the orchestrator", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi
+				.fn()
+				.mockResolvedValue(
+					new Response(JSON.stringify({ version: "1.12.0-rc.2", main: 0 })),
+				),
+		);
+		expect(await fetchOrchestratorVersion()).toBe("v1.12.0-rc.2");
 	});
 
 	it("returns null when the orchestrator is unavailable", async () => {

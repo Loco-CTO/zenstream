@@ -511,12 +511,12 @@ export function Hero({
 					type="button"
 					aria-label={isTrailerMuted ? t("unmuteTrailer") : t("muteTrailer")}
 					onClick={() => setIsTrailerMuted((muted) => !muted)}
-					className="absolute bottom-14 right-6 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/75 backdrop-blur transition hover:bg-black/75 hover:text-white md:right-10"
+					className="absolute bottom-14 right-6 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white/75 backdrop-blur transition hover:bg-black/75 hover:text-white md:right-10"
 				>
 					{isTrailerMuted ? (
-						<VolumeX className="h-4 w-4 text-neutral-500" />
+						<VolumeX className="h-4 w-4 icon-muted" />
 					) : (
-						<Volume2 className="h-4 w-4 text-neutral-500" />
+						<Volume2 className="h-4 w-4 icon-muted" />
 					)}
 				</button>
 			)}
@@ -526,17 +526,17 @@ export function Hero({
 						type="button"
 						aria-label={t("previousSlide")}
 						onClick={goToPreviousSlide}
-						className="absolute left-4 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/12 bg-black/50 text-white/65 opacity-0 backdrop-blur transition hover:bg-white/10 hover:text-white group-hover/hero:opacity-100 md:flex"
+						className="absolute left-4 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/12 bg-black/60 text-white/65 opacity-0 backdrop-blur transition hover:bg-black/75 hover:text-white group-hover/hero:opacity-100 md:flex"
 					>
-						<ChevronLeft className="h-4 w-4 text-neutral-500" />
+						<ChevronLeft className="h-4 w-4 icon-muted" />
 					</button>
 					<button
 						type="button"
 						aria-label={t("nextSlide")}
 						onClick={goToNextSlide}
-						className="absolute right-4 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/12 bg-black/50 text-white/65 opacity-0 backdrop-blur transition hover:bg-white/10 hover:text-white group-hover/hero:opacity-100 md:flex"
+						className="absolute right-4 top-1/2 z-20 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/12 bg-black/60 text-white/65 opacity-0 backdrop-blur transition hover:bg-black/75 hover:text-white group-hover/hero:opacity-100 md:flex"
 					>
-						<ChevronRight className="h-4 w-4 text-neutral-500" />
+						<ChevronRight className="h-4 w-4 icon-muted" />
 					</button>
 				</>
 			)}
@@ -592,7 +592,7 @@ export function Hero({
 							onClick={() => router.push(`/show/${item.Id}`)}
 							className="flex h-11 min-w-24 items-center justify-center gap-2 rounded-md border border-white/10 bg-white/5 px-5 text-sm font-medium tracking-normal text-white/70 backdrop-blur-xl transition hover:bg-white/10 hover:text-white"
 						>
-							<Info className="h-4 w-4 text-neutral-500" />
+							<Info className="h-4 w-4 icon-muted" />
 							{t("info")}
 						</button>
 					</div>
@@ -723,6 +723,7 @@ function YouTubeTrailer({
 			src={`${trailer.url}?${params}`}
 			title={title}
 			allow="autoplay; encrypted-media; picture-in-picture"
+			sandbox="allow-scripts allow-same-origin"
 			referrerPolicy="strict-origin-when-cross-origin"
 			onLoad={() => {
 				iframeRef.current?.contentWindow?.postMessage(

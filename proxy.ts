@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { privacyHeaders } from "./lib/indexing-policy.mjs";
 import {
 	buildContentSecurityPolicy,
 	buildRuntimeConfigScript,
@@ -6,9 +7,18 @@ import {
 } from "./lib/runtime-config.mjs";
 
 export function proxy(request: NextRequest) {
+	const { pathname, search } = request.nextUrl;
+	if (pathname !== "/" && pathname.endsWith("/")) {
+		const location = pathname.slice(0, -1) + search;
+		return NextResponse.redirect(new URL(location, request.url), {
+			status: 308,
+			headers: privacyHeaders,
+		});
+	}
+
 	const orchestratorUrl = configuredOrchestratorUrl();
 
-	if (request.nextUrl.pathname === "/runtime-config.js") {
+	if (pathname === "/runtime-config.js") {
 		return new Response(buildRuntimeConfigScript(orchestratorUrl), {
 			headers: {
 				"Cache-Control": "no-store, no-cache, must-revalidate",
@@ -30,5 +40,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-	matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+	matcher: ["/((?!_next/static|_next/image|favicon.ico).*)", "/:path+/"],
 };

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ProgressProvider } from "@/components/status/progress-indicator";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { AppRouteShell } from "@/components/app-route-shell";
+import { indexingDirectives } from "@/lib/indexing-policy.mjs";
 import "./globals.css";
 
 export const viewport = {
@@ -22,6 +23,8 @@ const notoSans = Noto_Sans({
 export const metadata: Metadata = {
 	title: "ZenStream",
 	description: "ZenStream home",
+	robots: indexingDirectives,
+	referrer: "no-referrer",
 	icons: {
 		icon: "/icon.png",
 		apple: "/icon.png",

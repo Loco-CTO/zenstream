@@ -591,7 +591,7 @@ function InlineTrackChoices({
 				<TrackSelect
 					label={t("audioTrack")}
 					options={options("audio")}
-					value={selected.audio}
+					value={selected.audio ?? preferredTrackIndex(tracks.audio, null)}
 					onChange={(audio) => onChange({ ...selected, audio: Number(audio) })}
 				/>
 			)}
@@ -599,7 +599,11 @@ function InlineTrackChoices({
 				<TrackSelect
 					label={t("subtitleTrack")}
 					options={subtitleOptions}
-					value={selected.subtitle ?? undefined}
+					value={
+						selected.subtitle === undefined
+							? preferredTrackIndex(tracks.subtitles, null)
+							: (selected.subtitle ?? undefined)
+					}
 					onChange={(subtitle) => {
 						if (subtitle === "__subtitle_downloader__") {
 							onOpenSubtitleDownloader();

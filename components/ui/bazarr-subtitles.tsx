@@ -55,19 +55,22 @@ export function BazarrSubtitles({
 		}
 		let active = true;
 		onAvailabilityChange(false);
-		void getBazarrStatus(session, itemId, sourceId)
-			.then((value) => {
-				if (!active) return;
-				setStatus(value);
-				onAvailabilityChange(isSubtitleDownloaderAvailable(value));
-			})
-			.catch(() => {
-				if (!active) return;
-				setStatus(null);
-				setError(t("bazarrSearchFailed"));
-				onAvailabilityChange(false);
-			});
+		const frame = requestAnimationFrame(() => {
+			void getBazarrStatus(session, itemId, sourceId)
+				.then((value) => {
+					if (!active) return;
+					setStatus(value);
+					onAvailabilityChange(isSubtitleDownloaderAvailable(value));
+				})
+				.catch(() => {
+					if (!active) return;
+					setStatus(null);
+					setError(t("bazarrSearchFailed"));
+					onAvailabilityChange(false);
+				});
+		});
 		return () => {
+			cancelAnimationFrame(frame);
 			active = false;
 		};
 	}, [itemId, onAvailabilityChange, session, sourceId, t]);

@@ -6,6 +6,7 @@ import {
 	setLocalePreference,
 	storeLocale,
 	clearPreferenceCache,
+	cachedPlaybackPreference,
 	getPlaybackPreference,
 	setPlaybackPreference,
 	getWatchHistoryPreference,
@@ -200,6 +201,23 @@ describe("playback language preferences", () => {
 			.spyOn(globalThis, "fetch")
 			.mockResolvedValue(new Response(JSON.stringify(preference)));
 		await expect(getPlaybackPreference(session)).resolves.toEqual(preference);
+	});
+
+	it("limits stale playback defaults to the current session and refreshes expired reads", async () => {
+		const user = { ...session };
+		const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+		const request = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async () => Response.json(preference));
+		await getPlaybackPreference(user);
+		now.mockReturnValue(32000);
+		expect(cachedPlaybackPreference(user)).toEqual(preference);
+		expect(cachedPlaybackPreference({ ...user })).toBeUndefined();
+		await getPlaybackPreference(user);
+		expect(request).toHaveBeenCalledTimes(2);
+		now.mockReturnValue(183000);
+		expect(cachedPlaybackPreference(user)).toBeUndefined();
+		now.mockRestore();
 	});
 
 	it("persists shared language selections", async () => {

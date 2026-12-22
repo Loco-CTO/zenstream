@@ -55,7 +55,7 @@ const SettingsPage = dynamic(
 	() => import("@/components/pages/settings-page").then((m) => m.SettingsPage),
 	{ ssr: false },
 );
-const DetailPage = dynamic(
+const LazyDetailPage = dynamic(
 	() => import("@/components/pages/detail-page").then((m) => m.DetailPage),
 	{ ssr: false },
 );
@@ -475,6 +475,22 @@ export function AppShell() {
 	}, [loadHome]);
 
 	const detailId = detailIdFromPath(pathname);
+	// Resolve the route module during session validation. Rendering a new lazy
+	// boundary after the header arrives can postpone the first detail paint.
+	const [DetailPage, setDetailPage] = useState(() => LazyDetailPage);
+	useEffect(() => {
+		if (!detailId || DetailPage !== LazyDetailPage) return;
+		let active = true;
+		void import("@/components/pages/detail-page").then(
+			(module) => {
+				if (active) setDetailPage(() => module.DetailPage);
+			},
+			() => undefined,
+		);
+		return () => {
+			active = false;
+		};
+	}, [detailId, DetailPage]);
 	const playId = playIdFromPath(pathname);
 	const audioAlbumId = audioAlbumIdFromPath(pathname);
 	const artistId = artistIdFromPath(pathname);
@@ -819,9 +835,9 @@ export function AppShell() {
 	useEffect(() => {
 		if (!session) return;
 		const generation = ++routeLoadGeneration.current;
-		if (loadedPreferencesSession.current !== session) {
-			loadedPreferencesSession.current = session;
-			loadPreferences(session);
+		if (detailId) {
+			// Start the language defaults alongside the header, before settings-only reads.
+			void getPlaybackPreference(session).catch(() => undefined);
 		}
 		void (async () => {
 			if (audioAlbumId) {
@@ -863,12 +879,18 @@ export function AppShell() {
 		loadAudioAlbum,
 		loadArtist,
 		loadHome,
-		loadPreferences,
 		pathname,
 		playlistId,
 		sharedPlaylistToken,
 		session,
 	]);
+
+	useEffect(() => {
+		if (!session || loadedPreferencesSession.current === session) return;
+		if (detailId && status !== "ready" && status !== "error") return;
+		loadedPreferencesSession.current = session;
+		loadPreferences(session);
+	}, [session, detailId, status, loadPreferences]);
 
 	useEffect(() => {
 		if (

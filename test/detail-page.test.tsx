@@ -48,12 +48,19 @@ describe("detail views", () => {
 			similar: [],
 			playbackSource: {
 				Id: "src",
-				MediaStreams: [{ Type: "Subtitle", Index: 4, DisplayTitle: "French" }],
+				MediaStreams: [
+					{ Type: "Audio", Index: 1, DisplayTitle: "Japanese", IsDefault: true },
+					{ Type: "Audio", Index: 2, DisplayTitle: "English" },
+					{ Type: "Subtitle", Index: 4, DisplayTitle: "French" },
+				],
 			},
 		});
-		expect(
-			screen.getByRole("combobox", { name: "Subtitles" }),
-		).toBeInTheDocument();
+		expect(screen.getByRole("combobox", { name: "Subtitles" })).toHaveTextContent(
+			"French",
+		);
+		expect(screen.getByRole("combobox", { name: "Audio" })).toHaveTextContent(
+			"Japanese",
+		);
 		await screen.findByText("Could not load tracks or language preferences.");
 		expect(
 			screen.getByRole("combobox", { name: "Subtitles" }),

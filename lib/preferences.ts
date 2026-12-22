@@ -158,11 +158,15 @@ function isPlaybackPreference(value: unknown): value is PlaybackPreference {
 	);
 }
 
+// Detail controls can use the last confirmed defaults during a background refresh.
+// Settings writes and session/catalog invalidation still replace or remove this entry.
+const PLAYBACK_STALE_MS = 120_000;
+
 export function cachedPlaybackPreference(
 	session: AuthSession,
 ): PlaybackPreference | undefined {
 	const cached = preferenceCache.get(session)?.get("playback");
-	return cached && cached.expiresAt > Date.now()
+	return cached && cached.expiresAt + PLAYBACK_STALE_MS > Date.now()
 		? (cached.value as PlaybackPreference)
 		: undefined;
 }

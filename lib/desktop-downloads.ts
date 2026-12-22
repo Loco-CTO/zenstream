@@ -19,6 +19,7 @@ export interface DownloadEntry {
 	total: number;
 	received: number;
 	resumeAt: number;
+	completed?: boolean;
 	duration?: number;
 	error?: string | null;
 	url: string | null;
@@ -44,6 +45,7 @@ export interface DownloadSnapshot {
 		freeBytes: number | null;
 	};
 	profile: string | null;
+	pendingSync?: number;
 	offline: boolean;
 	connected: boolean;
 	authenticated: boolean;

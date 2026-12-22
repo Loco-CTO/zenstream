@@ -136,6 +136,10 @@ export function DownloadsPage({
 		serverHasBridge,
 	);
 	const [filter, setFilter] = useState<Filter>("all");
+	const [sort, setSort] = useState("downloadDefaultOrder");
+	const [progressOnly, setProgressOnly] = useState(false);
+	const [transferFilter, setTransferFilter] = useState("all");
+	const [batch, setBatch] = useState(false);
 	const [query, setQuery] = useState("");
 	const [confirm, setConfirm] = useState<DownloadEntry | null>(null);
 	const [working, setWorking] = useState<string | null>(null);
@@ -203,17 +207,70 @@ export function DownloadsPage({
 	const groups = new Map<string, DownloadEntry[]>();
 	for (const entry of saved) {
 		const key = entry.parentId || entry.itemId;
-		groups.set(key, [...(groups.get(key) ?? []), entry]);
+		const list = groups.get(key);
+		if (list) list.push(entry);
+		else groups.set(key, [entry]);
 	}
 	const group = groupId ? groups.get(groupId) : undefined;
-	const term = query.trim().toLowerCase();
+	const normalize = (value: string) => value.normalize("NFKC").toLowerCase();
+	const term = normalize(query.trim());
+	const matches = (entry: DownloadEntry) =>
+		normalize(entry.title + " " + entry.parentTitle).includes(term);
 	const rows = Array.from(groups).filter(
 		([, entries]) =>
 			(filter === "all" || category(entries[0]) === filter) &&
-			entries.some((entry) =>
-				(entry.title + " " + entry.parentTitle).toLowerCase().includes(term),
-			),
+			entries.some(matches),
 	);
+	const label = (entry: DownloadEntry) => entry.parentTitle || entry.title;
+	if (sort === "downloadByTitle")
+		rows.sort(([, a], [, b]) =>
+			label(a[0]).localeCompare(label(b[0]), locale, { numeric: true }),
+		);
+	if (sort === "downloadLargest") {
+		const sizes = new Map(
+			rows.map(([id, items]) => [id, items.reduce((sum, e) => sum + e.total, 0)]),
+		);
+		rows.sort(([a], [b]) => sizes.get(b)! - sizes.get(a)!);
+	}
+	const continuing = rows.flatMap(([, entries]) =>
+		entries.filter((e) => matches(e) && e.resumeAt > 0 && !e.completed),
+	);
+	const isActive = (e: DownloadEntry) =>
+		["downloading", "preparing", "queued"].includes(e.status);
+	const visibleTransfers = transfers.filter(
+		(e) =>
+			transferFilter === "all" ||
+			(transferFilter === "downloadActive"
+				? isActive(e)
+				: e.status === (transferFilter === "downloadPaused" ? "paused" : "failed")),
+	);
+	const batches = [
+		["downloadPauseAll", "pause", visibleTransfers.filter(isActive)],
+		[
+			"downloadResumeAll",
+			"retry",
+			visibleTransfers.filter((e) => e.status === "paused"),
+		],
+		[
+			"downloadRetryFailed",
+			"retry",
+			visibleTransfers.filter((e) => e.status === "failed"),
+		],
+	] as const;
+	async function applyBatch(
+		entries: DownloadEntry[],
+		operation: "pause" | "retry",
+	) {
+		if (!desktop || batch) return;
+		setBatch(true);
+		try {
+			for (const entry of entries) await desktop.api.action(entry.id, operation);
+		} catch {
+			desktop.notify("downloadUpdateFailed", true);
+		} finally {
+			setBatch(false);
+		}
+	}
 	const total = snapshot.entries.reduce(
 		(sum, entry) =>
 			sum + (entry.status === "saved" ? entry.total : entry.received),
@@ -308,6 +365,11 @@ export function DownloadsPage({
 						<div className="mb-7 flex flex-wrap items-end justify-between gap-4">
 							<div className="space-y-2">
 								<h1 className="text-3xl font-bold tracking-tight">{t("downloads")}</h1>
+								{(snapshot.pendingSync ?? 0) > 0 && (
+									<p className="text-sm text-violet-200">
+										{t("downloadPendingSync", { count: snapshot.pendingSync! })}
+									</p>
+								)}
 								{total > 0 && (
 									<p className="flex items-center gap-2 text-sm text-white/50">
 										{t("downloadLocalSize", { size: size(total, locale) })}
@@ -355,13 +417,53 @@ export function DownloadsPage({
 						{tab === "transfers" ? (
 							transfers.length ? (
 								<div className="divide-y divide-white/[0.07]">
-									{transfers.map((entry) => (
+									<div className="flex flex-wrap gap-2 pb-4">
+										{(
+											[
+												"all",
+												"downloadActive",
+												"downloadPaused",
+												"downloadFailed",
+											] as const
+										).map((key) => (
+											<button
+												key={key}
+												className={action + " aria-pressed:bg-white/15"}
+												aria-pressed={transferFilter === key}
+												onClick={() => setTransferFilter(key)}
+											>
+												{t(key)}
+											</button>
+										))}
+										{batches.map(
+											([key, operation, items]) =>
+												items.length > 0 && (
+													<button
+														key={key}
+														className={action}
+														disabled={
+															batch ||
+															!!working ||
+															!!snapshot.storage?.moving ||
+															(operation === "retry" && localMode)
+														}
+														onClick={() => void applyBatch(items, operation)}
+													>
+														{t(key)} ({items.length})
+													</button>
+												),
+										)}
+									</div>
+									{!visibleTransfers.length && (
+										<p className="py-4">{t("downloadNoResults")}</p>
+									)}
+									{visibleTransfers.map((entry) => (
 										<TransferRow
 											key={entry.id}
 											entry={entry}
 											snapshot={snapshot}
 											artworkLanguage={onlineSession ? metadataLanguage : undefined}
-											busy={working === entry.id}
+											busy={batch || working === entry.id}
 											onAction={(operation) => void job(entry, operation)}
 											onCancel={() => {
 												setConfirm(entry);
@@ -411,48 +513,87 @@ export function DownloadsPage({
 										/>
 									</label>
 								</div>
-								{rows.length ? (
+								<div className="flex flex-wrap gap-3 py-3">
+									<button
+										className={action + " aria-pressed:bg-white/15"}
+										aria-pressed={progressOnly}
+										onClick={() => setProgressOnly(!progressOnly)}
+									>
+										{t("downloadInProgress")} ({continuing.length})
+									</button>
+									<select
+										aria-label={t("downloadSort")}
+										className={action + " bg-zinc-900"}
+										value={sort}
+										onChange={(event) => setSort(event.target.value)}
+									>
+										{(
+											[
+												"downloadDefaultOrder",
+												"downloadByTitle",
+												"downloadLargest",
+											] as const
+										).map((key) => (
+											<option className="bg-zinc-900" key={key} value={key}>
+												{t(key)}
+											</option>
+										))}
+									</select>
+								</div>
+								{(progressOnly ? continuing.length : rows.length) ? (
 									<div className="divide-y divide-white/[0.07]">
-										{rows.map(([id, items]) => {
-											const entry = items[0];
-											return entry.parentId ? (
-												<Link
-													key={id}
-													href={"/downloads?group=" + encodeURIComponent(id)}
-													className="flex min-h-20 items-center gap-4 rounded-lg py-3 pr-3 transition hover:bg-white/[0.04]"
-												>
-													<Thumb entry={entry} />
-													<span className="min-w-0 flex-1">
-														<span className="block truncate font-medium text-white">
-															{entry.parentTitle || entry.title}
-														</span>
-														<span className="mt-1 block text-sm text-white/55">
-															{t(
-																entry.type === "Episode"
-																	? items.length === 1
-																		? "downloadSavedEpisodesOne"
-																		: "downloadSavedEpisodes"
-																	: items.length === 1
-																		? "downloadSavedTracksOne"
-																		: "downloadSavedTracks",
-																{ count: items.length },
-															)}
-														</span>
-													</span>
-													<ChevronRight className="size-5 text-white/40" />
-												</Link>
-											) : (
-												<SavedRow
-													key={id}
-													entry={entry}
-													href={"/downloads?play=" + entry.id}
-													remove={() => {
-														setConfirm(entry);
-														modal.current?.showModal();
-													}}
-												/>
-											);
-										})}
+										{progressOnly
+											? continuing.map((entry) => (
+													<SavedRow
+														key={entry.id}
+														entry={entry}
+														href={"/downloads?play=" + entry.id}
+														remove={() => {
+															setConfirm(entry);
+															modal.current?.showModal();
+														}}
+													/>
+												))
+											: rows.map(([id, items]) => {
+													const entry = items[0];
+													return entry.parentId ? (
+														<Link
+															key={id}
+															href={"/downloads?group=" + encodeURIComponent(id)}
+															className="flex min-h-20 items-center gap-4 rounded-lg py-3 pr-3 transition hover:bg-white/[0.04]"
+														>
+															<Thumb entry={entry} />
+															<span className="min-w-0 flex-1">
+																<span className="block truncate font-medium text-white">
+																	{entry.parentTitle || entry.title}
+																</span>
+																<span className="mt-1 block text-sm text-white/55">
+																	{t(
+																		entry.type === "Episode"
+																			? items.length === 1
+																				? "downloadSavedEpisodesOne"
+																				: "downloadSavedEpisodes"
+																			: items.length === 1
+																				? "downloadSavedTracksOne"
+																				: "downloadSavedTracks",
+																		{ count: items.length },
+																	)}
+																</span>
+															</span>
+															<ChevronRight className="size-5 text-white/40" />
+														</Link>
+													) : (
+														<SavedRow
+															key={id}
+															entry={entry}
+															href={"/downloads?play=" + entry.id}
+															remove={() => {
+																setConfirm(entry);
+																modal.current?.showModal();
+															}}
+														/>
+													);
+												})}
 									</div>
 								) : (
 									<ErrorContent

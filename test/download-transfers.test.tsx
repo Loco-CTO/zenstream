@@ -4,13 +4,14 @@ import { DownloadsPage } from "@/components/desktop/downloads-page";
 import type { DownloadEntry, DownloadSnapshot } from "@/lib/desktop-downloads";
 
 const desktop = vi.hoisted(() => ({
-	api: {},
+	api: { action: vi.fn() },
+	search: "tab=transfers",
 	notify: vi.fn(),
 	snapshot: null as DownloadSnapshot | null,
 }));
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-	useSearchParams: () => new URLSearchParams("tab=transfers"),
+	useSearchParams: () => new URLSearchParams(desktop.search),
 }));
 vi.mock("@/components/desktop/downloads-provider", () => ({
 	useDesktopDownloads: () => desktop,
@@ -51,6 +52,8 @@ function transfer(
 
 afterEach(() => {
 	cleanup();
+	desktop.search = "tab=transfers";
+	vi.clearAllMocks();
 	vi.unstubAllGlobals();
 });
 
@@ -95,4 +98,49 @@ it("shows active transfers first, keeps queued items in order and falls back to 
 	expect(new URL(row.querySelector("img")!.src).pathname).toBe(
 		"/api/catalog/items/show-1/images/Primary",
 	);
+});
+
+function show(entries: DownloadEntry[]) {
+	desktop.snapshot = {
+		profile: "Viewer",
+		pendingSync: 2,
+		offline: true,
+		connected: false,
+		authenticated: false,
+		quality: "original",
+		followedSeries: [],
+		entries,
+	};
+	vi.stubGlobal("zenstreamDesktop", {});
+	render(
+		<DownloadsPage
+			session={undefined}
+			metadataLanguage="en"
+			avatarVersion={null}
+			onLogout={() => {}}
+		/>,
+	);
+}
+it("finds a full-width episode and resumes it without a server", () => {
+	desktop.search = "";
+	show([
+		{ ...transfer("one", "Ｆｏｏ", "saved"), resumeAt: 18 },
+		transfer("two", "Other", "saved"),
+	]);
+	expect(screen.getByText(/waiting to sync: 2/)).toBeTruthy();
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "foo" } });
+	fireEvent.click(screen.getByRole("button", { name: /In progress/ }));
+	expect(screen.getByText("Ｆｏｏ").closest("a")?.getAttribute("href")).toBe(
+		"/downloads?play=one",
+	);
+	expect(screen.queryByText("Other")).toBeNull();
+});
+it("limits bulk actions to active transfers and prevents offline retries", async () => {
+	show([transfer("one", "First", "queued"), transfer("two", "Other", "failed")]);
+	expect(
+		screen.getByRole("button", { name: /Retry failed/ }).hasAttribute("disabled"),
+	).toBe(true);
+	fireEvent.click(screen.getByRole("button", { name: /Pause active/ }));
+	expect(desktop.api.action).toHaveBeenCalledWith("one", "pause");
+	expect(desktop.api.action).toHaveBeenCalledTimes(1);
 });

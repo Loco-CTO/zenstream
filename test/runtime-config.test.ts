@@ -1,4 +1,5 @@
 import {
+	buildContentSecurityPolicy,
 	buildRuntimeConfigScript,
 	configuredOrchestratorUrl,
 	normalizeOrchestratorUrl,
@@ -36,4 +37,15 @@ describe("runtime Orchestrator configuration", () => {
 			'window.__ZENSTREAM_RUNTIME_CONFIG__ = Object.freeze({ orchestratorUrl: "https://media.example.test/api" });\n',
 		);
 	});
+});
+
+it("binds unified deployments to the browser origin without a loopback fallback", () => {
+	const url = configuredOrchestratorUrl({
+		ZENSTREAM_SAME_ORIGIN: "1",
+		ZENSTREAM_ORCHESTRATOR_URL: "https://unused.example",
+	});
+	expect(buildRuntimeConfigScript(url)).toContain("window.location.origin");
+	expect(buildContentSecurityPolicy(url)).not.toMatch(
+		/127\.0\.0\.1|unused.example/,
+	);
 });

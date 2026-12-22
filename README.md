@@ -95,6 +95,8 @@ pnpm dev
 
 ## Deployment
 
+For one public origin, use the [Orchestrator unified Compose overlay](https://github.com/Loco-CTO/zenstream-orchestrator/blob/main/docs/unified-server.md) with a matching Web checkout. It enables `ZENSTREAM_SAME_ORIGIN=1` on the player so the browser uses its own origin for the API. Use this only behind the unified gateway. Standalone containers still require `ZENSTREAM_ORCHESTRATOR_URL`.
+
 For Docker Compose deployment, copy `.env.example` to `.env`, set `ZENSTREAM_ORCHESTRATOR_URL`, and start the published image:
 
 ```sh

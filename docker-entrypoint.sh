@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+if [ "${ZENSTREAM_SAME_ORIGIN:-}" = "1" ]; then
+  exec "$@"
+fi
+
 if [ -z "${ZENSTREAM_ORCHESTRATOR_URL:-}" ]; then
   echo "ZENSTREAM_ORCHESTRATOR_URL must be set at container startup." >&2
   exit 1

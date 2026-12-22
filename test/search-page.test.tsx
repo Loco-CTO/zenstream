@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProgressProvider } from "@/components/status/progress-indicator";
 import { SearchPage } from "@/components/pages/search-page";
@@ -57,6 +63,19 @@ function page(
 	};
 }
 
+function searchRoute() {
+	const params = new URLSearchParams(window.location.search);
+	return (
+		<ProgressProvider>
+			<SearchPage
+				session={session}
+				query={params.get("q") ?? ""}
+				filter={params.get("type")}
+			/>
+		</ProgressProvider>
+	);
+}
+
 describe("SearchPage", () => {
 	beforeEach(() => {
 		vi.mocked(getSearchPage).mockReset();
@@ -66,6 +85,7 @@ describe("SearchPage", () => {
 
 	afterEach(() => {
 		vi.unstubAllGlobals();
+		window.history.replaceState(null, "", "/");
 	});
 
 	it("finishes the global progress task after results load", async () => {
@@ -151,11 +171,8 @@ describe("SearchPage", () => {
 			.mockResolvedValueOnce(page([result], 2, 1, { movie: 1, series: 1 }))
 			.mockResolvedValueOnce(page([series], 1, 1, { series: 1 }));
 
-		render(
-			<ProgressProvider>
-				<SearchPage session={session} query="livid" />
-			</ProgressProvider>,
-		);
+		window.history.replaceState(null, "", "/search?q=livid");
+		const view = render(searchRoute());
 
 		expect(await screen.findByText("A Livid")).toBeInTheDocument();
 		expect(screen.getByRole("tablist")).toHaveClass(
@@ -171,6 +188,8 @@ describe("SearchPage", () => {
 			"whitespace-nowrap",
 		);
 		fireEvent.click(screen.getByRole("tab", { name: "series 1" }));
+		expect(window.location.search).toBe("?q=livid&type=series");
+		view.rerender(searchRoute());
 		expect(await screen.findByText("Livid Series")).toBeInTheDocument();
 		expect(vi.mocked(getSearchPage)).toHaveBeenNthCalledWith(
 			2,
@@ -178,6 +197,80 @@ describe("SearchPage", () => {
 			"livid",
 			expect.objectContaining({ page: 1, pageSize: 20, type: "series" }),
 		);
+	});
+
+	it("follows copied filters and Back/Forward, ignoring late pagination", async () => {
+		window.history.replaceState(null, "", "/search?q=livid&type=series");
+		let resolveMore!: (data: SearchPageData) => void;
+		const pending = new Promise<SearchPageData>((resolve) => {
+			resolveMore = resolve;
+		});
+		let intersect!: () => void;
+		vi.stubGlobal(
+			"IntersectionObserver",
+			class {
+				constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+					intersect = () => callback([{ isIntersecting: true }]);
+				}
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const series = { Id: "s", Name: "Livid Series", Type: "Series" };
+		const filtered = page([series], 2, 1, { series: 2 });
+		vi
+			.mocked(getSearchPage)
+			.mockResolvedValueOnce(filtered)
+			.mockReturnValueOnce(pending)
+			.mockResolvedValueOnce(page([result]))
+			.mockResolvedValueOnce(filtered)
+			.mockResolvedValueOnce(page([result]));
+		const view = render(searchRoute());
+		expect(
+			await screen.findByRole("tab", { selected: true, name: "series 2" }),
+		).toBeVisible();
+		act(() => intersect());
+		const options = vi.mocked(getSearchPage).mock.calls[1][2];
+		expect(options).toMatchObject({ page: 2, type: "series" });
+		fireEvent.click(screen.getByRole("tab", { name: "all 2" }));
+		expect(window.location.search).toBe("?q=livid");
+		view.rerender(searchRoute());
+		expect(await screen.findByText(result.Name)).toBeVisible();
+		expect(options?.signal?.aborted).toBe(true);
+		await act(async () => resolveMore(page([secondResult], 2, 2)));
+		expect(screen.queryByText(secondResult.Name)).toBeNull();
+		async function travel(direction: "back" | "forward") {
+			const moved = new Promise<void>((resolve) =>
+				window.addEventListener("popstate", () => resolve(), { once: true }),
+			);
+			window.history[direction]();
+			await moved;
+			view.rerender(searchRoute());
+		}
+		await travel("back");
+		expect(await screen.findByText(series.Name)).toBeVisible();
+		expect(screen.getByRole("tab", { selected: true })).toHaveAccessibleName(
+			"series 2",
+		);
+		await travel("forward");
+		expect(await screen.findByText(result.Name)).toBeVisible();
+		expect(screen.getByRole("tab", { selected: true })).toHaveAccessibleName(
+			"all 1",
+		);
+		expect(
+			vi.mocked(getSearchPage).mock.calls.map((call) => call[2]?.type),
+		).toEqual(["series", "series", "all", "series", "all"]);
+	});
+
+	it("canonicalizes invalid filters to All without losing the query or hash", async () => {
+		window.history.replaceState(null, "", "/search?q=livid&type=bogus#top");
+		vi.mocked(getSearchPage).mockResolvedValue(page([result]));
+		render(searchRoute());
+		expect(
+			await screen.findByRole("tab", { selected: true }),
+		).toHaveAccessibleName("all 1");
+		expect(window.location.search + window.location.hash).toBe("?q=livid#top");
+		expect(vi.mocked(getSearchPage).mock.calls[0][2]?.type).toBe("all");
 	});
 
 	it("does not render a featured panel when no backdrop is available", async () => {

@@ -1474,7 +1474,7 @@ export function AppShell() {
 															key={searchQuery}
 															session={session}
 															query={searchQuery}
-															initialFilter={searchParams.get("type")}
+															filter={searchParams.get("type")}
 														/>
 													)}
 													{homeData &&

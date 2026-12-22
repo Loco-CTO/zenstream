@@ -69,6 +69,10 @@ export function Navbar({
 		const value = String(
 			new FormData(event.currentTarget).get("query") ?? "",
 		).trim();
+		if (value === routeSearchQuery.trim()) {
+			event.currentTarget.reset();
+			return;
+		}
 		router.push(value ? `/search?q=${encodeURIComponent(value)}` : "/search");
 	};
 
@@ -372,6 +376,7 @@ export function Navbar({
 			</nav>
 			{searchOpen && session && (
 				<SearchOverlay
+					currentQuery={routeSearchQuery}
 					session={session}
 					onClose={() => setSearchOpen(false)}
 					returnFocusRef={searchTriggerRef}

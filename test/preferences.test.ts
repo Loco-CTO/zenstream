@@ -210,6 +210,8 @@ describe("playback language preferences", () => {
 			audioLanguage: "en",
 			subtitleLanguage: "ja",
 		});
+		await expect(getPlaybackPreference(session)).resolves.toEqual(preference);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(fetchMock).toHaveBeenCalledWith(
 			expect.stringContaining("/api/preferences/playback"),
 			expect.objectContaining({

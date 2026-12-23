@@ -608,6 +608,7 @@ function rowSecondary(item: MediaItem) {
 }
 
 function searchItemLabel(item: MediaItem, t: ReturnType<typeof useI18n>["t"]) {
+	if (item.Type === "Episode") return t("episodeLabel");
 	const filter = filterForItem(item);
 	return t(FILTER_LABEL_KEYS[filter]);
 }

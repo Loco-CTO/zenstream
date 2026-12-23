@@ -540,6 +540,7 @@ export const TRANSLATION_KEYS = [
 	"orchestratorVersion",
 	"versionUnavailable",
 	"back",
+	"episodeLabel",
 	"episodesLabel",
 	"season",
 	"castCrew",

@@ -392,6 +392,7 @@ zenstreamVersion: ZenStream
 orchestratorVersion: ZenStream Orchestrator
 versionUnavailable: Unavailable
 back: Back
+episodeLabel: Episode
 episodesLabel: Episodes
 season: Season
 castCrew: Cast & Crew

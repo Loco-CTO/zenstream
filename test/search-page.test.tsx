@@ -88,6 +88,24 @@ describe("SearchPage", () => {
 		window.history.replaceState(null, "", "/");
 	});
 
+	it("links episode results to their own detail without a track label", async () => {
+		vi
+			.mocked(getSearchPage)
+			.mockResolvedValue(
+				page([{ Id: "episode-1", Name: "The Pilot", Type: "Episode" }]),
+			);
+		render(
+			<ProgressProvider>
+				<SearchPage session={session} query="pilot" />
+			</ProgressProvider>,
+		);
+		expect((await screen.findByText("The Pilot")).closest("a")).toHaveAttribute(
+			"href",
+			"/show/episode-1",
+		);
+		expect(screen.getByText("episodeLabel")).toBeInTheDocument();
+	});
+
 	it("finishes the global progress task after results load", async () => {
 		vi.mocked(getSearchPage).mockResolvedValue(page([result]));
 

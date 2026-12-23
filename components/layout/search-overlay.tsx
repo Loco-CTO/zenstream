@@ -270,5 +270,6 @@ function searchTypeLabel(item: MediaItem, t: ReturnType<typeof useI18n>["t"]) {
 	if (item.Type === "MusicArtist") return t("artist");
 	if (item.Type === "MusicAlbum") return t("album");
 	if (item.Type === "Audio") return t("track");
+	if (item.Type === "Episode") return t("episodeLabel");
 	return item.Type === "Series" ? t("series") : t("movie");
 }

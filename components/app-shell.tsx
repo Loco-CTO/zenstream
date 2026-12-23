@@ -42,6 +42,7 @@ import {
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { useNavigationPrefetch } from "@/components/layout/use-navigation-prefetch";
+import { needsServerSetup } from "@/lib/server-setup";
 import { useRouteScrollRestoration } from "@/components/layout/use-route-scroll-restoration";
 const HomePage = dynamic(
 	() => import("@/components/pages/home-page").then((m) => m.HomePage),
@@ -817,6 +818,16 @@ export function AppShell() {
 		},
 		[fetchDetailPayload, start],
 	);
+
+	useEffect(() => {
+		if (status !== "login" || pathname !== "/") return;
+		const controller = new AbortController();
+		void needsServerSetup(controller.signal).then((needed) => {
+			if (needed && !controller.signal.aborted && window.location.pathname === "/")
+				window.location.replace("/admin/setup/");
+		});
+		return () => controller.abort();
+	}, [status, pathname]);
 
 	useEffect(() => {
 		rememberLastNonPlayerPath(`${pathname}${currentSearch}`);

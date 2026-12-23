@@ -1,5 +1,10 @@
 import { it, expect } from "vitest";
-import { localRows, groupRows } from "../lib/local-library";
+import {
+	artistKey,
+	localLists,
+	localRows,
+	groupRows,
+} from "../lib/local-library";
 import type { DownloadEntry } from "../lib/desktop-downloads";
 const item = {
 	id: "file",
@@ -35,4 +40,17 @@ it("orders partial albums and isolates libraries and legacy singles", () => {
 	expect(groups).toHaveLength(3);
 	expect(groups[0]).toEqual([first, item]);
 	expect(groupRows([])).toEqual([]);
+});
+
+it("separates watchlist from favorites and preserves partial playlist order", () => {
+	const first = { ...item, following: true, artistId: "a" };
+	const second = { ...item, id: "other", itemId: "2", artistId: "b" };
+	expect(artistKey(first)).not.toBe(artistKey(second));
+	expect(localRows([first], "", "", true)).toEqual([]);
+	const lists = localLists([first, second], {
+		watchlist: ["b"],
+		playlists: [{ id: "p", name: "songs", ids: ["2", "missing", "1"] }],
+	});
+	expect(lists.watchlist).toEqual([second]);
+	expect(lists.playlists[0].tracks).toEqual([second, first]);
 });

@@ -1,12 +1,18 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/layout/navbar";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { useI18n } from "@/lib/i18n";
 import type { DownloadSnapshot, DownloadEntry } from "@/lib/desktop-downloads";
-import { groupRows, localRows, groupKey } from "@/lib/local-library";
+import {
+	artistKey,
+	localLists,
+	groupRows,
+	localRows,
+	groupKey,
+} from "@/lib/local-library";
 import { useDesktopDownloads } from "./downloads-provider";
 import { Thumb } from "./downloads-page";
 function Match({ title, query }: { title: string; query: string }) {
@@ -49,15 +55,20 @@ export default function LocalLibrary({
 		library ? (params.get("library") ?? "") : "",
 		lists,
 	);
-	const visible = rows.filter((e) => !artist || e.artist === artist);
+	const personal = localLists(snapshot.entries, snapshot.lists);
+	const visible = rows.filter(
+		(e) => !artist || artistKey(e) === artist || e.artist === artist,
+	);
 	if (order === "name")
 		visible.sort((a, b) =>
 			(a.parentTitle || a.title).localeCompare(b.parentTitle || b.title),
 		);
 	if (order === "year") visible.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
 	const artists = Array.from(
-		new Set(rows.flatMap((e) => (e.artist ? [e.artist] : []))),
-	).sort((a, b) => a.localeCompare(b));
+		new Map(
+			rows.flatMap((e) => (e.artist ? [[artistKey(e), e.artist] as const] : [])),
+		),
+	).sort((a, b) => a[1].localeCompare(b[1]));
 	const libraries = new Map(
 		localRows(snapshot.entries)
 			.filter((e) => e.libraryId)
@@ -68,6 +79,12 @@ export default function LocalLibrary({
 	const detail = item
 		? localRows(snapshot.entries).filter((e) => groupKey(e) === groupKey(item))
 		: [];
+	useEffect(() => {
+		if (selected)
+			document
+				.querySelector('[aria-current="true"][data-saved-track]')
+				?.scrollIntoView({ block: "nearest" });
+	}, [selected]);
 	const href = (entry: DownloadEntry) => {
 		const p = new URLSearchParams(params);
 		p.set("saved", entry.id);
@@ -159,7 +176,7 @@ export default function LocalLibrary({
 								{item.artist && (
 									<Link
 										className="underline"
-										href={"/library?artist=" + encodeURIComponent(item.artist)}
+										href={"/library?artist=" + encodeURIComponent(artistKey(item))}
 									>
 										{item.artist}
 									</Link>
@@ -167,7 +184,9 @@ export default function LocalLibrary({
 								<p className="my-4 text-white/70">{item.overview}</p>
 								{groupRows(detail)[0].map((e) => (
 									<Link
-										className="flex justify-between border-b border-white/10 py-4"
+										data-saved-track
+										aria-current={selected === e.id ? "true" : undefined}
+										className="flex justify-between border-b border-white/10 py-4 aria-current:bg-violet-500/20"
 										key={e.id}
 										href={
 											path +
@@ -234,23 +253,28 @@ export default function LocalLibrary({
 							<details open={!!artist}>
 								<summary>{t("artists")}</summary>
 								<div className="flex flex-wrap gap-3">
-									{artists.map((name) => (
-										<Link key={name} href={"/library?artist=" + encodeURIComponent(name)}>
+									{artists.map(([key, name]) => (
+										<Link key={key} href={"/library?artist=" + encodeURIComponent(key)}>
 											{name}
 										</Link>
 									))}
 								</div>
 							</details>
 						)}
-						{artist && <h1 className="mt-4 text-2xl">{artist}</h1>}
-						{lists &&
-							section(
-								t("watchHistory"),
-								localRows(snapshot.entries).filter(
-									(e) => e.resumeAt > 0 || e.completed,
-								),
-								true,
-							)}
+						{artist && <h1 className="mt-4 text-2xl">{visible[0]?.artist}</h1>}
+						{lists && personal.playlists.length > 0 && (
+							<section>
+								<h2 className="mt-8 text-xl font-semibold">{t("playlists")}</h2>
+								{personal.playlists.map((p) => (
+									<details key={p.id}>
+										<summary className="cursor-pointer py-3">{p.name}</summary>
+										{section(p.name, p.tracks, true)}
+									</details>
+								))}
+							</section>
+						)}
+						{lists && section(t("watchlist"), personal.watchlist)}
+						{lists && section(t("watchHistory"), personal.history, true)}
 						{home ? (
 							<>
 								{section(
@@ -285,8 +309,10 @@ export default function LocalLibrary({
 						)}
 						{!visible.length &&
 							(!lists ||
-								!localRows(snapshot.entries).some(
-									(e) => e.resumeAt > 0 || e.completed,
+								!(
+									personal.history.length ||
+									personal.watchlist.length ||
+									personal.playlists.length
 								)) && <p className="my-6">{t("downloadNoResults")}</p>}
 					</>
 				)}

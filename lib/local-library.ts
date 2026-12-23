@@ -12,7 +12,7 @@ export function localRows(
 			e.status === "saved" &&
 			e.url &&
 			(!library || e.libraryId === library) &&
-			(!favorites || e.favorite || e.following) &&
+			(!favorites || e.favorite) &&
 			terms.every((term) =>
 				fold(
 					[e.title, e.originalTitle, e.parentTitle, e.artist, e.libraryName].join(
@@ -41,4 +41,36 @@ export function groupRows(rows: DownloadEntry[]) {
 				a.title.localeCompare(b.title),
 		),
 	);
+}
+
+export const artistKey = (e: DownloadEntry) =>
+	e.artistId ? "id:" + e.artistId : "name:" + e.artist;
+
+export function localLists(
+	entries: DownloadEntry[],
+	lists: import("./desktop-downloads").DownloadSnapshot["lists"],
+) {
+	const saved = localRows(entries);
+	const tracks = new Map(
+		saved.filter((e) => e.type === "Audio").map((e) => [e.itemId, e]),
+	);
+	const followed = lists?.watchlist && new Set(lists.watchlist);
+	return {
+		watchlist: saved.filter((e) =>
+			followed
+				? followed.has(e.itemId) ||
+					(!!e.parentId && followed.has(e.parentId)) ||
+					(!!e.artistId && followed.has(e.artistId))
+				: e.following,
+		),
+		history: saved
+			.filter((e) => e.resumeAt > 0 || e.completed || e.lastPlayedAt)
+			.sort((a, b) => (b.lastPlayedAt || "").localeCompare(a.lastPlayedAt || "")),
+		playlists: (lists?.playlists ?? [])
+			.map((p) => ({
+				...p,
+				tracks: p.ids.flatMap((id) => tracks.get(id) ?? []),
+			}))
+			.filter((p) => p.tracks.length),
+	};
 }

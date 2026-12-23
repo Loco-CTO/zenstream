@@ -12,6 +12,8 @@ export interface DownloadEntry {
 	libraryName?: string;
 	originalTitle?: string;
 	artist?: string;
+	artistId?: string;
+	lastPlayedAt?: string;
 	favorite?: boolean;
 	following?: boolean;
 	parentTitle: string;
@@ -52,6 +54,10 @@ export interface DownloadSnapshot {
 	};
 	profile: string | null;
 	pendingSync?: number;
+	lists?: {
+		watchlist?: string[];
+		playlists?: Array<{ id: string; name: string; ids: string[] }>;
+	} | null;
 	offline: boolean;
 	connected: boolean;
 	authenticated: boolean;

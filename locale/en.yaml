@@ -330,6 +330,7 @@ subtitleLanguage: Subtitle Language
 subtitleRenderer: Subtitle Renderer
 subtitleRendererNative: Native
 subtitleRendererOverlay: Overlay
+detailTracksPending: Track information is not available yet.
 detailTracksFailed: Could not load tracks or language preferences.
 audioTrack: Audio
 subtitleTrack: Subtitles

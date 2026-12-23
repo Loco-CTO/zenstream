@@ -229,9 +229,10 @@ function ItemDetail({
 		const failed = () => {
 			if (!signal.aborted) setTrackError(true);
 		};
-		if (initialData.playbackSourcePending && !attempt) {
-			failed();
-		} else if (!initialData.playbackSource) {
+		if (
+			!initialData.playbackSource &&
+			(!initialData.playbackSourcePending || attempt > 0)
+		) {
 			void getPlaybackSource(session, item.Id, signal).then((value) => {
 				if (!signal.aborted) setFallback(value);
 			}, failed);
@@ -496,9 +497,16 @@ function ItemDetail({
 								<CopyShareLinkButton />
 							)}
 						</div>
-						{hasTrackSelection && trackError ? (
-							<p role="status" className="text-xs text-red-300">
-								{t("detailTracksFailed")}{" "}
+						{hasTrackSelection &&
+						(trackError ||
+							(!source && initialData.playbackSourcePending && !attempt)) ? (
+							<p
+								role="status"
+								className={
+									trackError ? "text-xs text-red-300" : "text-xs text-white/60"
+								}
+							>
+								{t(trackError ? "detailTracksFailed" : "detailTracksPending")}{" "}
 								<button
 									type="button"
 									className="underline"

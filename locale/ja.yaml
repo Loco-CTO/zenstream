@@ -321,6 +321,7 @@ subtitleLanguage: 字幕言語
 subtitleRenderer: 字幕レンダラー
 subtitleRendererNative: ネイティブ
 subtitleRendererOverlay: オーバーレイ
+detailTracksPending: トラック情報はまだ利用できません。
 detailTracksFailed: トラックまたは言語設定を読み込めませんでした。
 audioTrack: 音声
 subtitleTrack: 字幕

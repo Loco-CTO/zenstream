@@ -71,6 +71,10 @@ describe("detail views", () => {
 	});
 
 	it("waits for explicit retry when the server has no stored probe", async () => {
+		stubEpisodePlayback({
+			status: { state: "matched" },
+			streams: [{ index: 1, type: "subtitle", tags: { title: "French" } }],
+		});
 		renderDetail({
 			item: movie(),
 			seasons: [],
@@ -78,10 +82,15 @@ describe("detail views", () => {
 			similar: [],
 			playbackSourcePending: true,
 		});
-		await screen.findByRole("button", { name: "Retry" });
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		expect(
+			screen.getByText("Track information is not available yet."),
+		).toBeInTheDocument();
 		expect(
 			vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/source")),
 		).toBe(false);
+		fireEvent.click(retry);
+		await screen.findByRole("combobox", { name: "Subtitles" });
 	});
 
 	it("shows a loading state and allows retry after an unavailable source", async () => {

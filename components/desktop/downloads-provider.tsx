@@ -9,8 +9,8 @@ import {
 	type ReactNode,
 } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { WifiOff } from "lucide-react";
+import { usePathname } from "next/navigation";
+
 import { translate, type TranslationKey } from "@/lib/i18n";
 import { getStoredLocale } from "@/lib/preferences";
 import type {
@@ -45,9 +45,6 @@ export function DesktopDownloadsProvider({
 		error: boolean;
 	}>();
 	const pathname = usePathname();
-	const tab = useSearchParams().get("tab");
-	const router = useRouter();
-
 	useEffect(() => {
 		if (!api) return;
 		let received = false;
@@ -75,12 +72,6 @@ export function DesktopDownloadsProvider({
 	}, [api]);
 
 	useEffect(() => {
-		if (pathname === "/settings" && tab === "downloads") return;
-		if (snapshot?.offline && pathname !== "/downloads" && pathname !== "/connect")
-			router.replace("/downloads");
-	}, [pathname, router, snapshot?.offline, tab]);
-
-	useEffect(() => {
 		if (!notice || notice.error) return;
 		const timer = window.setTimeout(() => setNotice(undefined), 3500);
 		return () => window.clearTimeout(timer);
@@ -100,21 +91,6 @@ export function DesktopDownloadsProvider({
 			}
 		>
 			{children}
-			{snapshot?.profile &&
-				!snapshot.connected &&
-				!snapshot.offline &&
-				pathname !== "/downloads" && (
-					<div className="fixed right-4 bottom-5 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-white/10 bg-neutral-900 px-4 py-3 text-xs shadow-xl">
-						<WifiOff className="size-4 shrink-0 text-white/50" />
-						<span>{translate(locale, "downloadServerUnavailable")}</span>
-						<Link
-							href="/downloads"
-							className="font-semibold text-violet-200 hover:underline"
-						>
-							{translate(locale, "downloadOpen")}
-						</Link>
-					</div>
-				)}
 			{notice && (
 				<div
 					role={notice.error ? "alert" : "status"}

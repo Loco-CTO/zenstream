@@ -48,6 +48,9 @@ const HomePage = dynamic(
 	() => import("@/components/pages/home-page").then((m) => m.HomePage),
 	{ ssr: false },
 );
+const LocalLibrary = dynamic(
+	() => import("@/components/desktop/local-library"),
+);
 const DownloadsPage = dynamic(() =>
 	import("@/components/desktop/downloads-page").then((mod) => mod.DownloadsPage),
 );
@@ -883,7 +886,8 @@ export function AppShell() {
 	useEffect(() => {
 		if (!session) return;
 		const generation = ++routeLoadGeneration.current;
-		if (downloadsRoute) return;
+		if (downloadsRoute || (window.zenstreamDesktop && !desktopServerReady))
+			return;
 		if (detailId) {
 			// Start the language defaults alongside the header, before settings-only reads.
 			void getPlaybackPreference(session).catch(() => undefined);
@@ -928,6 +932,7 @@ export function AppShell() {
 		loadAudioAlbum,
 		loadArtist,
 		loadHome,
+		desktopServerReady,
 		downloadsRoute,
 		pathname,
 		playlistId,
@@ -1299,14 +1304,24 @@ export function AppShell() {
 		await clearWatchHistory(activeSession);
 	}, [session]);
 
-	const selectedDownload = downloadsRoute
-		? desktop?.snapshot?.entries.find(
-				(entry) =>
-					entry.id === searchParams.get("play") &&
-					entry.status === "saved" &&
-					entry.url,
-			)
-		: undefined;
+	const local =
+		desktop?.snapshot?.profile &&
+		(!desktop.snapshot.connected || desktop.snapshot.offline) &&
+		pathname !== "/connect"
+			? desktop.snapshot
+			: null;
+	const savedPlayback = Boolean(
+		searchParams.get("saved") && searchParams.get("localPlay"),
+	);
+	const selectedDownload =
+		downloadsRoute || savedPlayback
+			? desktop?.snapshot?.entries.find(
+					(entry) =>
+						entry.id === searchParams.get(savedPlayback ? "localPlay" : "play") &&
+						entry.status === "saved" &&
+						entry.url,
+				)
+			: undefined;
 	const selectedDownloadedVideo =
 		selectedDownload?.type !== "Audio" ? selectedDownload : undefined;
 	const requestedMusicId =
@@ -1347,8 +1362,9 @@ export function AppShell() {
 		stopDownloadedMusic();
 		if (!requestedMusicId) return;
 		const params = new URLSearchParams(serializedSearch);
-		params.delete("play");
-		router.replace(params.size ? "/downloads?" + params : "/downloads", {
+		params.delete(savedPlayback ? "localPlay" : "play");
+		const destination = savedPlayback ? pathname : "/downloads";
+		router.replace(params.size ? destination + "?" + params : destination, {
 			scroll: false,
 		});
 	};
@@ -1375,7 +1391,9 @@ export function AppShell() {
 			<Tooltip />
 			<ToastProvider>
 				<SubtitlePreferencesProvider>
-					{showStandaloneDownloads ? (
+					{local && !downloadsRoute && !downloadSettingsRoute ? (
+						<LocalLibrary snapshot={local} onLogout={clearLocalSession} />
+					) : showStandaloneDownloads ? (
 						downloadsPage
 					) : renderStatus === "checking" ? (
 						<div className="min-h-screen bg-background" />
@@ -1570,6 +1588,7 @@ export function AppShell() {
 						<DownloadedVideoHost
 							entry={selectedDownloadedVideo}
 							groupId={downloadsRoute ? searchParams.get("group") : null}
+							localPath={savedPlayback ? pathname + "?" + serializedSearch : undefined}
 							stop={
 								!desktop.snapshot?.profile ||
 								Boolean(playId) ||

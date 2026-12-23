@@ -47,18 +47,21 @@ function localSession(): AuthSession {
 }
 
 export function DownloadedVideoHost({
+	localPath,
 	entry,
 	groupId,
 	stop,
 }: {
 	entry?: DownloadEntry;
 	groupId: string | null;
+	localPath?: string;
 	stop: boolean;
 }) {
 	const snapshot = useDesktopDownloads()?.snapshot;
 	const [playback, setPlayback] = useState<{
 		entry: DownloadEntry;
 		groupId: string | null;
+		localPath?: string;
 	}>();
 	const [pipItemId, setPipItemId] = useState<string | null>(null);
 	const onDesktopPipChange = useCallback((itemId: string, active: boolean) => {
@@ -74,7 +77,7 @@ export function DownloadedVideoHost({
 	);
 
 	if (entry && !stop && playback?.entry.id !== entry.id)
-		setPlayback({ entry, groupId });
+		setPlayback({ entry, groupId, localPath });
 	else if (
 		playback &&
 		(stop || !sourceAvailable || (!entry && pipItemId !== playback.entry.itemId))
@@ -85,7 +88,15 @@ export function DownloadedVideoHost({
 	const minimized = entry?.id !== playback.entry.id;
 	const params = new URLSearchParams();
 	if (playback.groupId) params.set("group", playback.groupId);
-	const back = params.size ? "/downloads?" + params : "/downloads";
+	const origin = playback.localPath
+		? new URL(playback.localPath, "https://localhost")
+		: null;
+	origin?.searchParams.delete("localPlay");
+	const back = origin
+		? origin.pathname + origin.search
+		: params.size
+			? "/downloads?" + params
+			: "/downloads";
 	params.set("play", playback.entry.id);
 	return (
 		<div
@@ -96,7 +107,7 @@ export function DownloadedVideoHost({
 				key={playback.entry.id}
 				entry={playback.entry}
 				back={back}
-				playPath={"/downloads?" + params}
+				playPath={playback.localPath ?? "/downloads?" + params}
 				minimized={minimized}
 				pictureInPicture={pipItemId === playback.entry.itemId}
 				onDesktopPipChange={onDesktopPipChange}

@@ -8,6 +8,12 @@ export interface DownloadEntry {
 	title: string;
 	type: "Movie" | "Episode" | "Audio" | "MusicAlbum";
 	parentId: string;
+	libraryId?: string;
+	libraryName?: string;
+	originalTitle?: string;
+	artist?: string;
+	favorite?: boolean;
+	following?: boolean;
 	parentTitle: string;
 	overview: string;
 	year: number | null;

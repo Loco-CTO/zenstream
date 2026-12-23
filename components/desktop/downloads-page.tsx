@@ -62,12 +62,14 @@ function titleDetails(
 				: "";
 }
 
-function Thumb({
+export function Thumb({
+	large = false,
 	entry,
 	artworkLanguage,
 }: {
 	entry: DownloadEntry;
 	artworkLanguage?: string;
+	large?: boolean;
 }) {
 	const [failed, setFailed] = useState<string[]>([]);
 	const Icon = entry.type === "Audio" ? Music2 : Film;
@@ -86,7 +88,13 @@ function Thumb({
 	].find((source) => source && !failed.includes(source));
 
 	return (
-		<span className="flex h-16 w-18 shrink-0 items-center sm:h-18 sm:w-24">
+		<span
+			className={
+				large
+					? "flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-white/5"
+					: "flex h-16 w-18 shrink-0 items-center sm:h-18 sm:w-24"
+			}
+		>
 			{src ? (
 				<img
 					key={src}

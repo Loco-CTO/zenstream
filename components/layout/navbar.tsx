@@ -147,7 +147,7 @@ export function Navbar({
 			>
 				<div className="zenstream-navbar-row relative flex w-full items-center gap-8">
 					<Link
-						href={localMode ? "/downloads" : "/"}
+						href="/"
 						className="zenstream-navbar-brand flex shrink-0 items-center"
 					>
 						<Image
@@ -160,8 +160,9 @@ export function Navbar({
 						/>
 					</Link>
 					<div className="zenstream-navbar-links hidden shrink-0 items-center gap-1 md:flex">
-						{!localMode && (
+						{
 							<>
+								{" "}
 								<Link
 									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/" ? "text-white" : "text-white/35 hover:text-white/70"}`}
 									href="/"
@@ -174,6 +175,16 @@ export function Navbar({
 									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/library" ? "text-white" : "text-white/35 hover:text-white/70"}`}
 								>
 									{t("library")}
+								</Link>
+							</>
+						}
+						{localMode && (
+							<>
+								<Link href="/search" className="px-3 text-sm">
+									{t("search")}
+								</Link>
+								<Link href="/my-lists" className="px-3 text-sm">
+									{t("myLists")}
 								</Link>
 							</>
 						)}
@@ -305,7 +316,7 @@ export function Navbar({
 												try {
 													await desktop.api.offline(true);
 													setProfileOpen(false);
-													router.push("/downloads");
+													router.push("/");
 												} catch {
 													desktop.notify("downloadOfflineFailed", true);
 												}

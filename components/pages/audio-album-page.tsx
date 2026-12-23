@@ -16,7 +16,7 @@ import {
 	Play,
 	Shuffle,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { SquareAudioCard } from "@/components/home/media-card";
 import { HorizontalScroller } from "@/components/ui/horizontal-scroller";
@@ -506,6 +506,7 @@ export function AudioAlbumPage({
 										</div>
 									)}
 									<TrackRow
+										key={selectedTrackId === track.Id ? "located" : "normal"}
 										track={track}
 										session={session}
 										index={index}
@@ -574,6 +575,27 @@ function TrackRow({
 	onPlay: () => void;
 	onToggleFavorite: () => void;
 }) {
+	const row = useRef<HTMLDivElement>(null);
+	const [located, setLocated] = useState(selected);
+	useEffect(() => {
+		if (!located) return;
+		const frame = requestAnimationFrame(() => {
+			row.current?.scrollIntoView({
+				block: "center",
+				inline: "nearest",
+				behavior: "instant",
+			});
+		});
+		const timer = window.setTimeout(() => setLocated(false), 3000);
+		return () => {
+			cancelAnimationFrame(frame);
+			window.clearTimeout(timer);
+		};
+	}, [located]);
+	function activate() {
+		setLocated(false);
+		onPlay();
+	}
 	const artistCredits = trackArtistCredits(track);
 	const desktop = useDesktopDownloads();
 	const artistLabel = formatArtistCredits(artistCredits);
@@ -581,20 +603,22 @@ function TrackRow({
 	return (
 		<div
 			role="row"
+			ref={row}
+			data-located={located || undefined}
 			data-start-audio=""
 			tabIndex={0}
 			aria-current={current ? "true" : undefined}
-			onClick={onPlay}
+			onClick={activate}
 			onKeyDown={(event) => {
 				if (
 					event.target === event.currentTarget &&
 					(event.key === "Enter" || event.key === " ")
 				) {
 					event.preventDefault();
-					onPlay();
+					activate();
 				}
 			}}
-			className={`group/track grid cursor-pointer items-center rounded-md px-2 py-2.5 transition-colors ${trackColumns} ${selected || current ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
+			className={`group/track grid cursor-pointer items-center rounded-md px-2 py-2.5 transition-colors ${trackColumns} ${located || current ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
 		>
 			<div role="cell" className="flex items-center justify-center">
 				{playing ? (

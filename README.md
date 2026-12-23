@@ -4,12 +4,12 @@
   </a>
   <h1 align="center">ZenStream Web</h1>
   <p align="center">
-    A web client for <a href="https://github.com/Loco-CTO/zenstream">ZenStream</a>.
+    A web client for <a href="https://zenstream.dev/">ZenStream</a>.
     <br />
     <br />
     <a href="https://github.com/Loco-CTO/zenstream/issues">Submit Issues</a>
     ·
-    <a href="https://github.com/Loco-CTO/zenstream/releases">Releases</a>
+    <a href="https://zenstream.dev/download/web/">Releases</a> · <a href="https://zenstream.dev/docs/">Documentation</a>
   </p>
 </div>
 
@@ -95,7 +95,7 @@ pnpm dev
 
 ## Deployment
 
-For one public origin, use the [Orchestrator unified Compose overlay](https://github.com/Loco-CTO/zenstream-orchestrator/blob/main/docs/unified-server.md) with a matching Web checkout. It enables `ZENSTREAM_SAME_ORIGIN=1` on the player so the browser uses its own origin for the API. Use this only behind the unified gateway. Standalone containers still require `ZENSTREAM_ORCHESTRATOR_URL`.
+For one public origin, use the [Orchestrator unified Compose overlay](https://zenstream.dev/docs/docker/) with a matching Web checkout. It enables `ZENSTREAM_SAME_ORIGIN=1` on the player so the browser uses its own origin for the API. Use this only behind the unified gateway. Standalone containers still require `ZENSTREAM_ORCHESTRATOR_URL`.
 
 For Docker Compose deployment, copy `.env.example` to `.env`, set `ZENSTREAM_ORCHESTRATOR_URL`, and start the published image:
 
@@ -138,7 +138,7 @@ pnpm build
 
 Published Web releases supply the renderer for [ZenStream Desktop](https://github.com/Loco-CTO/zenstream-desktop). Configure the optional `DESKTOP_DISPATCH_TOKEN` with permission to dispatch to that repository for immediate builds. Desktop also checks for published releases on a schedule. Desktop drafts require separate publication.
 
-Tagged web releases are available on [GitHub Releases](https://github.com/Loco-CTO/zenstream/releases).
+Tagged web releases are available on [ZenStream downloads](https://zenstream.dev/download/web/).
 
 Run **Version and Release** with **prepare-stable** or **prepare-rc**. Choose the version bump and, for a new RC, its sequence number. The Actions summary links to the draft after the artifacts pass verification.
 

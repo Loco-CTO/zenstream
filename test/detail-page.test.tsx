@@ -40,6 +40,62 @@ describe("detail views", () => {
 		vi.unstubAllGlobals();
 	});
 
+	it("renders embedded tracks before preferences and keeps them on failure", async () => {
+		renderDetail({
+			item: movie(),
+			seasons: [],
+			episodes: [],
+			similar: [],
+			playbackSource: {
+				Id: "src",
+				MediaStreams: [
+					{ Type: "Audio", Index: 1, DisplayTitle: "Japanese", IsDefault: true },
+					{ Type: "Audio", Index: 2, DisplayTitle: "English" },
+					{ Type: "Subtitle", Index: 4, DisplayTitle: "French" },
+				],
+			},
+		});
+		expect(screen.getByRole("combobox", { name: "Subtitles" })).toHaveTextContent(
+			"French",
+		);
+		expect(screen.getByRole("combobox", { name: "Audio" })).toHaveTextContent(
+			"Japanese",
+		);
+		await screen.findByText("Could not load tracks or language preferences.");
+		expect(
+			screen.getByRole("combobox", { name: "Subtitles" }),
+		).toBeInTheDocument();
+		expect(
+			vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/source")),
+		).toBe(false);
+	});
+
+	it("waits for explicit retry when the server has no stored probe", async () => {
+		renderDetail({
+			item: movie(),
+			seasons: [],
+			episodes: [],
+			similar: [],
+			playbackSourcePending: true,
+		});
+		await screen.findByRole("button", { name: "Retry" });
+		expect(
+			vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/source")),
+		).toBe(false);
+	});
+
+	it("shows a loading state and allows retry after an unavailable source", async () => {
+		renderDetail({ item: movie(), seasons: [], episodes: [], similar: [] });
+		expect(screen.getByText("Loading…")).toBeInTheDocument();
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		stubEpisodePlayback({
+			status: { state: "matched", hasLocalSubtitle: false },
+			streams: [{ index: 1, type: "subtitle", tags: { title: "French" } }],
+		});
+		fireEvent.click(retry);
+		await screen.findByRole("combobox", { name: "Subtitles" });
+	});
+
 	it("includes detail track selections in the player path", () => {
 		expect(playbackPath("movie", { audio: 2, subtitle: 4 })).toBe(
 			"/play/movie?audio=2&subtitle=4",

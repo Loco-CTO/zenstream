@@ -458,7 +458,12 @@ export function clearMediaClientCache(
 		if (options?.preserveHome && key.startsWith("home:")) return false;
 		if (!scope?.libraryId && !scope?.rootEntityId) return true;
 		if (/^(home|search|libraries|favorites):/.test(key)) return true;
-		if (scope.libraryId && key.startsWith("detail-header:")) return true;
+		if (key.startsWith("detail-header:")) {
+			const header = value as { rootEntityId?: string } | undefined;
+			if (!header || scope.libraryId || header.rootEntityId === scope.rootEntityId)
+				return true;
+		}
+		if (!value && key.startsWith("detail:")) return true;
 		if (scope.libraryId && key.includes(`:${scope.libraryId}:`)) return true;
 		if (
 			scope.rootEntityId &&
@@ -470,6 +475,7 @@ export function clearMediaClientCache(
 			value && typeof value === "object" && "item" in value
 				? (value as DetailData).item
 				: (value as MediaItem | undefined);
+		if (scope.rootEntityId && item?.SeriesId === scope.rootEntityId) return true;
 		if (scope.rootEntityId && value && typeof value === "object") {
 			const audioDetail = value as { album?: MediaItem; tracks?: MediaItem[] };
 			if (
@@ -528,6 +534,8 @@ export interface MediaPerson {
 }
 
 export interface DetailData {
+	playbackSourcePending?: boolean;
+	playbackSource?: MediaSource;
 	item: MediaItem;
 	backgroundItem?: MediaItem;
 	seasons: MediaItem[];
@@ -1454,6 +1462,8 @@ function getDetailHeader(
 		(signal) =>
 			catalogRequest<{
 				item: CatalogItem;
+				playbackSourcePending?: boolean;
+				playbackSource?: Parameters<typeof mediaSourceFromPayload>[0];
 				backgroundItem?: CatalogItem | null;
 				seasons: CatalogItem[];
 			}>(
@@ -1495,7 +1505,12 @@ export async function fetchDetailData(
 				);
 				routeSignal.throwIfAborted();
 				const initial: DetailData = {
+					playbackSourcePending: header.playbackSourcePending,
 					item: toMediaItem(header.item),
+					playbackSource:
+						header.playbackSource?.id && Array.isArray(header.playbackSource.streams)
+							? mediaSourceFromPayload(header.playbackSource, itemId)
+							: undefined,
 					backgroundItem: header.backgroundItem
 						? toMediaItem(header.backgroundItem)
 						: undefined,

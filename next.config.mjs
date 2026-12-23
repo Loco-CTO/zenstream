@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { privacyHeaders } from "./lib/indexing-policy.mjs";
 import { buildContentSecurityPolicy } from "./lib/runtime-config.mjs";
 
 export { buildContentSecurityPolicy };
@@ -23,6 +24,8 @@ const nextConfig = {
 		: {}),
 	...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
 	output: "standalone",
+	// Next.js drops configured headers from its own redirects. Proxy handles this one.
+	skipTrailingSlashRedirect: true,
 	images: { minimumCacheTTL: 300, unoptimized: true },
 	turbopack: {
 		root: appRoot,
@@ -49,7 +52,10 @@ const nextConfig = {
 			{
 				source: "/:path*",
 				headers: [
-					{ key: "Referrer-Policy", value: "no-referrer" },
+					...Object.entries(privacyHeaders).map(([key, value]) => ({
+						key,
+						value,
+					})),
 					{ key: "X-Content-Type-Options", value: "nosniff" },
 					{ key: "X-Frame-Options", value: "DENY" },
 					{

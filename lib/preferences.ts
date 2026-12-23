@@ -47,7 +47,8 @@ async function cachedPreference<T>(
 	});
 	const tracked = request.finally(() => {
 		if (inFlight.get(key)?.promise === tracked) inFlight.delete(key);
-		if (inFlight.size === 0) preferenceInFlight.delete(session);
+		if (inFlight.size === 0 && preferenceInFlight.get(session) === inFlight)
+			preferenceInFlight.delete(session);
 	});
 	inFlight.set(key, { promise: tracked, controller });
 	return tracked;
@@ -157,6 +158,19 @@ function isPlaybackPreference(value: unknown): value is PlaybackPreference {
 	);
 }
 
+// Detail controls can use the last confirmed defaults during a background refresh.
+// Settings writes and session/catalog invalidation still replace or remove this entry.
+const PLAYBACK_STALE_MS = 120_000;
+
+export function cachedPlaybackPreference(
+	session: AuthSession,
+): PlaybackPreference | undefined {
+	const cached = preferenceCache.get(session)?.get("playback");
+	return cached && cached.expiresAt + PLAYBACK_STALE_MS > Date.now()
+		? (cached.value as PlaybackPreference)
+		: undefined;
+}
+
 export async function getPlaybackPreference(
 	session: AuthSession,
 ): Promise<PlaybackPreference> {
@@ -193,7 +207,15 @@ export async function setPlaybackPreference(
 	const next: unknown = await response.json();
 	if (!isPlaybackPreference(next))
 		throw new Error("Invalid playback preference response.");
-	clearPreferenceCache(session);
+	const pending = preferenceInFlight.get(session);
+	pending?.get("playback")?.controller.abort();
+	pending?.delete("playback");
+	const cache = preferenceCache.get(session) ?? new Map<string, CacheEntry>();
+	cache.set("playback", {
+		value: next,
+		expiresAt: Date.now() + PREFERENCE_TTL_MS,
+	});
+	preferenceCache.set(session, cache);
 	return next;
 }
 

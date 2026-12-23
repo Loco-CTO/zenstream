@@ -478,6 +478,7 @@ export const TRANSLATION_KEYS = [
 	"subtitleRenderer",
 	"subtitleRendererNative",
 	"subtitleRendererOverlay",
+	"detailTracksFailed",
 	"audioTrack",
 	"subtitleTrack",
 	"subtitlesOff",

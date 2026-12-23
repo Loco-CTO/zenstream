@@ -91,6 +91,7 @@ describe("media client cache", () => {
 					name: "Title",
 					metadata: {},
 				},
+				playbackSource: { id: "src", streams: [{ index: 2, codec_type: "audio" }] },
 				seasons: [],
 			}),
 		);
@@ -99,6 +100,7 @@ describe("media client cache", () => {
 		expect(onSection).toHaveBeenCalledWith(
 			expect.objectContaining({
 				item: expect.objectContaining({ Id: "title" }),
+				playbackSource: expect.objectContaining({ Id: "src" }),
 			}),
 		);
 		expect(

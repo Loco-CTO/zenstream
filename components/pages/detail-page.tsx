@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -32,7 +32,11 @@ import {
 import type { AuthSession } from "@/lib/session";
 import { releaseDateLabel, runtimeLabel, progressPercent } from "@/lib/media";
 import { useI18n } from "@/lib/i18n";
-import { getPlaybackPreference } from "@/lib/preferences";
+import {
+	cachedPlaybackPreference,
+	getPlaybackPreference,
+	type PlaybackPreference,
+} from "@/lib/preferences";
 import {
 	preferredSubtitleIndex,
 	preferredTrackIndex,
@@ -120,7 +124,14 @@ export function syncplayMediaStartCommand(
 	return mediaStartCommand(itemId);
 }
 
-export function DetailPage({
+export function DetailPage(props: {
+	initialData: DetailData;
+	session: AuthSession;
+}) {
+	return <ItemDetail key={props.initialData.item.Id} {...props} />;
+}
+
+function ItemDetail({
 	initialData,
 	session,
 }: {
@@ -141,12 +152,16 @@ export function DetailPage({
 	);
 	const [mutationError, setMutationError] = useState("");
 	const [seasonLoading, setSeasonLoading] = useState(false);
-	const [trackChoices, setTrackChoices] = useState<{
-		itemId: string;
-		sourceId?: string;
-		streams: ReturnType<typeof playbackStreams>;
+	const [fallback, setFallback] = useState<DetailData["playbackSource"]>();
+	const [preference, setPreference] = useState<PlaybackPreference | undefined>(
+		() => cachedPlaybackPreference(session),
+	);
+	const [trackError, setTrackError] = useState(false);
+	const [attempt, setAttempt] = useState(0);
+	const [selection, setSelection] = useState<{
+		source: DetailData["playbackSource"];
+		tracks: TrackChoice;
 	}>();
-	const [selectedTracks, setSelectedTracks] = useState<TrackChoice>({});
 	const [subtitleDownloaderAvailable, setSubtitleDownloaderAvailable] =
 		useState(false);
 	const [subtitleDownloaderOpen, setSubtitleDownloaderOpen] = useState(false);
@@ -187,35 +202,52 @@ export function DetailPage({
 	const crew = structuredCredits
 		? (item.People?.filter((person) => person.CreditType === "crew") ?? [])
 		: [];
-	const currentTrackChoices =
-		trackChoices?.itemId === item.Id ? trackChoices.streams : undefined;
+	const source = initialData.playbackSource ?? fallback;
+	const currentTrackChoices = useMemo(
+		() => (source ? playbackStreams({ source }) : undefined),
+		[source],
+	);
+	const selectedTracks = useMemo<TrackChoice>(() => {
+		if (selection && selection.source === source) return selection.tracks;
+		if (!currentTrackChoices || !preference) return {};
+		return {
+			audio: preferredTrackIndex(
+				currentTrackChoices.audio,
+				preference.audioLanguage,
+			),
+			subtitle: preferredSubtitleIndex(
+				currentTrackChoices.subtitles,
+				preference.subtitleLanguage,
+			),
+		};
+	}, [selection, source, currentTrackChoices, preference]);
 
 	useEffect(() => {
-		let active = true;
-		if (!hasTrackSelection) {
-			return;
-		}
-		void Promise.all([
-			getPlaybackSource(session, item.Id),
-			getPlaybackPreference(session),
-		])
-			.then(([source, preference]) => {
-				if (!active) return;
-				const parsed = playbackStreams({ source });
-				setTrackChoices({ itemId: item.Id, sourceId: source.Id, streams: parsed });
-				setSelectedTracks({
-					audio: preferredTrackIndex(parsed.audio, preference.audioLanguage),
-					subtitle: preferredSubtitleIndex(
-						parsed.subtitles,
-						preference.subtitleLanguage,
-					),
-				});
-			})
-			.catch(() => undefined);
-		return () => {
-			active = false;
+		if (!hasTrackSelection) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		const failed = () => {
+			if (!signal.aborted) setTrackError(true);
 		};
-	}, [hasTrackSelection, item.Id, session]);
+		if (initialData.playbackSourcePending && !attempt) {
+			failed();
+		} else if (!initialData.playbackSource) {
+			void getPlaybackSource(session, item.Id, signal).then((value) => {
+				if (!signal.aborted) setFallback(value);
+			}, failed);
+		}
+		void getPlaybackPreference(session).then((value) => {
+			if (!signal.aborted) setPreference(value);
+		}, failed);
+		return () => controller.abort();
+	}, [
+		hasTrackSelection,
+		initialData.playbackSource,
+		initialData.playbackSourcePending,
+		item.Id,
+		session,
+		attempt,
+	]);
 	function goBack() {
 		if (isEpisode && seriesId) {
 			const season = item.SeasonId ?? "";
@@ -464,6 +496,25 @@ export function DetailPage({
 								<CopyShareLinkButton />
 							)}
 						</div>
+						{hasTrackSelection && trackError ? (
+							<p role="status" className="text-xs text-red-300">
+								{t("detailTracksFailed")}{" "}
+								<button
+									type="button"
+									className="underline"
+									onClick={() => {
+										setTrackError(false);
+										setAttempt((value) => value + 1);
+									}}
+								>
+									{t("retry")}
+								</button>
+							</p>
+						) : hasTrackSelection && !source ? (
+							<p role="status" className="text-xs text-white/60">
+								{t("loading")}
+							</p>
+						) : null}
 						{hasTrackSelection &&
 							currentTrackChoices &&
 							(currentTrackChoices.audio.length > 0 ||
@@ -472,22 +523,20 @@ export function DetailPage({
 								<InlineTrackChoices
 									tracks={currentTrackChoices}
 									selected={selectedTracks}
-									onChange={setSelectedTracks}
+									onChange={(tracks) => setSelection({ source, tracks })}
 									subtitleDownloaderAvailable={subtitleDownloaderAvailable}
 									onOpenSubtitleDownloader={() => setSubtitleDownloaderOpen(true)}
 								/>
 							)}
 						{(item.Type === "Movie" || isEpisode) && (
 							<BazarrSubtitles
-								key={`${item.Id}:${trackChoices?.sourceId ?? "none"}`}
+								key={`${item.Id}:${source?.Id ?? "none"}`}
 								session={session}
 								itemId={item.Id}
 								open={subtitleDownloaderOpen}
 								onOpenChange={setSubtitleDownloaderOpen}
 								onAvailabilityChange={setSubtitleDownloaderAvailable}
-								sourceId={
-									trackChoices?.itemId === item.Id ? trackChoices.sourceId : undefined
-								}
+								sourceId={source?.Id}
 							/>
 						)}
 					</div>
@@ -601,7 +650,7 @@ function InlineTrackChoices({
 				<TrackSelect
 					label={t("audioTrack")}
 					options={options("audio")}
-					value={selected.audio}
+					value={selected.audio ?? preferredTrackIndex(tracks.audio, null)}
 					onChange={(audio) => onChange({ ...selected, audio: Number(audio) })}
 				/>
 			)}
@@ -609,7 +658,11 @@ function InlineTrackChoices({
 				<TrackSelect
 					label={t("subtitleTrack")}
 					options={subtitleOptions}
-					value={selected.subtitle ?? undefined}
+					value={
+						selected.subtitle === undefined
+							? preferredTrackIndex(tracks.subtitles, null)
+							: (selected.subtitle ?? undefined)
+					}
 					onChange={(subtitle) => {
 						if (subtitle === "__subtitle_downloader__") {
 							onOpenSubtitleDownloader();

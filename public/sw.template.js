@@ -29,7 +29,8 @@ self.addEventListener("fetch", (event) => {
 	if (
 		request.method !== "GET" ||
 		url.origin !== self.location.origin ||
-		url.pathname.startsWith("/api/")
+		/^\/(api|admin|web|health)(\/|$)/.test(url.pathname) ||
+		url.pathname === "/runtime-config.js"
 	)
 		return;
 	if (url.pathname.startsWith("/_next/static/")) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { getPageScrollPane } from "@/lib/page-scroll";
 
 const HISTORY_KEY = "zenstreamScrollEntry";
 const MAX_ENTRIES = 50;
@@ -17,6 +18,11 @@ export function useRouteScrollRestoration(href: string, userId?: string) {
 
 	useLayoutEffect(() => {
 		if (!userId) return;
+		const pane = getPageScrollPane();
+		const scrollTarget = pane ?? window;
+		const scrollY = () => pane?.scrollTop ?? window.scrollY;
+		const scrollTo = (top: number) =>
+			scrollTarget.scrollTo({ top, behavior: "instant" });
 		const positions = new Map<number, number>();
 		let active: { href: string; browserHref: string; id: number } | undefined;
 		let arrival: { href: string; y: number } | undefined;
@@ -30,7 +36,7 @@ export function useRouteScrollRestoration(href: string, userId?: string) {
 				stopRestoring
 			)
 				return;
-			positions.set(active.id, window.scrollY);
+			positions.set(active.id, scrollY());
 			if (positions.size > MAX_ENTRIES) {
 				const oldest = positions.keys().next().value;
 				if (oldest !== undefined) positions.delete(oldest);
@@ -73,14 +79,18 @@ export function useRouteScrollRestoration(href: string, userId?: string) {
 			};
 			const apply = () => {
 				if (currentHref() !== destination) return stop();
-				const scrollRoot = document.scrollingElement ?? document.documentElement;
-				const max = Math.max(0, scrollRoot.scrollHeight - window.innerHeight);
+				const scrollRoot =
+					pane ?? document.scrollingElement ?? document.documentElement;
+				const max = Math.max(
+					0,
+					scrollRoot.scrollHeight - (pane?.clientHeight ?? window.innerHeight),
+				);
 				if (y <= max + 1) {
-					window.scrollTo({ top: y, behavior: "instant" });
+					scrollTo(y);
 					stop();
-				} else if (progressive && max > window.scrollY) {
+				} else if (progressive && max > scrollY()) {
 					// Bring deferred rows or the pagination sentinel into view.
-					window.scrollTo({ top: max, behavior: "instant" });
+					scrollTo(max);
 				}
 			};
 			const schedule = () => {
@@ -92,7 +102,7 @@ export function useRouteScrollRestoration(href: string, userId?: string) {
 			window.addEventListener("touchmove", stop, { passive: true });
 			window.addEventListener("pointerdown", stop, { passive: true });
 			window.addEventListener("keydown", onKey);
-			observer?.observe(document.body);
+			observer?.observe(pane?.firstElementChild ?? document.body);
 			schedule();
 		};
 
@@ -139,19 +149,18 @@ export function useRouteScrollRestoration(href: string, userId?: string) {
 					location.pathname === "/search" &&
 					previous.searchParams.get("q") !==
 						new URL(location.href).searchParams.get("q");
-				if ((changedPage || changedSearch) && window.scrollY > 0)
-					window.scrollTo({ top: 0, behavior: "instant" });
+				if ((changedPage || changedSearch) && scrollY() > 0) scrollTo(0);
 			}
 			save();
 		};
 
-		window.addEventListener("scroll", save, { passive: true });
+		scrollTarget.addEventListener("scroll", save, { passive: true });
 		// Read the saved position before the router commits the traversed entry.
 		window.addEventListener("popstate", onPopState, { capture: true });
 		return () => {
 			stopRestoring?.();
 			commit.current = null;
-			window.removeEventListener("scroll", save);
+			scrollTarget.removeEventListener("scroll", save);
 			window.removeEventListener("popstate", onPopState, { capture: true });
 		};
 	}, [userId]);

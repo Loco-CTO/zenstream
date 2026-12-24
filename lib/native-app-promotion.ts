@@ -1,6 +1,5 @@
 export const NATIVE_APP_PACKAGE_NAME = "com.zenstream.zenstreammobile";
-export const NATIVE_APP_RELEASE_URL =
-	"https://github.com/Loco-CTO/zenstream-mobile/releases/latest";
+export const NATIVE_APP_RELEASE_URL = "https://zenstream.dev/download/android/";
 export const NATIVE_APP_BANNER_DISMISSAL_KEY =
 	"zenstream:native-app-banner:dismissed-at";
 export const NATIVE_APP_BANNER_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;

@@ -3,6 +3,10 @@
 import { CirclePlus, ListPlus, UserRound } from "lucide-react";
 import { useRef } from "react";
 import { PlaylistPicker } from "@/components/audio/playlist-picker";
+import {
+	useDetailDownload,
+	type DownloadSelection,
+} from "@/components/desktop/detail-download";
 import { useCopyShareAction } from "@/components/ui/copy-share-link-button";
 import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import { useI18n } from "@/lib/i18n";
@@ -13,6 +17,8 @@ export function AudioDetailMore({
 	entityId,
 	entityName,
 	trackIds,
+	selection,
+	artistSource,
 	onQueue,
 	queueDisabled,
 	onOpenArtist,
@@ -22,6 +28,8 @@ export function AudioDetailMore({
 	entityId: string;
 	entityName: string;
 	trackIds?: string[];
+	selection?: DownloadSelection;
+	artistSource?: boolean;
 	onQueue?: () => void;
 	queueDisabled?: boolean;
 	onOpenArtist?: () => void;
@@ -31,9 +39,20 @@ export function AudioDetailMore({
 	const anchor = useRef<HTMLButtonElement>(null);
 	const openPlaylist = useRef<(() => void) | null>(null);
 	const share = useCopyShareAction();
+	const download = useDetailDownload(selection);
 
 	return (
 		<>
+			{download.saved && (
+				<span
+					className="text-xs text-violet-200"
+					aria-label={t("downloadCompleted")}
+					title={t("downloadCompleted")}
+					role="img"
+				>
+					✓
+				</span>
+			)}
 			<DetailActionsMenu
 				anchor={anchor}
 				compact={compact}
@@ -41,6 +60,7 @@ export function AudioDetailMore({
 					compact ? t("detailItemMoreActions", { title: entityName }) : undefined
 				}
 				actions={[
+					download.action,
 					compact ? null : share,
 					{
 						id: "playlist",
@@ -72,6 +92,7 @@ export function AudioDetailMore({
 				entityId={entityId}
 				entityName={entityName}
 				trackIds={trackIds}
+				artistSource={artistSource}
 				externalTrigger={{ anchor, open: openPlaylist }}
 			/>
 		</>

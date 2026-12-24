@@ -26,10 +26,12 @@ type ActiveSearch = PendingSearch & {
 
 export function SearchOverlay({
 	session,
+	currentQuery,
 	onClose,
 	returnFocusRef,
 }: {
 	session: AuthSession;
+	currentQuery?: string;
 	onClose: () => void;
 	returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -58,11 +60,12 @@ export function SearchOverlay({
 	useEffect(() => {
 		const dialog = dialogRef.current;
 		if (!dialog) return;
+		const returnFocus = returnFocusRef?.current;
 		dialog.showModal();
 		inputRef.current?.focus();
 		return () => {
 			dialog.close();
-			returnFocusRef?.current?.focus();
+			returnFocus?.focus();
 		};
 	}, [returnFocusRef]);
 	useEffect(() => {
@@ -145,6 +148,7 @@ export function SearchOverlay({
 		event.preventDefault();
 		if (!query.trim()) return;
 		onClose();
+		if (query.trim() === currentQuery?.trim()) return;
 		router.push(`/search?q=${encodeURIComponent(query.trim())}`);
 	};
 	const select = (item: MediaItem) => {
@@ -169,7 +173,7 @@ export function SearchOverlay({
 		<dialog
 			ref={dialogRef}
 			aria-label={t("search")}
-			className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none flex-col items-center overflow-y-auto overscroll-contain bg-black/80 px-4 pb-4 pt-24 text-inherit backdrop-blur-xl open:flex backdrop:bg-transparent"
+			className="zenstream-window-viewport fixed inset-0 m-0 h-full max-h-none w-full max-w-none flex-col items-center overflow-y-auto overscroll-contain bg-black/80 px-4 pb-4 pt-24 text-inherit backdrop-blur-xl open:flex backdrop:bg-transparent"
 			onCancel={(event) => {
 				event.preventDefault();
 				onClose();
@@ -266,5 +270,6 @@ function searchTypeLabel(item: MediaItem, t: ReturnType<typeof useI18n>["t"]) {
 	if (item.Type === "MusicArtist") return t("artist");
 	if (item.Type === "MusicAlbum") return t("album");
 	if (item.Type === "Audio") return t("track");
+	if (item.Type === "Episode") return t("episodeLabel");
 	return item.Type === "Series" ? t("series") : t("movie");
 }

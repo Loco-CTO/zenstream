@@ -57,7 +57,7 @@ describe("native app promotion", () => {
 		expect(href).toContain("intent://open?");
 		expect(href).toContain("package=com.zenstream.zenstreammobile;");
 		expect(href).toContain(
-			"S.browser_fallback_url=https%3A%2F%2Fgithub.com%2FLoco-CTO%2Fzenstream-mobile%2Freleases%2Flatest",
+			"S.browser_fallback_url=https%3A%2F%2Fzenstream.dev%2Fdownload%2Fandroid%2F",
 		);
 		expect(open.getAttribute("href")).toContain(
 			"server=https%3A%2F%2Fserver.example",

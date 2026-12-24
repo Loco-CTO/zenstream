@@ -4,7 +4,16 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LogOut, Search, Settings, Sparkles, X } from "lucide-react";
+import {
+	LogOut,
+	Search,
+	Server,
+	Settings,
+	Sparkles,
+	WifiOff,
+	X,
+} from "lucide-react";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import { UserAvatar } from "@/components/account/user-avatar";
 import { SearchOverlay } from "@/components/layout/search-overlay";
 import { NotificationMenu } from "@/components/notifications/notification-menu";
@@ -19,14 +28,17 @@ export function Navbar({
 	avatarVersion = null,
 	onLogout,
 	session,
+	localMode = false,
 }: {
 	displayName: string;
 	userId: string;
 	avatarVersion?: string | null;
 	onLogout: () => void;
 	session?: AuthSession;
+	localMode?: boolean;
 }) {
 	const { t } = useI18n();
+	const desktop = useDesktopDownloads();
 	const pathname = usePathname();
 	const router = useRouter();
 	const searchParams = useSearchParams();
@@ -57,6 +69,10 @@ export function Navbar({
 		const value = String(
 			new FormData(event.currentTarget).get("query") ?? "",
 		).trim();
+		if (value === routeSearchQuery.trim()) {
+			event.currentTarget.reset();
+			return;
+		}
 		router.push(value ? `/search?q=${encodeURIComponent(value)}` : "/search");
 	};
 
@@ -65,7 +81,7 @@ export function Navbar({
 	};
 
 	useEffect(() => {
-		if (!session || !profileOpen) return undefined;
+		if (!session || !profileOpen || localMode) return undefined;
 
 		let active = true;
 		let request: AbortController | null = null;
@@ -101,7 +117,7 @@ export function Navbar({
 			window.removeEventListener("focus", checkLumiAvailability);
 			document.removeEventListener("visibilitychange", refreshWhenVisible);
 		};
-	}, [profileOpen, session]);
+	}, [localMode, profileOpen, session]);
 
 	useEffect(() => {
 		if (!profileOpen) return;
@@ -125,9 +141,12 @@ export function Navbar({
 
 	return (
 		<>
-			<nav className="absolute left-0 right-0 top-0 z-50 flex h-16 items-center gap-6 px-4 md:h-20 md:px-12">
-				<div className="relative flex w-full min-w-0 items-center gap-[clamp(0.75rem,1.6vw,1.5rem)]">
-					<Link href="/" className="flex shrink-0 items-center">
+			<nav className="zenstream-navbar absolute left-0 right-0 top-0 z-50 flex h-16 items-center gap-6 px-4 md:h-20 md:px-12">
+				<div className="zenstream-navbar-row relative flex w-full items-center gap-8">
+					<Link
+						href="/"
+						className="zenstream-navbar-brand flex shrink-0 items-center"
+					>
 						<Image
 							src="/icon.png"
 							alt="ZenStream"
@@ -137,32 +156,56 @@ export function Navbar({
 							className="h-9 w-9 object-contain md:h-10 md:w-10"
 						/>
 					</Link>
-					<div className="hidden shrink-0 items-center gap-1 md:flex">
-						<Link
-							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/" ? "text-white" : "text-white/35 hover:text-white/70"}`}
-							href="/"
-						>
-							{t("home")}
-						</Link>
-						<Link
-							href="/library"
-							data-prefetch-media
-							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/library" ? "text-white" : "text-white/35 hover:text-white/70"}`}
-						>
-							{t("library")}
-						</Link>
+					<div className="zenstream-navbar-links hidden shrink-0 items-center gap-1 md:flex">
+						{
+							<>
+								{" "}
+								<Link
+									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+									href="/"
+								>
+									{t("home")}
+								</Link>
+								<Link
+									href="/library"
+									data-prefetch-media
+									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/library" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+								>
+									{t("library")}
+								</Link>
+							</>
+						}
+						{desktop && (
+							<Link
+								href="/downloads"
+								aria-current={pathname === "/downloads" ? "page" : undefined}
+								className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/downloads" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+							>
+								{t("downloads")}
+							</Link>
+						)}
 						<Link
 							href="/my-lists"
 							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-white" : "text-white/35 hover:text-white/70"}`}
 						>
 							{t("myLists")}
 						</Link>
-						<Link
-							href="/calendar"
-							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/calendar" ? "text-white" : "text-white/35 hover:text-white/70"}`}
-						>
-							{t("calendar")}
-						</Link>
+						{localMode ? (
+							<span
+								role="link"
+								aria-disabled="true"
+								className="rounded px-3 py-1.5 text-sm font-medium tracking-wide text-white/25"
+							>
+								{t("calendar")}
+							</span>
+						) : (
+							<Link
+								href="/calendar"
+								className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/calendar" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+							>
+								{t("calendar")}
+							</Link>
+						)}
 					</div>
 					{isSearchPage && (
 						<form
@@ -193,20 +236,62 @@ export function Navbar({
 						</form>
 					)}
 					<div className="flex-1" />
+					{desktop?.snapshot?.offline && (
+						<button
+							type="button"
+							className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5 text-xs text-white/75 hover:text-white"
+							aria-live="polite"
+							aria-label={t("downloadOffline") + " · " + t("downloadGoOnline")}
+							title={t("downloadGoOnline")}
+							onClick={() =>
+								void desktop.api
+									.offline(false)
+									.catch(() => desktop.notify("downloadReconnectFailed", true))
+							}
+						>
+							<WifiOff className="size-4" aria-hidden="true" />
+							<span className="hidden md:inline">{t("downloadOffline")}</span>
+							<span className="hidden lg:inline">
+								{desktop.snapshot.reconnectIssue
+									? t(
+											desktop.snapshot.reconnectIssue === "authentication"
+												? "downloadSessionRequired"
+												: desktop.snapshot.reconnectIssue === "identity"
+													? "downloadIdentityChanged"
+													: "downloadReconnectFailed",
+										)
+									: desktop.snapshot.serverAvailable
+										? t("downloadReachable")
+										: null}
+							</span>
+							<span className="hidden text-violet-200 sm:inline">
+								{t("downloadGoOnline")}
+							</span>
+						</button>
+					)}
 					<div
 						data-testid="header-actions"
 						className="flex shrink-0 items-center gap-2 sm:gap-3"
 					>
-						<SyncplayGroupMenu userId={userId} avatarVersion={avatarVersion} />
-						<NotificationMenu displayPath={pathname} session={session} />
+						<SyncplayGroupMenu
+							userId={userId}
+							avatarVersion={avatarVersion}
+							disabled={localMode}
+						/>
+						<NotificationMenu
+							displayPath={pathname}
+							session={localMode ? undefined : session}
+							disabled={localMode}
+						/>
 						<button
 							ref={searchTriggerRef}
 							type="button"
 							aria-label={t("search")}
-							aria-haspopup="dialog"
+							aria-haspopup={session ? "dialog" : undefined}
 							onClick={() => {
 								setProfileOpen(false);
-								setSearchOpen(true);
+								if (session) setSearchOpen(true);
+								else router.push("/search");
 							}}
 							className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
 						>
@@ -244,14 +329,42 @@ export function Navbar({
 											{displayName}
 										</p>
 									</div>
-									<Link
-										href="/settings"
-										onClick={() => setProfileOpen(false)}
-										className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/70 transition hover:bg-white/[0.06] hover:text-white"
-									>
-										<Settings className="h-3.5 w-3.5 icon-muted" />
-										{t("settings")}
-									</Link>
+									{desktop?.api.serverAddress && (
+										<Link
+											href="/connect"
+											onClick={() => setProfileOpen(false)}
+											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+										>
+											<Server className="size-3.5 icon-muted" />{" "}
+											{t("downloadChangeServer")}
+										</Link>
+									)}
+									{desktop?.snapshot?.profile && !localMode && (
+										<button
+											type="button"
+											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+											onClick={async () => {
+												try {
+													await desktop.api.offline(true);
+													setProfileOpen(false);
+												} catch {
+													desktop.notify("downloadOfflineFailed", true);
+												}
+											}}
+										>
+											<WifiOff className="size-3.5 icon-muted" /> {t("downloadGoOffline")}
+										</button>
+									)}
+									{!localMode && (
+										<Link
+											href="/settings"
+											onClick={() => setProfileOpen(false)}
+											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/70 transition hover:bg-white/[0.06] hover:text-white"
+										>
+											<Settings className="h-3.5 w-3.5 icon-muted" />
+											{t("settings")}
+										</Link>
+									)}
 									{lumiAvailable && (
 										<Link
 											href={lumiHref}
@@ -304,6 +417,7 @@ export function Navbar({
 			</nav>
 			{searchOpen && session && (
 				<SearchOverlay
+					currentQuery={routeSearchQuery}
 					session={session}
 					onClose={() => setSearchOpen(false)}
 					returnFocusRef={searchTriggerRef}

@@ -36,6 +36,7 @@ import {
 	type MediaItem,
 } from "@/lib/media-api";
 import { useI18n } from "@/lib/i18n";
+import { getPageScrollPane } from "@/lib/page-scroll";
 import type { AuthSession } from "@/lib/session";
 import { useSortPreference } from "@/lib/sort-preferences";
 import { progressPercent } from "@/lib/media";
@@ -179,7 +180,11 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 	const router = useRouter();
 	const { start } = useProgress();
 	const [libraries, setLibraries] = useState<LibraryView[]>([]);
-	const [libraryId, setLibraryId] = useState("");
+	const [selectedLibraryId, setLibraryId] = useState("");
+	const queryLibraryId = searchParams.get("libraryId") ?? "";
+	const libraryId = libraries.some((library) => library.Id === queryLibraryId)
+		? queryLibraryId
+		: selectedLibraryId;
 	const [items, setItems] = useState<MediaItem[]>([]);
 	const [loadedCount, setLoadedCount] = useState(0);
 	const [total, setTotal] = useState(0);
@@ -188,7 +193,6 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		{ sortBy: "lastAdded" as LibrarySortBy, sortOrder: "Descending" },
 		VALID_SORTS,
 	);
-	const { sortBy, sortOrder } = sort;
 	const [loading, setLoading] = useState(true);
 	const [loadingMore, setLoadingMore] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -201,11 +205,9 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 	const loadingMoreRef = useRef(false);
 	const loadMoreBlockedRef = useRef(false);
 	const loadedQueryRef = useRef("");
-	const applyingQueryPreferenceRef = useRef<string | null>(null);
 	const requestedOffsetsRef = useRef(new Map<number, AbortController>());
-	const queryLibraryId = searchParams.get("libraryId") ?? "";
-	const querySortBy = searchParams.get("sortBy") as LibrarySortBy | null;
-	const querySortOrder = searchParams.get("sortOrder");
+	const querySortBy = searchParams.get("sortBy");
+	const querySortOrder = searchParams.get("sortOrder")?.toLowerCase();
 	const activeLibrary = libraries.find((library) => library.Id === libraryId);
 	const isMusicLibrary = activeLibrary?.CollectionType === "music";
 	const selectedFilters = useCatalogFilters(searchParams, isMusicLibrary);
@@ -213,7 +215,6 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 	const hasActiveFilters = Object.values(selectedFilters).some((value) =>
 		Array.isArray(value) ? value.length > 0 : value !== null && value !== false,
 	);
-	const validQuerySort = SORTS.some((item) => item.value === querySortBy);
 	const [filterOptionsState, setFilterOptions] = useState<{
 		libraryId: string;
 		options: CatalogFilterOptions | null;
@@ -238,7 +239,22 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 				: SORTS.filter((item) => item.value !== "lastAdded" || supportsLastAdded),
 		[isMusicLibrary, supportsLastAdded],
 	);
-	const isSortAvailable = availableSorts.some((item) => item.value === sortBy);
+	// Resolve both fields together before any request, including the first render
+	// after history navigation. An unsupported URL pair leaves the tab preference intact.
+	const querySort =
+		queryLibraryId === libraryId &&
+		(querySortOrder === "ascending" || querySortOrder === "descending")
+			? availableSorts.find((item) => item.value === querySortBy)?.value
+			: undefined;
+	const sortBy =
+		querySort ??
+		availableSorts.find((item) => item.value === sort.sortBy)?.value ??
+		(isMusicLibrary ? "title" : supportsLastAdded ? "lastAdded" : "added");
+	const sortOrder = querySort
+		? querySortOrder === "ascending"
+			? "Ascending"
+			: "Descending"
+		: sort.sortOrder;
 	const replaceQuery = useCallback(
 		(params: URLSearchParams, options?: { scroll?: boolean }) => {
 			const nextUrl = `/library?${params.toString()}`;
@@ -280,6 +296,8 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 			setLibraryId(nextLibraryId);
 			const params = new URLSearchParams(window.location.search);
 			params.set("libraryId", nextLibraryId);
+			params.delete("sortBy");
+			params.delete("sortOrder");
 			for (const key of FILTER_QUERY_KEYS) params.delete(key);
 			replaceQuery(params);
 		},
@@ -326,80 +344,37 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		}
 	}, [queryLibraryId, session, start]);
 
-	useEffect(() => {
-		const normalizedQueryOrder = querySortOrder?.toLowerCase();
-		if (
-			sortReady &&
-			queryLibraryId === libraryId &&
-			validQuerySort &&
-			(normalizedQueryOrder === "ascending" ||
-				normalizedQueryOrder === "descending")
-		) {
-			applyingQueryPreferenceRef.current = `${libraryId}:${querySortBy}:${normalizedQueryOrder}`;
-			setSort({
-				sortBy: querySortBy!,
-				sortOrder:
-					normalizedQueryOrder === "ascending" ? "Ascending" : "Descending",
-			});
-		}
-	}, [
-		libraryId,
-		queryLibraryId,
-		querySortBy,
-		querySortOrder,
-		setSort,
-		sortReady,
-		validQuerySort,
-	]);
+	const writeSortQuery = useCallback(
+		(next: typeof sort) => {
+			const params = new URLSearchParams(searchParams.toString());
+			params.set("libraryId", libraryId);
+			params.set("sortBy", next.sortBy);
+			params.set("sortOrder", next.sortOrder.toLowerCase());
+			replaceQuery(params, { scroll: false });
+		},
+		[libraryId, replaceQuery, searchParams],
+	);
+
+	function changeSort(next: typeof sort) {
+		if (querySort) writeSortQuery(next);
+		else setSort(next);
+	}
 
 	useEffect(() => {
 		if (!activeLibrary || !sortReady) return;
-		const selectedSort = availableSorts.some((item) => item.value === sortBy)
-			? sortBy
-			: isMusicLibrary
-				? "title"
-				: supportsLastAdded
-					? "lastAdded"
-					: "added";
-		if (selectedSort !== sortBy) {
-			setSort({ sortBy: selectedSort, sortOrder });
-			return;
-		}
-		const normalizedQueryOrder = querySortOrder?.toLowerCase();
-		const queryPreference = `${libraryId}:${querySortBy}:${normalizedQueryOrder}`;
-		// Let an explicit URL navigation hydrate the tab preference before
-		// reflecting local changes back into the address bar. Once hydration
-		// settles, subsequent sort changes own the URL.
-		if (applyingQueryPreferenceRef.current === queryPreference) {
-			if (
-				querySortBy === selectedSort &&
-				normalizedQueryOrder === sortOrder.toLowerCase()
-			) {
-				applyingQueryPreferenceRef.current = null;
-			}
-			return;
-		}
-		const params = new URLSearchParams(searchParams.toString());
-		params.set("libraryId", activeLibrary.Id);
-		params.set("sortBy", selectedSort);
-		params.set("sortOrder", sortOrder.toLowerCase());
-		replaceQuery(params, { scroll: false });
+		if (sortBy !== sort.sortBy || sortOrder !== sort.sortOrder)
+			setSort({ sortBy, sortOrder });
+		if (!querySort) writeSortQuery({ sortBy, sortOrder });
 	}, [
 		activeLibrary,
-		availableSorts,
-		isMusicLibrary,
-		libraryId,
-		queryLibraryId,
-		querySortBy,
-		querySortOrder,
-		validQuerySort,
-		replaceQuery,
-		searchParams,
-		setSort,
+		sortReady,
+		sort.sortBy,
+		sort.sortOrder,
 		sortBy,
 		sortOrder,
-		sortReady,
-		supportsLastAdded,
+		setSort,
+		querySort,
+		writeSortQuery,
 	]);
 
 	useEffect(() => {
@@ -547,7 +522,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 
 	useEffect(() => {
 		// A library or sort change replaces the current result set.
-		if (!activeLibrary || !sortReady || !isSortAvailable) return;
+		if (!activeLibrary || !sortReady) return;
 		let disposed = false;
 		queueMicrotask(() => {
 			if (!disposed) void loadFirstPage();
@@ -555,7 +530,7 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 		return () => {
 			disposed = true;
 		};
-	}, [activeLibrary, isSortAvailable, loadFirstPage, sortReady]);
+	}, [activeLibrary, loadFirstPage, sortReady]);
 
 	useEffect(() => {
 		const refresh = (rawEvent: Event) => {
@@ -695,13 +670,13 @@ export function LibraryPage({ session }: { session: AuthSession }) {
 				isMusicLibrary={isMusicLibrary}
 				selectLibrary={selectLibrary}
 				onFlipSort={() =>
-					setSort((value) => ({
-						...value,
-						sortOrder: value.sortOrder === "Ascending" ? "Descending" : "Ascending",
-					}))
+					changeSort({
+						sortBy,
+						sortOrder: sortOrder === "Ascending" ? "Descending" : "Ascending",
+					})
 				}
 				onChangeSortBy={(value) =>
-					setSort((current) => ({ ...current, sortBy: value as LibrarySortBy }))
+					changeSort({ sortBy: value as LibrarySortBy, sortOrder })
 				}
 				applyFilters={applyFilters}
 			/>
@@ -1017,13 +992,15 @@ function LibraryLoadMoreSentinel({
 		const sentinel = sentinelRef.current;
 		if (!sentinel || !hasMore || blocked || typeof window === "undefined") return;
 
+		const pane = getPageScrollPane();
+		const scrollTarget = pane ?? window;
 		const maybeLoadMore = () => onLoadMoreRef.current();
 		if (typeof IntersectionObserver === "function") {
 			const observer = new IntersectionObserver(
 				([entry]) => {
 					if (entry?.isIntersecting) maybeLoadMore();
 				},
-				{ rootMargin: "0px 0px 640px" },
+				{ root: pane, rootMargin: "0px 0px 640px" },
 			);
 			observer.observe(sentinel);
 			return () => observer.disconnect();
@@ -1034,17 +1011,18 @@ function LibraryLoadMoreSentinel({
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => {
 				const distanceToEnd =
-					document.documentElement.scrollHeight -
-					(window.scrollY + window.innerHeight);
+					(pane?.scrollHeight ?? document.documentElement.scrollHeight) -
+					((pane?.scrollTop ?? window.scrollY) +
+						(pane?.clientHeight ?? window.innerHeight));
 				if (distanceToEnd <= 640) maybeLoadMore();
 			});
 		};
 		checkDocumentEnd();
-		window.addEventListener("scroll", checkDocumentEnd, { passive: true });
+		scrollTarget.addEventListener("scroll", checkDocumentEnd, { passive: true });
 		window.addEventListener("resize", checkDocumentEnd);
 		return () => {
 			cancelAnimationFrame(frame);
-			window.removeEventListener("scroll", checkDocumentEnd);
+			scrollTarget.removeEventListener("scroll", checkDocumentEnd);
 			window.removeEventListener("resize", checkDocumentEnd);
 		};
 	}, [blocked, hasMore, loadedCount, loading, loadingMore]);
@@ -1076,30 +1054,41 @@ function VirtualMediaGrid({
 	useEffect(() => {
 		const element = containerRef.current;
 		if (!element) return;
+		const pane = getPageScrollPane();
 		const measure = () => {
 			setWidth(element.clientWidth);
-			setContainerTop(element.getBoundingClientRect().top + window.scrollY);
+			setContainerTop(
+				element.getBoundingClientRect().top -
+					(pane?.getBoundingClientRect().top ?? 0) +
+					(pane?.scrollTop ?? window.scrollY),
+			);
 		};
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(element);
+		if (pane) observer.observe(pane);
 		return () => observer.disconnect();
 	}, []);
 
 	useEffect(() => {
+		const pane = getPageScrollPane();
+		const scrollTarget = pane ?? window;
 		let frame = 0;
 		const measureViewport = () => {
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() =>
-				setViewport({ scrollY: window.scrollY, height: window.innerHeight }),
+				setViewport({
+					scrollY: pane?.scrollTop ?? window.scrollY,
+					height: pane?.clientHeight ?? window.innerHeight,
+				}),
 			);
 		};
 		measureViewport();
-		window.addEventListener("scroll", measureViewport, { passive: true });
+		scrollTarget.addEventListener("scroll", measureViewport, { passive: true });
 		window.addEventListener("resize", measureViewport);
 		return () => {
 			cancelAnimationFrame(frame);
-			window.removeEventListener("scroll", measureViewport);
+			scrollTarget.removeEventListener("scroll", measureViewport);
 			window.removeEventListener("resize", measureViewport);
 		};
 	}, []);

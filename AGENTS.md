@@ -2,7 +2,9 @@
 
 ## Scope
 
-This repository owns the ZenStream browser client. The Orchestrator owns catalog data, account authorization, persistence, and media negotiation. Keep browser presentation and local preferences here; make API contract changes in the Orchestrator repository.
+Web owns the interface and player shared by the browser and Desktop. The Desktop repository owns the Electron bridge, offline storage and native Windows controls.
+
+The Orchestrator owns catalog data, account authorization, persistence, and media negotiation. Keep browser presentation and local preferences here; make API contract changes in the Orchestrator repository.
 
 ## Repository map
 
@@ -38,7 +40,7 @@ This repository owns the ZenStream browser client. The Orchestrator owns catalog
 
 ## Documentation conventions
 
-- Use the same README structure across all four repositories: `How it fits together`, `Configuration`, `Quick start`, `Deployment`, `Development checks`, `Developer documentation`, `Troubleshooting`, `Releases`, and `License`, in that order where relevant. Keep a project title and one-sentence summary at the top; place optional screenshots after the overview and first-run or platform-specific steps under the relevant section.
+- Use the same README structure across ZenStream repositories: `How it fits together`, `Configuration`, `Quick start`, `Deployment`, `Development checks`, `Developer documentation`, `Troubleshooting`, `Releases`, and `License`, in that order where relevant. Keep a project title and one-sentence summary at the top; place optional screenshots after the overview and first-run or platform-specific steps under the relevant section.
 - Use sentence-case headings, short paragraphs, descriptive links, and relative paths within this repository.
 - Architecture documents explain ownership, major flows, and source paths. Behavior documents cover one domain and link to implementation and tests. Do not copy every implementation detail into this file.
 - Update `docs/ui-design.md` when shared visual or navigation patterns change; keep feature-specific behavior in its focused guide.
@@ -47,4 +49,4 @@ This repository owns the ZenStream browser client. The Orchestrator owns catalog
 
 - Follow `CONTRIBUTING.md` for issue reports, PR descriptions, validation evidence, and cross-repository coordination.
 - Issue forms and the PR template live in `.github/`; label meanings and the dry-run metadata sync command are documented in `docs/triage.md`.
-- Keep shared label semantics consistent across the four repositories and tailor area labels and environment prompts to this repository's ownership.
+- Keep shared label semantics consistent across ZenStream repositories and tailor area labels and environment prompts to this repository's ownership.

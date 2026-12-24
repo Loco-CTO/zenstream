@@ -5,5 +5,6 @@ export function configuredOrchestratorUrl(
 export function buildContentSecurityPolicy(
 	orchestratorUrl: string,
 	isDevelopment?: boolean,
+	desktop?: boolean,
 ): string;
 export function buildRuntimeConfigScript(orchestratorUrl: string): string;

@@ -85,6 +85,30 @@ describe("Navbar", () => {
 		);
 	});
 
+	it("keeps Search in header actions and retains server controls while offline", () => {
+		const summary = vi.spyOn(notifications, "getNotificationSummary");
+		render(
+			<Navbar
+				displayName="Test User"
+				userId="user-123"
+				session={session}
+				localMode
+				onLogout={() => undefined}
+			/>,
+		);
+		expect(screen.getByTestId("header-actions")).toContainElement(
+			screen.getByRole("button", { name: "Search" }),
+		);
+		expect(screen.queryByRole("link", { name: "Search" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Notifications" })).toBeDisabled();
+		expect(screen.getByRole("button", { name: "Groups" })).toBeDisabled();
+		expect(screen.getByRole("link", { name: "Calendar" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		expect(summary).not.toHaveBeenCalled();
+	});
+
 	it("shows available Lumi as an experimental profile-menu link", async () => {
 		navigation.pathname = "/search";
 		navigation.query = "q=anime";
@@ -182,7 +206,7 @@ describe("Navbar", () => {
 
 	it("submits the shared search form on the search route", () => {
 		navigation.pathname = "/search";
-		navigation.query = "q=old";
+		navigation.query = "q=old&type=series";
 		renderNavbar();
 
 		const input = screen.getByRole("textbox", { name: "Search" });
@@ -196,6 +220,10 @@ describe("Navbar", () => {
 			"xl:max-w-[38rem]",
 			"xl:flex-[1_1_19rem]",
 		);
+		fireEvent.change(input, { target: { value: " old " } });
+		fireEvent.submit(input.closest("form")!);
+		expect(router.push).not.toHaveBeenCalled();
+		expect(input).toHaveValue("old");
 		fireEvent.change(input, { target: { value: "Demon Slayer" } });
 		fireEvent.submit(input.closest("form")!);
 

@@ -249,6 +249,7 @@ export function ArtistPage({
 
 				<div className="mt-8 flex flex-wrap items-center gap-2">
 					<AudioDetailPlaybackActions
+						labelled
 						playLabel={t("play")}
 						shuffleLabel={t("shuffle")}
 						onPlay={() => void playAll()}
@@ -284,6 +285,14 @@ export function ArtistPage({
 							/>
 						</button>
 						<AudioDetailMore
+							artistSource
+							selection={{
+								label: "downloadArtistAction",
+								load: () =>
+									tracks.length >= trackCount
+										? tracks
+										: fetchArtistTracks(session, data.artist.Id),
+							}}
 							session={session}
 							entityId={data.artist.Id}
 							entityName={data.artist.Name}

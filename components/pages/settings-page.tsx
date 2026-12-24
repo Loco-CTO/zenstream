@@ -10,7 +10,19 @@ import {
 	LogOut,
 } from "lucide-react";
 import { useI18n, type Locale } from "@/lib/i18n";
+import {
+	downloadSettingsHref,
+	downloadSize as size,
+	type DownloadQuality,
+} from "@/lib/desktop-downloads";
 import { Dropdown } from "@/components/ui/dropdown";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+import type {
+	DesktopAppScaling,
+	DesktopAppScaleSnapshot,
+	DesktopPreferences,
+	DesktopUpdatePreferences,
+} from "@/lib/desktop-downloads";
 import { Toggle } from "@/components/ui/toggle";
 import { AvatarEditModal } from "@/components/account/avatar-edit-modal";
 import { ChangePasswordModal } from "@/components/account/change-password-modal";
@@ -65,6 +77,7 @@ type SettingsSectionName =
 	| "playback"
 	| "subtitles"
 	| "privacy"
+	| "desktop"
 	| "versions";
 
 export function SettingsPage({
@@ -94,6 +107,10 @@ export function SettingsPage({
 }: SettingsPageProps) {
 	const router = useRouter();
 	const { t } = useI18n();
+	const desktopApi = useDesktopDownloads()?.api;
+	const desktopScaling = desktopApi?.appScaling;
+	const build = desktopApi?.build;
+	const appearanceTitle = t(desktopScaling ? "settingsDisplay" : "appearance");
 	const {
 		style,
 		update: updateSubtitleStyle,
@@ -205,41 +222,35 @@ export function SettingsPage({
 
 	return (
 		<>
-			<main className="min-h-screen bg-background pb-12 text-foreground">
-				<header className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/5 bg-[var(--c-nav-from)] px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] backdrop-blur-xl sm:gap-4 sm:px-6 md:px-14 md:py-4">
-					<button
-						type="button"
-						onClick={goBack}
-						aria-label={t("back")}
-						className="flex h-8 w-8 items-center justify-center rounded-full text-white/40 transition hover:bg-white/8 hover:text-white"
-					>
-						<ChevronLeft className="h-4 w-4 icon-muted" />
-					</button>
-					<h1 className="text-lg font-bold tracking-tight text-white">
-						{section === "root"
-							? t("settings")
-							: section === "account"
-								? t("account")
-								: section === "home"
-									? t("home")
-									: section === "appearance"
-										? t("appearance")
-										: section === "playback"
-											? t("playback")
-											: section === "subtitles"
-												? t("subtitles")
-												: section === "privacy"
-													? t("privacyData")
-													: t("versions")}
-					</h1>
-				</header>
-
-				<div className="space-y-7 px-4 py-6 sm:px-6 sm:py-8 md:px-14">
+			<SettingsFrame
+				goBack={goBack}
+				title={
+					section === "root"
+						? t("settings")
+						: section === "account"
+							? t("account")
+							: section === "home"
+								? t("home")
+								: section === "appearance"
+									? appearanceTitle
+									: section === "playback"
+										? t("playback")
+										: section === "subtitles"
+											? t("subtitles")
+											: section === "privacy"
+												? t("privacyData")
+												: section === "desktop"
+													? t("desktopOptions")
+													: t("versions")
+				}
+			>
+				<SettingsContent>
 					{section === "root" && (
 						<SettingsIndex
 							displayName={displayName}
 							userId={userId}
 							avatarVersion={avatarVersion}
+							appearanceTitle={appearanceTitle}
 							onOpenSection={openSection}
 							onLogout={onLogout}
 						/>
@@ -292,7 +303,7 @@ export function SettingsPage({
 					)}
 
 					{section === "appearance" && (
-						<SettingsSection title={t("appearance")}>
+						<SettingsSection title={appearanceTitle}>
 							<SettingsRow
 								label={t("language")}
 								sub={t("languageDescription")}
@@ -320,7 +331,7 @@ export function SettingsPage({
 							<SettingsRow
 								label={t("preferredMetadataLanguage")}
 								sub={t("preferredMetadataLanguageDescription")}
-								border={false}
+								border={Boolean(desktopScaling)}
 								right={
 									<Dropdown
 										aria-label={t("preferredMetadataLanguage")}
@@ -348,6 +359,7 @@ export function SettingsPage({
 									{t("metadataLanguageSaveFailed")}
 								</p>
 							)}
+							{desktopScaling && <DesktopAppScalingRow scaling={desktopScaling} />}
 						</SettingsSection>
 					)}
 
@@ -675,14 +687,29 @@ export function SettingsPage({
 						</SettingsSection>
 					)}
 
+					{section === "desktop" && <DesktopOptions />}
 					{section === "versions" && (
 						<SettingsSection title={t("versions")}>
 							<SettingsRow
 								label={t("zenstreamVersion")}
 								right={
-									<span className="text-xs text-white/45">{zenstreamVersion}</span>
+									<span className="text-xs text-white/45">
+										{zenstreamVersion}
+										{build?.webSha && " / " + build.webSha.slice(0, 8)}
+									</span>
 								}
 							/>
+							{build && (
+								<SettingsRow
+									label="ZenStream Desktop"
+									right={
+										<span className="text-xs text-white/60">
+											v{build.desktopVersion}
+											{build.desktopSha && " / " + build.desktopSha.slice(0, 8)}
+										</span>
+									}
+								/>
+							)}
 							<SettingsRow
 								label={t("orchestratorVersion")}
 								border={false}
@@ -692,10 +719,11 @@ export function SettingsPage({
 									</span>
 								}
 							/>
+							<DesktopUpdateSettings />
 						</SettingsSection>
 					)}
-				</div>
-			</main>
+				</SettingsContent>
+			</SettingsFrame>
 			{avatarModalOpen && (
 				<AvatarEditModal
 					session={avatarSession}
@@ -723,6 +751,280 @@ export function SettingsPage({
 				/>
 			)}
 		</>
+	);
+}
+
+function DesktopUpdateSettings() {
+	const api = useDesktopDownloads()?.api.updatePreferences;
+	const { t } = useI18n();
+	const [value, setValue] = useState<DesktopUpdatePreferences>();
+	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState(false);
+	useEffect(() => {
+		let active = true;
+		void api?.snapshot().then(
+			(snapshot) => {
+				if (active) setValue(snapshot);
+			},
+			() => {
+				if (active) setFailed(true);
+			},
+		);
+		return () => {
+			active = false;
+		};
+	}, [api]);
+	useEffect(() => {
+		if (!api || !value?.canInstall) return;
+		let active = true;
+		const interval = window.setInterval(() => {
+			void api.snapshot().then(
+				(snapshot) => {
+					if (active) setValue(snapshot);
+				},
+				() => {
+					if (active) setFailed(true);
+				},
+			);
+		}, 750);
+		return () => {
+			active = false;
+			window.clearInterval(interval);
+		};
+	}, [api, value?.canInstall]);
+	if (!api) return null;
+	const update = async (
+		next: Pick<DesktopUpdatePreferences, "channel" | "startup">,
+	) => {
+		if (busy) return;
+		setBusy(true);
+		setFailed(false);
+		try {
+			setValue(await api.configure(next));
+		} catch {
+			setFailed(true);
+		} finally {
+			setBusy(false);
+		}
+	};
+	const run = async (action: "check" | "download" | "cancel" | "apply") => {
+		const invoke = api[action];
+		if (!invoke) return;
+		setFailed(false);
+		try {
+			setValue(await invoke());
+		} catch {
+			setFailed(true);
+		}
+	};
+	const status = value?.status;
+	return (
+		<>
+			{value && (
+				<>
+					<SettingsRow
+						label={t("desktopUpdateChannel")}
+						right={
+							<select
+								aria-label={t("desktopUpdateChannel")}
+								disabled={busy}
+								value={value.channel}
+								className="rounded-lg border border-white/10 bg-neutral-900 px-3 py-2 text-sm"
+								onChange={(event) =>
+									void update({
+										startup: value.startup,
+										channel: event.target.value === "preview" ? "preview" : "stable",
+									})
+								}
+							>
+								<option value="stable">{t("desktopUpdateStable")}</option>
+								<option value="preview">{t("desktopUpdatePreview")}</option>
+							</select>
+						}
+					/>
+					<SettingsRow
+						label={t("desktopUpdateStartup")}
+						right={
+							<Toggle
+								label={t("desktopUpdateStartup")}
+								checked={value.startup}
+								disabled={busy}
+								onChange={(startup) => void update({ channel: value.channel, startup })}
+							/>
+						}
+					/>
+					{!value.canInstall && (
+						<p className="px-4 py-2 text-xs text-white/60">
+							{t("desktopVerifiedUpdatesUnavailable")}
+						</p>
+					)}
+					{value.canInstall && (
+						<div className="space-y-3 px-4 py-3 text-sm">
+							{value.available && (
+								<p aria-live="polite">
+									{t("desktopUpdateAvailable")} {value.available} ·{" "}
+									<a
+										className="underline"
+										target="_blank"
+										rel="noreferrer"
+										href={`https://zenstream.dev/download/desktop/#v${encodeURIComponent(value.available)}`}
+									>
+										{t("desktopUpdateNotes")}
+									</a>
+								</p>
+							)}
+							{status === "current" && (
+								<p role="status">{t("desktopUpdateCurrent")}</p>
+							)}
+							{status === "checking" && (
+								<p role="status">{t("desktopUpdateChecking")}</p>
+							)}
+							{status === "installing" && (
+								<p role="status">{t("desktopUpdateInstalling")}</p>
+							)}
+							{status?.endsWith("-failed") && (
+								<p role="alert">
+									{t(
+										value.error === "space"
+											? "desktopUpdateSpace"
+											: "desktopUpdateFailed",
+									)}
+								</p>
+							)}
+							{status === "downloading" && (
+								<progress
+									className="block w-full"
+									aria-label={t("desktopUpdateDownload")}
+									value={value.total ? (value.received ?? 0) : undefined}
+									max={value.total ?? undefined}
+								/>
+							)}
+							<div className="flex flex-wrap gap-3">
+								{[
+									"idle",
+									"available",
+									"check-failed",
+									"install-failed",
+									"current",
+								].includes(status ?? "idle") && (
+									<button type="button" onClick={() => void run("check")}>
+										{t("desktopCheckUpdate")}
+									</button>
+								)}
+								{value.available &&
+									["available", "download-failed", "install-failed"].includes(
+										status ?? "",
+									) && (
+										<button type="button" onClick={() => void run("download")}>
+											{t("desktopUpdateDownload")}
+										</button>
+									)}
+								{status === "downloading" && (
+									<button type="button" onClick={() => void run("cancel")}>
+										{t("desktopUpdateCancel")}
+									</button>
+								)}
+								{status === "ready" && (
+									<button type="button" onClick={() => void run("apply")}>
+										{t("desktopUpdateInstall")}
+									</button>
+								)}
+							</div>
+						</div>
+					)}
+				</>
+			)}
+			{failed && (
+				<p role="alert" className="px-4 py-2 text-xs text-red-300">
+					{t("desktopError")}
+				</p>
+			)}
+		</>
+	);
+}
+
+function DesktopOptions() {
+	const { t } = useI18n();
+	const preferences = useDesktopDownloads()?.api.preferences;
+	const [prefs, setPrefs] = useState<DesktopPreferences>();
+	const [id, setId] = useState("");
+	const [error, setError] = useState(false);
+	const [busy, setBusy] = useState(false);
+	useEffect(() => {
+		if (!preferences) return;
+		void preferences()
+			.then((p) => {
+				setPrefs(p);
+				setId(p.discordId);
+			})
+			.catch(() => setError(true));
+	}, [preferences]);
+	async function save(patch: Partial<DesktopPreferences>) {
+		if (!preferences) return;
+		setBusy(true);
+		setError(false);
+		try {
+			setPrefs(await preferences(patch));
+		} catch {
+			setError(true);
+		} finally {
+			setBusy(false);
+		}
+	}
+	const valid = /^\d{17,20}$/.test(id);
+	return (
+		<SettingsSection title={t("desktopOptions")}>
+			{prefs && (
+				<>
+					<SettingsRow
+						label={t("desktopBackground")}
+						sub={t("desktopBackgroundHint")}
+						right={
+							<Toggle
+								label={t("desktopBackground")}
+								checked={prefs.background}
+								disabled={busy}
+								onChange={(background) => void save({ background })}
+							/>
+						}
+					/>
+					<SettingsRow
+						label={t("desktopDiscordId")}
+						right={
+							<input
+								className="w-52 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-violet-300"
+								aria-label={t("desktopDiscordId")}
+								placeholder="123456789012345678"
+								value={id}
+								disabled={prefs.discord || busy}
+								inputMode="numeric"
+								maxLength={20}
+								aria-invalid={!!id && !valid}
+								onChange={(e) => setId(e.target.value.replace(/\D/g, ""))}
+							/>
+						}
+					/>
+					<SettingsRow
+						label="Discord Rich Presence"
+						sub={t("desktopPresenceHint")}
+						border={false}
+						right={
+							<Toggle
+								label="Discord Rich Presence"
+								checked={prefs.discord}
+								disabled={busy || !valid}
+								onChange={(discord) => void save({ discord, discordId: id })}
+							/>
+						}
+					/>
+				</>
+			)}
+			{error && (
+				<p className="p-4 text-sm text-red-300" role="alert">
+					{t("desktopError")}
+				</p>
+			)}
+		</SettingsSection>
 	);
 }
 
@@ -879,16 +1181,20 @@ function SettingsIndex({
 	displayName,
 	userId,
 	avatarVersion,
+	appearanceTitle,
 	onOpenSection,
 	onLogout,
 }: {
 	displayName: string;
 	userId: string;
 	avatarVersion?: string | null;
+	appearanceTitle: string;
 	onOpenSection: (section: Exclude<SettingsSectionName, "root">) => void;
 	onLogout: () => void;
 }) {
 	const { t } = useI18n();
+	const desktop = useDesktopDownloads()?.api;
+	const router = useRouter();
 
 	return (
 		<div className="space-y-4">
@@ -908,9 +1214,21 @@ function SettingsIndex({
 					}
 					onClick={() => onOpenSection("account")}
 				/>
+				{desktop && (
+					<SettingsMenuItem
+						label={t("downloads")}
+						onClick={() => router.push(downloadSettingsHref)}
+					/>
+				)}
+				{desktop?.preferences && (
+					<SettingsMenuItem
+						label={t("desktopOptions")}
+						onClick={() => onOpenSection("desktop")}
+					/>
+				)}
 				<SettingsMenuItem label={t("home")} onClick={() => onOpenSection("home")} />
 				<SettingsMenuItem
-					label={t("appearance")}
+					label={appearanceTitle}
 					onClick={() => onOpenSection("appearance")}
 				/>
 				<SettingsMenuItem
@@ -1006,6 +1324,72 @@ function SettingsRow({
 		</button>
 	) : (
 		<div className={className}>{content}</div>
+	);
+}
+
+function DesktopAppScalingRow({ scaling }: { scaling: DesktopAppScaling }) {
+	const { t, locale } = useI18n();
+	const [snapshot, setSnapshot] = useState<DesktopAppScaleSnapshot>();
+	const [error, setError] = useState<
+		"appScalingLoadFailed" | "appScalingSaveFailed"
+	>();
+
+	useEffect(() => {
+		let active = true;
+		let updated = false;
+		const unsubscribe = scaling.onChange((next) => {
+			updated = true;
+			setSnapshot(next);
+			setError(undefined);
+		});
+		void scaling.get().then(
+			(next) => {
+				if (active && !updated) setSnapshot(next);
+			},
+			() => {
+				if (active && !updated) setError("appScalingLoadFailed");
+			},
+		);
+		return () => {
+			active = false;
+			unsubscribe();
+		};
+	}, [scaling]);
+
+	const format = new Intl.NumberFormat(locale, { style: "percent" });
+	return (
+		<>
+			<SettingsRow
+				label={t("appScaling")}
+				border={false}
+				right={
+					snapshot && (
+						<SettingsSelect
+							label={t("appScaling")}
+							value={String(snapshot.percentage)}
+							options={snapshot.options.map((percentage) => [
+								String(percentage),
+								format.format(percentage / 100),
+							])}
+							onChange={(value) => {
+								setError(undefined);
+								void scaling
+									.set(Number(value))
+									.catch(() => setError("appScalingSaveFailed"));
+							}}
+						/>
+					)
+				}
+			/>
+			{error && (
+				<p
+					role="alert"
+					className="border-t border-white/5 px-4 py-3 text-xs text-red-300"
+				>
+					{t(error)}
+				</p>
+			)}
+		</>
 	);
 }
 
@@ -1456,4 +1840,215 @@ function hexToRgba(hex: string, opacity: number) {
 	const green = Number.parseInt(value.slice(2, 4), 16);
 	const blue = Number.parseInt(value.slice(4, 6), 16);
 	return `rgba(${red}, ${green}, ${blue}, ${opacity / 100})`;
+}
+
+function SettingsContent({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="space-y-7 px-4 py-6 sm:px-6 sm:py-8 md:px-14">{children}</div>
+	);
+}
+function SettingsFrame({
+	title,
+	goBack,
+	children,
+}: {
+	title: string;
+	goBack: () => void;
+	children: React.ReactNode;
+}) {
+	const { t } = useI18n();
+	return (
+		<main className="min-h-screen bg-background pb-12 text-foreground">
+			<header className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/5 bg-[var(--c-nav-from)] px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] backdrop-blur-xl sm:gap-4 sm:px-6 md:px-14 md:py-4">
+				<button
+					type="button"
+					onClick={goBack}
+					aria-label={t("back")}
+					className="flex h-8 w-8 items-center justify-center rounded-full text-white/40 transition hover:bg-white/8 hover:text-white"
+				>
+					<ChevronLeft className="h-4 w-4 icon-muted" />
+				</button>
+				<h1 className="text-lg font-bold tracking-tight text-white">{title}</h1>
+			</header>
+
+			{children}
+		</main>
+	);
+}
+
+export function DownloadSettingsPage() {
+	const desktop = useDesktopDownloads();
+	const router = useRouter();
+	const { t, locale } = useI18n();
+	const [stopping, setStopping] = useState<string | null>(null);
+	const snapshot = desktop?.snapshot;
+	if (!desktop || !snapshot)
+		return <div className="min-h-screen bg-background" />;
+	const { api, notify } = desktop;
+	const { storage, followedSeries = [] } = snapshot;
+	const total =
+		storage?.usedBytes ??
+		snapshot.entries.reduce(
+			(sum, e) => sum + (e.status === "saved" ? e.total : e.received),
+			0,
+		);
+	function change(result?: Promise<void>) {
+		void result?.catch(() => notify("desktopError", true));
+	}
+	function onQuality(value: DownloadQuality) {
+		void api
+			.settings(value)
+			.catch(() => notify("downloadSaveQualityFailed", true));
+	}
+	async function onStopSeries(id: string) {
+		try {
+			await api.followSeries(id, false);
+			notify("downloadSeriesStopped");
+		} catch {
+			notify("downloadUpdateFailed", true);
+		}
+	}
+	const action =
+		"inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-sm font-medium text-white/75 transition hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-violet-300/60";
+
+	return (
+		<SettingsFrame
+			title={t("downloads")}
+			goBack={() =>
+				window.history.length > 1 ? router.back() : router.replace("/downloads")
+			}
+		>
+			<SettingsContent>
+				<SettingsSection title={t("downloadSettings")}>
+					<SettingsRow
+						label={t("downloadDefaultQuality")}
+						sub={t("downloadDefaultQualityHint")}
+						border={false}
+						right={
+							<Dropdown
+								aria-label={t("downloadDefaultQuality")}
+								value={snapshot.quality}
+								onChange={(value) => onQuality(value as DownloadQuality)}
+								options={[
+									{ value: "original", label: t("downloadOriginal") },
+									{ value: "video-1080p", label: "1080p" },
+									{ value: "video-720p", label: "720p" },
+								]}
+								className="w-36"
+							/>
+						}
+					/>
+				</SettingsSection>
+				<SettingsSection title={t("downloadStorage")}>
+					<SettingsRow
+						label={t("downloadStorageHint")}
+						border={!!storage}
+						right={<strong className="text-sm">{size(total, locale)}</strong>}
+					/>
+					{storage && (
+						<>
+							<SettingsRow
+								label={t("downloadFolder")}
+								sub={t("downloadFolderHint")}
+								right={
+									<button
+										className={action}
+										disabled={storage.moving}
+										aria-busy={storage.moving}
+										onClick={() => change(api.folder?.(locale))}
+									>
+										{t(storage.moving ? "downloadMoving" : "downloadChoose")}
+									</button>
+								}
+							/>
+							<div className="border-b border-white/5 px-4 py-3 text-xs text-white/50">
+								<p className="break-all">{storage.folder}</p>
+								{storage.freeBytes !== null && (
+									<p className="mt-1">
+										{t("downloadFree")} · {size(storage.freeBytes, locale)}
+									</p>
+								)}
+							</div>
+							<SettingsRow
+								label={t("downloadLimit")}
+								border={false}
+								right={
+									<Dropdown
+										aria-label={t("downloadLimit")}
+										value={String(storage.limitBytes)}
+										options={[0, 5, 10, 25, 50, 100, 250, 500, 1000].map((n) => ({
+											value: String(n * 1e9),
+											label: n ? size(n * 1e9, locale) : t("downloadUnlimited"),
+										}))}
+										onChange={(value) =>
+											change(api.storage?.({ limitBytes: Number(value) }))
+										}
+									/>
+								}
+							/>
+						</>
+					)}
+				</SettingsSection>
+				{storage && (
+					<SettingsSection title={t("downloadSmart")}>
+						<SettingsRow
+							label={t("downloadFuture")}
+							right={
+								<Toggle
+									label={t("downloadFuture")}
+									checked={storage.autoDownload}
+									onChange={(autoDownload) => change(api.storage?.({ autoDownload }))}
+								/>
+							}
+						/>
+						<SettingsRow
+							label={t("downloadAhead")}
+							sub={t("downloadAheadHint")}
+							border={false}
+							right={
+								<Dropdown
+									aria-label={t("downloadAhead")}
+									value={String(storage.ahead)}
+									options={[0, 1, 3, 5, 10, 20].map((n) => ({
+										value: String(n),
+										label: n ? String(n) : t("all"),
+									}))}
+									onChange={(value) => change(api.storage?.({ ahead: Number(value) }))}
+								/>
+							}
+						/>
+					</SettingsSection>
+				)}
+				{followedSeries.length > 0 && (
+					<section aria-labelledby="download-followed-series" className="space-y-3">
+						<h2 id="download-followed-series" className="font-medium">
+							{t("downloadFollowedSeries")}
+						</h2>
+						<ul className="divide-y divide-white/10 rounded-xl border border-white/10 bg-white/[0.035]">
+							{followedSeries.map(({ id, title }) => (
+								<li
+									key={id}
+									className="flex flex-wrap items-center justify-between gap-3 p-4"
+								>
+									<span className="text-sm">{title}</span>
+									<button
+										type="button"
+										aria-label={t("downloadStopSeriesFor", { title })}
+										disabled={stopping !== null}
+										className={action + " disabled:opacity-50"}
+										onClick={() => {
+											setStopping(id);
+											void onStopSeries(id).finally(() => setStopping(null));
+										}}
+									>
+										{t(stopping === id ? "loading" : "downloadStopSeries")}
+									</button>
+								</li>
+							))}
+						</ul>
+					</section>
+				)}
+			</SettingsContent>
+		</SettingsFrame>
+	);
 }

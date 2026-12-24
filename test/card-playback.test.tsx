@@ -15,6 +15,10 @@ import * as api from "@/lib/media-api";
 import type { AudioAlbumData, MediaItem, PlaybackInfo } from "@/lib/media-api";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
+const desktop = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/components/desktop/downloads-provider", () => ({
+	useDesktopDownloads: () => (desktop.enabled ? {} : null),
+}));
 const sync = vi.hoisted(() => ({
 	active: null as { id: string } | null,
 	canControl: true,
@@ -67,6 +71,7 @@ const albumData = {
 
 beforeEach(() => {
 	router.push.mockClear();
+	desktop.enabled = false;
 	sync.active = null;
 	sync.command.mockReset();
 	Object.defineProperties(HTMLDialogElement.prototype, {
@@ -246,6 +251,25 @@ it("shows the video player loading before the episode lookup and until navigatio
 	expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 	view.rerender(videoCard(series));
 	expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
+});
+
+it("lets desktop users cancel playback without covering the browse screen", async () => {
+	desktop.enabled = true;
+	const response = Promise.withResolvers<MediaItem[]>();
+	vi.spyOn(api, "getSeriesEpisodes").mockReturnValue(response.promise);
+	render(videoCard(series));
+	clickPlay(series);
+
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+	expect(
+		screen.getByRole("button", { name: "Play " + series.Name }),
+	).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	await act(async () => response.resolve([episode]));
+
+	expect(screen.queryByRole("status")).toBeNull();
+	expect(router.push).not.toHaveBeenCalled();
 });
 
 it("keeps feedback visible while a SyncPlay movie command is in flight", async () => {

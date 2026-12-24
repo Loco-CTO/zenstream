@@ -44,4 +44,6 @@ curl --silent --show-error --dump-header "$RUNNER_TEMP/zenstream-runtime-headers
 grep -Fq "orchestratorUrl: \"$orchestrator_url\"" "$RUNNER_TEMP/zenstream-runtime-config.js"
 grep -Fqi "Cache-Control: no-store" "$RUNNER_TEMP/zenstream-runtime-headers.txt"
 
+bash "$(dirname "$0")/check-deployment-privacy.sh" http://127.0.0.1:9086
+
 echo "Container page, exact runtime Orchestrator URL, and origin-scoped CSP passed for ${ARCH:-local}."

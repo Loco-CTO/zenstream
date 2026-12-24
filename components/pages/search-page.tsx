@@ -22,6 +22,7 @@ import {
 import { releaseYear, runtimeLabel } from "@/lib/media";
 import { useI18n, type Locale, type TranslationKey } from "@/lib/i18n";
 import type { AuthSession } from "@/lib/session";
+import { getPageScrollPane } from "@/lib/page-scroll";
 
 const SEARCH_PAGE_SIZE = 20;
 const SEARCH_RESULT_ROW_HEIGHT = 112;
@@ -49,24 +50,50 @@ const FILTER_LABEL_KEYS: Record<SearchFilter, TranslationKey> = {
 export function SearchPage({
 	session,
 	query,
-	initialFilter,
+	filter,
 }: {
 	session: AuthSession;
 	query: string;
-	initialFilter?: string | null;
+	filter?: string | null;
+}) {
+	const activeFilter = FILTER_ORDER.find((value) => value === filter) ?? "all";
+	useEffect(() => {
+		if (filter == null || activeFilter !== "all") return;
+		const url = new URL(window.location.href);
+		if (url.pathname !== "/search" || url.searchParams.get("type") !== filter)
+			return;
+		url.searchParams.delete("type");
+		window.history.replaceState(null, "", url);
+	}, [activeFilter, filter]);
+
+	return (
+		<SearchResults
+			key={activeFilter}
+			session={session}
+			query={query}
+			activeFilter={activeFilter}
+		/>
+	);
+}
+
+function SearchResults({
+	session,
+	query,
+	activeFilter,
+}: {
+	session: AuthSession;
+	query: string;
+	activeFilter: SearchFilter;
 }) {
 	const { locale, t } = useI18n();
 	const { start } = useProgress();
-	const [selectedFilter, setSelectedFilter] = useState<SearchFilter>(
-		() => FILTER_ORDER.find((filter) => filter === initialFilter) ?? "all",
-	);
 	const selectFilter = (filter: SearchFilter) => {
-		setSelectedFilter(filter);
+		if (filter === activeFilter) return;
 		const url = new URL(window.location.href);
 		if (url.pathname !== "/search") return;
 		if (filter === "all") url.searchParams.delete("type");
 		else url.searchParams.set("type", filter);
-		window.history.replaceState(null, "", url);
+		window.history.pushState(null, "", url);
 	};
 	const [items, setItems] = useState<MediaItem[]>([]);
 	const [facets, setFacets] = useState<SearchFacets>(() => emptySearchFacets());
@@ -84,7 +111,7 @@ export function SearchPage({
 	const requestedPagesRef = useRef(new Set<number>());
 	const loadingMoreRef = useRef(false);
 	const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
-	const activeFilter = selectedFilter;
+
 	const requestKey = `${query}:${activeFilter}:${retryKey}`;
 	const loading = loadedKey !== requestKey;
 	const error = errorKey === requestKey;
@@ -217,7 +244,7 @@ export function SearchPage({
 			([entry]) => {
 				if (entry?.isIntersecting && !loadMoreError) void loadMore();
 			},
-			{ rootMargin: "0px 0px 640px" },
+			{ root: getPageScrollPane(), rootMargin: "0px 0px 640px" },
 		);
 		observer.observe(sentinel);
 		return () => observer.disconnect();
@@ -238,7 +265,7 @@ export function SearchPage({
 		? items.filter((item) => item.Id !== featured.item.Id)
 		: items;
 	const filterOptions = FILTER_ORDER.filter(
-		(filter) => filter === "all" || facets[filter] > 0,
+		(filter) => filter === "all" || filter === activeFilter || facets[filter] > 0,
 	);
 	const showLoadingMore = loadingMore && loadedKey === requestKey;
 	const title = query ? `${t("searchResults")} · ${query}` : t("search");
@@ -349,20 +376,24 @@ function VirtualSearchResults({
 	}));
 
 	useEffect(() => {
+		const pane = getPageScrollPane();
+		const scrollTarget = pane ?? window;
 		const update = () => {
-			const element = containerRef.current;
-			const rect = element?.getBoundingClientRect();
+			const rect = containerRef.current?.getBoundingClientRect();
+			const scrollY = pane?.scrollTop ?? window.scrollY;
 			setViewport({
-				scrollY: window.scrollY,
-				top: rect ? rect.top + window.scrollY : 0,
-				height: window.innerHeight || 768,
+				scrollY,
+				top: rect
+					? rect.top - (pane?.getBoundingClientRect().top ?? 0) + scrollY
+					: 0,
+				height: (pane?.clientHeight ?? window.innerHeight) || 768,
 			});
 		};
 		update();
-		window.addEventListener("scroll", update, { passive: true });
+		scrollTarget.addEventListener("scroll", update, { passive: true });
 		window.addEventListener("resize", update);
 		return () => {
-			window.removeEventListener("scroll", update);
+			scrollTarget.removeEventListener("scroll", update);
 			window.removeEventListener("resize", update);
 		};
 	}, [items.length]);
@@ -577,6 +608,7 @@ function rowSecondary(item: MediaItem) {
 }
 
 function searchItemLabel(item: MediaItem, t: ReturnType<typeof useI18n>["t"]) {
+	if (item.Type === "Episode") return t("episodeLabel");
 	const filter = filterForItem(item);
 	return t(FILTER_LABEL_KEYS[filter]);
 }

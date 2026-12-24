@@ -1130,6 +1130,7 @@ function SyncplaySessionProvider({
 		socketHandlersRef.current = { adopt, setCurrent, t, toast };
 	}, [adopt, setCurrent, t, toast]);
 	useEffect(() => {
+		if (session.downloads) return;
 		let disposed = false;
 		let firstConnection = true;
 		let transportReady = false;
@@ -1318,7 +1319,14 @@ function SyncplaySessionProvider({
 			socket.disconnect();
 			if (socketRef.current === socket) socketRef.current = null;
 		};
-	}, [clock, currentParticipantId, presenceQueue, session.userId, socketOrigin]);
+	}, [
+		clock,
+		currentParticipantId,
+		presenceQueue,
+		session.userId,
+		session.downloads,
+		socketOrigin,
+	]);
 	const create = async () => {
 		if (activeRef.current || membershipActionRef.current) return;
 		membershipActionRef.current = true;

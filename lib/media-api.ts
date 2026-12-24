@@ -43,6 +43,8 @@ export interface ArtistCredit {
 }
 
 export interface MediaItem {
+	LocalArtwork?: string | null;
+	LocalBackdrop?: string | null;
 	Id: string;
 	Name: string;
 	Type?: string;
@@ -458,7 +460,12 @@ export function clearMediaClientCache(
 		if (options?.preserveHome && key.startsWith("home:")) return false;
 		if (!scope?.libraryId && !scope?.rootEntityId) return true;
 		if (/^(home|search|libraries|favorites):/.test(key)) return true;
-		if (scope.libraryId && key.startsWith("detail-header:")) return true;
+		if (key.startsWith("detail-header:")) {
+			const header = value as { rootEntityId?: string } | undefined;
+			if (!header || scope.libraryId || header.rootEntityId === scope.rootEntityId)
+				return true;
+		}
+		if (!value && key.startsWith("detail:")) return true;
 		if (scope.libraryId && key.includes(`:${scope.libraryId}:`)) return true;
 		if (
 			scope.rootEntityId &&
@@ -470,6 +477,7 @@ export function clearMediaClientCache(
 			value && typeof value === "object" && "item" in value
 				? (value as DetailData).item
 				: (value as MediaItem | undefined);
+		if (scope.rootEntityId && item?.SeriesId === scope.rootEntityId) return true;
 		if (scope.rootEntityId && value && typeof value === "object") {
 			const audioDetail = value as { album?: MediaItem; tracks?: MediaItem[] };
 			if (
@@ -528,6 +536,8 @@ export interface MediaPerson {
 }
 
 export interface DetailData {
+	playbackSourcePending?: boolean;
+	playbackSource?: MediaSource;
 	item: MediaItem;
 	backgroundItem?: MediaItem;
 	seasons: MediaItem[];
@@ -661,6 +671,7 @@ export async function getSearchPage(
 		signal?: AbortSignal;
 	} = {},
 ): Promise<SearchPage> {
+	if (session.downloads) return session.downloads.search(query, options);
 	const term = query.trim();
 	if (!term) {
 		return {
@@ -1193,6 +1204,7 @@ export function getFavoriteItems(
 		signal?: AbortSignal;
 	} = {},
 ) {
+	if (session.downloads) return Promise.resolve(session.downloads.favorites);
 	const params = new URLSearchParams({ pageSize: "100", view: "card" });
 	if (options.sortBy) params.set("sortBy", options.sortBy);
 	if (options.sortOrder) params.set("sortOrder", options.sortOrder);
@@ -1212,6 +1224,7 @@ export function getFavoriteItems(
 }
 
 export async function getLibraryViews(session: AuthSession) {
+	if (session.downloads) return session.downloads.views;
 	return cachedClientRequest(
 		`libraries:${resourceSessionKey(session)}`,
 		async (signal) => {
@@ -1266,6 +1279,52 @@ export async function getLibraryItems(
 		reuseLoadedPages?: boolean;
 	},
 ): Promise<LibraryPage> {
+	if (session.downloads) {
+		const rows = session.downloads.library(options.parentId);
+		const filtered = rows.filter(
+			(i) =>
+				(!options.favoritesOnly || i.UserData?.IsFavorite) &&
+				(!options.watchState ||
+					Boolean(i.UserData?.Played) === (options.watchState === "watched")) &&
+				(!options.yearFrom || (i.ProductionYear ?? 0) >= options.yearFrom) &&
+				(!options.yearTo || (i.ProductionYear ?? Infinity) <= options.yearTo) &&
+				(!options.artists?.length ||
+					i.Artists?.some((a) => options.artists?.includes(a))) &&
+				(!options.albumArtists?.length ||
+					options.albumArtists.includes(i.AlbumArtist ?? "")) &&
+				(!options.genres?.length ||
+					i.Genres?.some((g) => options.genres?.includes(g))) &&
+				(!options.albumTypes?.length ||
+					options.albumTypes.includes(i.AlbumType ?? "")) &&
+				(!options.officialRatings?.length ||
+					options.officialRatings.includes(i.OfficialRating ?? "")),
+		);
+		const rank = (i: MediaItem) =>
+			options.sortBy === "rating"
+				? (i.CommunityRating ?? 0)
+				: options.sortBy === "runtime"
+					? (i.RunTimeTicks ?? 0)
+					: (i.ProductionYear ?? 0);
+		if (options.sortBy === "title")
+			filtered.sort((a, b) => a.Name.localeCompare(b.Name));
+		else if (!["added", "lastAdded"].includes(options.sortBy))
+			filtered.sort((a, b) => rank(a) - rank(b));
+		if (options.sortOrder === "Descending") filtered.reverse();
+		return {
+			items: filtered.slice(
+				options.startIndex,
+				options.startIndex + (options.limit ?? 40),
+			),
+			totalRecordCount: filtered.length,
+			filterOptions: {
+				genres: [],
+				officialRatings: [],
+				artists: [...new Set(rows.flatMap((i) => i.Artists ?? []))],
+				albumArtists: [...new Set(rows.flatMap((i) => i.AlbumArtist ?? []))],
+				albumTypes: [],
+			},
+		};
+	}
 	const limit = options.limit ?? 40;
 	const params = new URLSearchParams({
 		page: String(Math.floor(options.startIndex / limit) + 1),
@@ -1358,6 +1417,11 @@ export async function fetchAudioAlbumData(
 	albumId: string,
 	requestSignal?: AbortSignal,
 ): Promise<AudioAlbumData> {
+	if (session.downloads) {
+		const data = session.downloads.album(albumId);
+		if (data) return data;
+		throw new Error("Unavailable offline");
+	}
 	return cachedClientRequest(
 		`audio-album:${resourceSessionKey(session)}:${albumId}`,
 		async (signal) => {
@@ -1389,6 +1453,11 @@ export async function fetchArtistData(
 	artistId: string,
 	requestSignal?: AbortSignal,
 ): Promise<ArtistData> {
+	if (session.downloads) {
+		const data = session.downloads.artist(artistId);
+		if (data) return data;
+		throw new Error("Unavailable offline");
+	}
 	return cachedClientRequest(
 		`audio-artist:${resourceSessionKey(session)}:${artistId}`,
 		async (signal) => {
@@ -1426,6 +1495,7 @@ export async function fetchArtistTracks(
 	artistId: string,
 	requestSignal?: AbortSignal,
 ): Promise<MediaItem[]> {
+	if (session.downloads) return session.downloads.artist(artistId)?.tracks ?? [];
 	return cachedClientRequest(
 		`audio-artist-tracks:${session.userId}:${artistId}`,
 		async (signal) => {
@@ -1441,25 +1511,71 @@ export async function fetchArtistTracks(
 	);
 }
 
+type DetailHeader = {
+	item: CatalogItem;
+	playbackSourcePending?: boolean;
+	playbackSource?: Parameters<typeof mediaSourceFromPayload>[0];
+	backgroundItem?: CatalogItem | null;
+	seasons: CatalogItem[];
+};
+
+function requestDetailHeader(
+	session: AuthSession,
+	itemId: string,
+	signal: AbortSignal,
+	seasonId?: string,
+) {
+	const params = new URLSearchParams({ section: "header" });
+	if (seasonId) params.set("seasonId", seasonId);
+	return catalogRequest<DetailHeader>(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/detail?${params}`,
+		{ signal },
+	);
+}
+
+export async function waitForStoredDetailTracks(
+	session: AuthSession,
+	itemId: string,
+	signal: AbortSignal,
+) {
+	// Give a scan or playback job time to store its result. Supervising a
+	// detail page never starts a probe of its own.
+	for (const delay of [1500, 3500, 8000]) {
+		await new Promise<void>((resolve, reject) => {
+			signal.throwIfAborted();
+			const timer = setTimeout(() => {
+				signal.removeEventListener("abort", abort);
+				resolve();
+			}, delay);
+			function abort() {
+				clearTimeout(timer);
+				reject(signal.reason);
+			}
+			signal.addEventListener("abort", abort, { once: true });
+		});
+		const header = await requestDetailHeader(session, itemId, signal);
+		if (header.playbackSource?.id && Array.isArray(header.playbackSource.streams))
+			return mediaSourceFromPayload(header.playbackSource, itemId);
+		if (header.playbackSourcePending !== true) break;
+	}
+	return undefined;
+}
+
 function getDetailHeader(
 	session: AuthSession,
 	itemId: string,
 	seasonId?: string,
 	requestSignal?: AbortSignal,
 ) {
-	const params = new URLSearchParams({ section: "header" });
-	if (seasonId) params.set("seasonId", seasonId);
 	return cachedClientRequest(
 		`detail-header:${resourceSessionKey(session)}:${itemId}:${seasonId ?? ""}`,
 		(signal) =>
-			catalogRequest<{
-				item: CatalogItem;
-				backgroundItem?: CatalogItem | null;
-				seasons: CatalogItem[];
-			}>(
+			requestDetailHeader(
 				session,
-				`/api/catalog/items/${encodeURIComponent(itemId)}/detail?${params}`,
-				{ signal: combinedSignal(requestSignal, signal) },
+				itemId,
+				combinedSignal(requestSignal, signal),
+				seasonId,
 			),
 		DETAIL_CACHE_TTL_MS,
 		!requestSignal,
@@ -1482,6 +1598,11 @@ export async function fetchDetailData(
 	requestSignal?: AbortSignal,
 	onSection?: (section: Partial<DetailData>) => void,
 ): Promise<DetailData> {
+	if (session.downloads) {
+		const data = session.downloads.detail(itemId, requestedSeasonId);
+		if (data) return data;
+		throw new Error("Unavailable offline");
+	}
 	const data = await cachedClientRequest(
 		`detail:${resourceSessionKey(session)}:${itemId}:${requestedSeasonId ?? ""}`,
 		async (signal) => {
@@ -1495,7 +1616,12 @@ export async function fetchDetailData(
 				);
 				routeSignal.throwIfAborted();
 				const initial: DetailData = {
+					playbackSourcePending: header.playbackSourcePending,
 					item: toMediaItem(header.item),
+					playbackSource:
+						header.playbackSource?.id && Array.isArray(header.playbackSource.streams)
+							? mediaSourceFromPayload(header.playbackSource, itemId)
+							: undefined,
 					backgroundItem: header.backgroundItem
 						? toMediaItem(header.backgroundItem)
 						: undefined,
@@ -1653,6 +1779,11 @@ export function getInitialSeason(
 }
 
 export async function getItem(session: AuthSession, itemId: string) {
+	if (session.downloads) {
+		const item = session.downloads.nodes.get(itemId);
+		if (item) return item;
+		throw new Error("Unavailable offline");
+	}
 	return cachedClientRequest(
 		`item:${session.userId}:${itemId}`,
 		async () =>
@@ -2542,6 +2673,7 @@ async function getChildren(
 	parent: MediaItem,
 	view: "card" | "full" = "card",
 ) {
+	if (session.downloads) return session.downloads.child(parent.Id);
 	if (!parent.LibraryId) return [];
 	const pageSize = 100;
 	const items: CatalogItem[] = [];
@@ -2752,6 +2884,10 @@ function imageData(
 	width: number,
 	height: number,
 ) {
+	const local =
+		imageType === "Backdrop" ? item.LocalBackdrop : item.LocalArtwork;
+	if (imageType !== "Logo" && local?.startsWith("zenstream-local://downloads/"))
+		return { src: local, width, height, blurHash: undefined };
 	const tag =
 		imageType === "Backdrop"
 			? item.BackdropImageTags?.[0]

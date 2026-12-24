@@ -2,7 +2,7 @@
 
 ## Scope and ownership
 
-The web application is the browser client for ZenStream. It owns page rendering, browser navigation, and browser-local presentation preferences. The Orchestrator owns catalog and account data, authorization, persistence, image delivery, and playback negotiation. The Android client is implemented in a separate repository.
+The web application is the browser client for ZenStream. It owns page rendering, browser navigation, and browser-local presentation preferences. The Orchestrator owns catalog and account data, authorization, persistence, image delivery, and playback negotiation. The [Desktop host](https://github.com/Loco-CTO/zenstream-desktop) bundles this interface and player with Electron. The host provides native Windows controls, local storage and offline playback through its preload bridge. Android has a separate native client.
 
 ## Application flow
 

@@ -2,7 +2,18 @@
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { PosterCard } from "@/components/home/media-card";
-import type { DetailData } from "@/lib/media-api";
+import {
+	fetchAudioAlbumData,
+	fetchArtistTracks,
+	fetchDetailData,
+	getEpisodes,
+	type DetailData,
+	type MediaItem,
+} from "@/lib/media-api";
+import {
+	useDetailDownload,
+	canDownloadItem,
+} from "@/components/desktop/detail-download";
 import type { AuthSession } from "@/lib/session";
 import { ExpandableDescription } from "@/components/ui/expandable-description";
 import { useCopyShareAction } from "@/components/ui/copy-share-link-button";
@@ -20,6 +31,38 @@ export function CollectionPage({
 	const share = useCopyShareAction();
 	const router = useRouter();
 	const items = initialData.collectionItems ?? [];
+	const download = useDetailDownload({
+		label: "downloadCollectionAction",
+		load: async () => {
+			const seen = new Set([initialData.item.Id]);
+			const playable: MediaItem[] = [];
+			async function add(entries: MediaItem[]) {
+				for (const entry of entries) {
+					if (seen.has(entry.Id)) continue;
+					seen.add(entry.Id);
+					if (canDownloadItem(entry)) {
+						playable.push(entry);
+					} else if (entry.Type === "MusicAlbum") {
+						await add((await fetchAudioAlbumData(session, entry.Id)).tracks);
+					} else if (entry.Type === "MusicArtist") {
+						await add(await fetchArtistTracks(session, entry.Id));
+					} else if (entry.Type === "BoxSet" || entry.Type === "Series") {
+						const detail = await fetchDetailData(session, entry.Id);
+						if (entry.Type === "BoxSet") await add(detail.collectionItems ?? []);
+						else {
+							for (const season of detail.seasons) {
+								await add(await getEpisodes(session, entry.Id, season.Id));
+							}
+						}
+					} else if (entry.Type === "Season") {
+						await add(await getEpisodes(session, entry.SeriesId ?? "", entry.Id));
+					}
+				}
+			}
+			await add(items);
+			return playable;
+		},
+	});
 
 	function goBack() {
 		if (window.history.length > 1) {
@@ -56,7 +99,7 @@ export function CollectionPage({
 					)}
 				</div>
 				<div className="mt-3 flex items-center gap-2">
-					<DetailActionsMenu actions={[share]} />
+					<DetailActionsMenu actions={[download.action, share]} />
 				</div>
 			</header>
 			{items.length === 0 ? (

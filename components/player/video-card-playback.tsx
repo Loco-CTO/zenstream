@@ -12,6 +12,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 
 type StartPlayback = (signal: AbortSignal) => Promise<boolean>;
+type LaunchStatus = "loading" | "navigating" | "failed";
 const VideoCardPlaybackContext = createContext<
 	((start: StartPlayback) => Promise<void>) | null
 >(null);
@@ -30,7 +31,7 @@ export function VideoCardPlaybackProvider({
 	const request = useRef<AbortController | null>(null);
 	const [pending, setPending] = useState<{
 		pathname: string;
-		status: "loading" | "navigating" | "failed";
+		status: LaunchStatus;
 	} | null>(null);
 	if (pending && pending.pathname !== pathname) setPending(null);
 
@@ -86,7 +87,7 @@ function VideoCardPlaybackNotice({
 	status,
 	onClose,
 }: {
-	status: "loading" | "navigating" | "failed";
+	status: LaunchStatus;
 	onClose: () => void;
 }) {
 	const { t } = useI18n();

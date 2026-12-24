@@ -34,6 +34,7 @@ Reuse an existing component when it fits. Extend the shared component when a reu
 
 - Start with the page title and task context, then the main content and dominant action. Give supporting actions less visual weight and keep them near what they affect.
 - Match the nearest screen's content width, edge padding, spacing rhythm, card geometry, and alignment. Reuse its list or grid pattern instead of wrapping every item in a new card.
+- In the desktop app, the inset browsing pane owns scrolling. Align fixed media controls and overlays with that pane beneath the title bar. Window and player fullscreen use the full viewport.
 - Show information needed to decide or act now. Put long descriptions, infrequent settings, and diagnostic detail behind clearly labeled disclosure. Keep critical status and consequences visible.
 - Use one label for one concept across pages. Prefer specific actions such as "Save changes" or "Remove from playlist" over vague labels such as "Apply" when the outcome would be unclear.
 - Avoid repeated headings, decorative badges, duplicate summaries, and explanatory paragraphs that merely restate the controls. Minimal presentation must still explain an unavailable action or a failed operation.
@@ -86,3 +87,5 @@ A code build alone does not establish visual or navigation acceptance. If a rele
 - [W3C: Web Content Accessibility Guidelines 2.2](https://www.w3.org/TR/WCAG22/)
 - [W3C: target size minimum](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
 - [W3C: modal dialog interaction](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+
+The Desktop title bar and native controls are enabled by the Electron bridge. Keep shared navigation and playback controls usable without that bridge. Test the browser without Electron and Desktop with the same Web revision.

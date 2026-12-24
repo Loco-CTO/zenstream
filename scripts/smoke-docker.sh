@@ -31,6 +31,7 @@ deadline=$((SECONDS + 120))
 while (( SECONDS < deadline )); do
   if response="$(curl --silent --show-error --connect-timeout 2 --max-time 4 --output /dev/null --write-out '%{http_code}' "$url" 2>/dev/null)" \
     && [[ "$response" =~ ^2[0-9][0-9]$ ]]; then
+    bash "$(dirname "$0")/check-deployment-privacy.sh" "${url%/}"
     echo "Web production container served / with HTTP $response."
     exit 0
   fi

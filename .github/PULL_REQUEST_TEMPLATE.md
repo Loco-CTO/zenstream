@@ -15,7 +15,8 @@ For UI changes, follow docs/ui-design.md and verify browser, keyboard, responsiv
 
 ## Compatibility and rollout
 
-<!-- Describe API, database, runtime, offline-data, or release-order impact.
+<!-- For shared UI and player changes, record browser and Desktop checks and link any companion host change.
+Describe API, database, runtime, offline-data, or release-order impact.
 Remove this section if it does not apply. -->
 
 ## Screenshots or recordings

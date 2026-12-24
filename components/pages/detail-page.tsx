@@ -10,7 +10,6 @@ import {
 	Heart,
 	Play,
 	Search,
-	Share2,
 	Star,
 } from "lucide-react";
 import {
@@ -49,7 +48,6 @@ import {
 	type DownloadSelection,
 } from "@/components/desktop/detail-download";
 import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
-import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import { HorizontalScroller } from "@/components/ui/horizontal-scroller";
 import {
 	MEDIA_CARD_IMAGE_CLASS,
@@ -62,10 +60,8 @@ import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
 import { BlurHashImage } from "@/components/ui/blurhash-image";
 import { BazarrSubtitles } from "@/components/ui/bazarr-subtitles";
 import { ExpandableDescription } from "@/components/ui/expandable-description";
-import {
-	CopyShareLinkButton,
-	copyCurrentShareLink,
-} from "@/components/ui/copy-share-link-button";
+import { useCopyShareAction } from "@/components/ui/copy-share-link-button";
+import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import {
 	HoverPreviewVideo,
 	useHoverPreview,
@@ -140,6 +136,7 @@ function ItemDetail({
 	session: AuthSession;
 }) {
 	const { t, locale } = useI18n();
+	const share = useCopyShareAction();
 	const router = useRouter();
 	const { start } = useProgress();
 	const [item, setItem] = useLocalOverride(initialData.item);
@@ -169,7 +166,6 @@ function ItemDetail({
 	const { active, canControl, command } = useSyncplay();
 	const isEpisode = item.Type === "Episode";
 	const isSeries = item.Type === "Series";
-	const desktop = useDesktopDownloads();
 	const download = useDetailDownload(
 		isSeries
 			? {
@@ -456,14 +452,6 @@ function ItemDetail({
 								<Play className="h-4 w-4 fill-black text-black" />
 								{t("play")}
 							</PrimaryActionButton>
-							{!desktop && (
-								<ActionButton
-									active={Boolean(item.UserData?.Played)}
-									label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-									onClick={togglePlayed}
-									icon={<Check className="h-4 w-4" />}
-								/>
-							)}
 							<ActionButton
 								active={Boolean(item.UserData?.IsFavorite)}
 								label={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
@@ -486,31 +474,18 @@ function ItemDetail({
 									}
 								/>
 							)}
-							{desktop ? (
-								<DetailActionsMenu
-									actions={[
-										download.action,
-										{
-											id: "watched",
-											label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
-											icon: <Check />,
-											onSelect: () => void togglePlayed(),
-										},
-										{
-											id: "share",
-											label: t("copyShareLink"),
-											icon: <Share2 />,
-											onSelect: () =>
-												void copyCurrentShareLink().then(
-													() => desktop.notify("linkCopied"),
-													() => desktop.notify("copyLinkFailed", true),
-												),
-										},
-									]}
-								/>
-							) : (
-								<CopyShareLinkButton />
-							)}
+							<DetailActionsMenu
+								actions={[
+									download.action,
+									{
+										id: "watched",
+										label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
+										icon: <Check />,
+										onSelect: () => void togglePlayed(),
+									},
+									share,
+								]}
+							/>
 						</div>
 						{canFetchTrackDetails &&
 						(trackError ||
@@ -1025,7 +1000,6 @@ function ItemActionButtons({
 	downloadSelection?: DownloadSelection;
 }) {
 	const { t } = useI18n();
-	const desktop = useDesktopDownloads();
 	const download = useDetailDownload(downloadSelection);
 	const buttonClass =
 		"flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-white/[.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/50";
@@ -1034,21 +1008,6 @@ function ItemActionButtons({
 		"text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100";
 	return (
 		<div className="flex shrink-0 items-center gap-0.5">
-			{!desktop && (
-				<button
-					type="button"
-					aria-label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-					title={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-					className={`${buttonClass} ${item.UserData?.Played ? activeButtonClass : inactiveButtonClass}`}
-					onClick={(event) => {
-						event.preventDefault();
-						event.stopPropagation();
-						onToggle("Played");
-					}}
-				>
-					<Check className="h-4 w-4" />
-				</button>
-			)}
 			<button
 				type="button"
 				aria-label={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
@@ -1065,21 +1024,19 @@ function ItemActionButtons({
 					className={`h-4 w-4 ${item.UserData?.IsFavorite ? "fill-violet-300" : ""}`}
 				/>
 			</button>
-			{desktop && (
-				<DetailActionsMenu
-					compact
-					label={t("detailItemMoreActions", { title: item.Name })}
-					actions={[
-						download.action,
-						{
-							id: "watched",
-							label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
-							icon: <Check />,
-							onSelect: () => onToggle("Played"),
-						},
-					]}
-				/>
-			)}
+			<DetailActionsMenu
+				compact
+				label={t("detailItemMoreActions", { title: item.Name })}
+				actions={[
+					download.action,
+					{
+						id: "watched",
+						label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
+						icon: <Check />,
+						onSelect: () => onToggle("Played"),
+					},
+				]}
+			/>
 		</div>
 	);
 }

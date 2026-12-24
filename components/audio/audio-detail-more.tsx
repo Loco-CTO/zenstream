@@ -1,46 +1,58 @@
 "use client";
 
-import { CirclePlus, ListPlus, Share2 } from "lucide-react";
+import { CirclePlus, ListPlus, UserRound } from "lucide-react";
 import { useRef } from "react";
 import { PlaylistPicker } from "@/components/audio/playlist-picker";
-import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import {
 	useDetailDownload,
 	type DownloadSelection,
 } from "@/components/desktop/detail-download";
-import { copyCurrentShareLink } from "@/components/ui/copy-share-link-button";
+import { useCopyShareAction } from "@/components/ui/copy-share-link-button";
 import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import { useI18n } from "@/lib/i18n";
 import type { AuthSession } from "@/lib/session";
 
-export function DesktopAudioMore({
-	selection,
+export function AudioDetailMore({
 	session,
 	entityId,
 	entityName,
 	trackIds,
+	selection,
+	artistSource,
 	onQueue,
 	queueDisabled,
+	onOpenArtist,
 	compact = false,
 }: {
-	selection: DownloadSelection;
 	session: AuthSession;
 	entityId: string;
 	entityName: string;
 	trackIds?: string[];
+	selection?: DownloadSelection;
+	artistSource?: boolean;
 	onQueue?: () => void;
 	queueDisabled?: boolean;
+	onOpenArtist?: () => void;
 	compact?: boolean;
 }) {
-	const desktop = useDesktopDownloads();
 	const { t } = useI18n();
 	const anchor = useRef<HTMLButtonElement>(null);
 	const openPlaylist = useRef<(() => void) | null>(null);
+	const share = useCopyShareAction();
 	const download = useDetailDownload(selection);
 
 	return (
 		<>
-			{download.saved && <Checkmark label={t("downloadCompleted")} />}
+			{download.saved && (
+				<span
+					className="text-xs text-violet-200"
+					aria-label={t("downloadCompleted")}
+					title={t("downloadCompleted")}
+					role="img"
+				>
+					✓
+				</span>
+			)}
 			<DetailActionsMenu
 				anchor={anchor}
 				compact={compact}
@@ -49,23 +61,11 @@ export function DesktopAudioMore({
 				}
 				actions={[
 					download.action,
-					!compact && desktop
-						? {
-								id: "share",
-								label: t("copyShareLink"),
-								icon: <Share2 />,
-								onSelect: () =>
-									void copyCurrentShareLink().then(
-										() => desktop.notify("linkCopied"),
-										() => desktop.notify("copyLinkFailed", true),
-									),
-							}
-						: null,
+					compact ? null : share,
 					{
 						id: "playlist",
 						label: t("addToPlaylist"),
 						icon: <CirclePlus />,
-						disabled: queueDisabled,
 						onSelect: () => openPlaylist.current?.(),
 					},
 					onQueue
@@ -77,6 +77,14 @@ export function DesktopAudioMore({
 								onSelect: onQueue,
 							}
 						: null,
+					onOpenArtist
+						? {
+								id: "artist",
+								label: t("artist"),
+								icon: <UserRound />,
+								onSelect: onOpenArtist,
+							}
+						: null,
 				]}
 			/>
 			<PlaylistPicker
@@ -84,21 +92,9 @@ export function DesktopAudioMore({
 				entityId={entityId}
 				entityName={entityName}
 				trackIds={trackIds}
+				artistSource={artistSource}
 				externalTrigger={{ anchor, open: openPlaylist }}
 			/>
 		</>
-	);
-}
-
-function Checkmark({ label }: { label: string }) {
-	return (
-		<span
-			className="text-xs text-violet-200"
-			aria-label={label}
-			title={label}
-			role="img"
-		>
-			✓
-		</span>
 	);
 }

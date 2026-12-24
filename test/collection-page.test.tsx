@@ -38,10 +38,9 @@ describe("CollectionPage", () => {
 			.getByRole("heading", { name: "Collection" })
 			.closest("header");
 		expect(header).not.toHaveClass("border-b");
-		expect(
-			screen.getByRole("heading", { name: "Collection" }).parentElement
-				?.parentElement,
-		).toHaveClass("mt-3", "flex", "items-start", "justify-between");
+		expect(header).toContainElement(
+			screen.getByRole("button", { name: "More actions" }),
+		);
 
 		const grid = container.querySelector(".grid");
 		expect(grid).toHaveClass(
@@ -53,8 +52,9 @@ describe("CollectionPage", () => {
 		expect(
 			screen.getByRole("button", { name: "Play Series One" }),
 		).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "More actions" }));
 		expect(
-			screen.getByRole("button", { name: "Copy share link" }),
+			screen.getByRole("menuitem", { name: "Copy share link" }),
 		).toBeInTheDocument();
 	});
 });

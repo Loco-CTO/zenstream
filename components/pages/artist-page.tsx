@@ -1,29 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import {
-	Bookmark,
-	ChevronLeft,
-	CirclePlus,
-	Heart,
-	ListPlus,
-	MoreHorizontal,
-	Play,
-	Shuffle,
-} from "lucide-react";
+import { Bookmark, ChevronLeft, Heart } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { SquareAudioCard } from "@/components/home/media-card";
-import { PlaylistPicker } from "@/components/audio/playlist-picker";
-import {
-	AudioDetailActionSheet,
-	AudioDetailSheetAction,
-} from "@/components/audio/audio-detail-action-sheet";
+import { AudioDetailMore } from "@/components/audio/audio-detail-more";
 import { AudioDetailPlaybackActions } from "@/components/audio/audio-detail-playback-actions";
-import { DesktopAudioMore } from "@/components/desktop/desktop-audio-more";
-import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
-import { CopyShareLinkButton } from "@/components/ui/copy-share-link-button";
 import {
 	BlurHashImage,
 	MediaPlaceholder,
@@ -64,7 +48,6 @@ export function ArtistPage({
 	session: AuthSession;
 }) {
 	const { t } = useI18n();
-	const desktop = useDesktopDownloads();
 	const router = useRouter();
 	const { addAlbumToQueue, playAlbum } = useAudioPlayer();
 	const albums = uniqueItems(data.albums);
@@ -80,7 +63,6 @@ export function ArtistPage({
 	} | null>(null);
 	const [followBusy, setFollowBusy] = useState(false);
 	const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(null);
-	const [moreOpen, setMoreOpen] = useState(false);
 	const [playBusy, setPlayBusy] = useState(false);
 	const [playError, setPlayError] = useState(false);
 	const [queueBusy, setQueueBusy] = useState(false);
@@ -266,47 +248,44 @@ export function ArtistPage({
 				</header>
 
 				<div className="mt-8 flex flex-wrap items-center gap-2">
-					{desktop && (
-						<AudioDetailPlaybackActions
-							labelled
-							playLabel={t("play")}
-							shuffleLabel={t("shuffle")}
-							onPlay={() => void playAll()}
-							onShuffle={() => void shuffleAll()}
-							disabled={trackCount === 0 || playBusy}
-							busy={playBusy}
-						/>
-					)}
-					<button
-						type="button"
-						disabled={followBusy}
-						onClick={() => void toggleFollowing()}
-						aria-label={t(following ? "unfollow" : "follow")}
-						title={t(following ? "unfollow" : "follow")}
-						className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-wait disabled:opacity-50 ${following ? "text-violet-200" : "text-white/35 hover:text-white/75"}`}
-					>
-						<Bookmark
-							className={`h-5 w-5 ${following ? "fill-current text-violet-200" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
-						/>
-					</button>
-					<button
-						type="button"
-						onClick={() => void toggleFavorite()}
-						aria-label={favorite ? t("removeFavorite") : t("addFavorite")}
-						title={favorite ? t("removeFavorite") : t("addFavorite")}
-						className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${favorite ? "text-white" : "text-white/35 hover:text-white/75"}`}
-					>
-						<Heart
-							className={`h-5 w-5 ${favorite ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
-							fill={favorite ? "currentColor" : "none"}
-						/>
-					</button>
-					{desktop ? (
-						<DesktopAudioMore
-							session={session}
-							entityId={data.artist.Id}
-							entityName={data.artist.Name}
-							trackIds={tracks.length ? tracks.map((track) => track.Id) : undefined}
+					<AudioDetailPlaybackActions
+						labelled
+						playLabel={t("play")}
+						shuffleLabel={t("shuffle")}
+						onPlay={() => void playAll()}
+						onShuffle={() => void shuffleAll()}
+						disabled={trackCount === 0 || playBusy}
+						busy={playBusy}
+					/>
+					<div className="flex shrink-0 items-center gap-2">
+						<button
+							type="button"
+							disabled={followBusy}
+							onClick={() => void toggleFollowing()}
+							aria-pressed={following}
+							aria-label={t(following ? "unfollow" : "follow")}
+							title={t(following ? "unfollow" : "follow")}
+							className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-wait disabled:opacity-50 ${following ? "text-violet-200" : "text-white/35 hover:text-white/75"}`}
+						>
+							<Bookmark
+								className={`h-5 w-5 ${following ? "fill-current text-violet-200" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
+							/>
+						</button>
+						<button
+							type="button"
+							onClick={() => void toggleFavorite()}
+							aria-pressed={favorite}
+							aria-label={favorite ? t("removeFavorite") : t("addFavorite")}
+							title={favorite ? t("removeFavorite") : t("addFavorite")}
+							className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${favorite ? "text-white" : "text-white/35 hover:text-white/75"}`}
+						>
+							<Heart
+								className={`h-5 w-5 ${favorite ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
+								fill={favorite ? "currentColor" : "none"}
+							/>
+						</button>
+						<AudioDetailMore
+							artistSource
 							selection={{
 								label: "downloadArtistAction",
 								load: () =>
@@ -314,51 +293,14 @@ export function ArtistPage({
 										? tracks
 										: fetchArtistTracks(session, data.artist.Id),
 							}}
+							session={session}
+							entityId={data.artist.Id}
+							entityName={data.artist.Name}
+							trackIds={tracks.length ? tracks.map((track) => track.Id) : undefined}
 							onQueue={() => void addAllToQueue()}
 							queueDisabled={trackCount === 0 || queueBusy}
 						/>
-					) : (
-						<>
-							<CopyShareLinkButton />
-							<div className="hidden items-center gap-3 md:flex">
-								<PlaylistPicker
-									session={session}
-									entityId={data.artist.Id}
-									entityName={data.artist.Name}
-									artistSource
-									trackIds={tracks.length ? tracks.map((track) => track.Id) : undefined}
-								/>
-								<button
-									type="button"
-									disabled={trackCount === 0 || queueBusy}
-									onClick={() => void addAllToQueue()}
-									aria-label={t("addToQueue")}
-									aria-busy={queueBusy}
-									title={t("addToQueue")}
-									className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-40"
-								>
-									<ListPlus className="h-5 w-5 icon-muted" />
-								</button>
-							</div>
-							<button
-								type="button"
-								onClick={() => setMoreOpen(true)}
-								aria-label={t("showMore")}
-								className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.06] hover:text-white md:hidden"
-							>
-								<MoreHorizontal className="h-5 w-5 icon-muted" />
-							</button>
-							<AudioDetailPlaybackActions
-								className="ml-auto"
-								playLabel={t("playAll")}
-								shuffleLabel={t("shuffle")}
-								onPlay={() => void playAll()}
-								onShuffle={() => void shuffleAll()}
-								disabled={trackCount === 0 || playBusy}
-								busy={playBusy}
-							/>
-						</>
-					)}
+					</div>
 					{playError && (
 						<p role="alert" className="text-xs text-red-200/80">
 							{t("detailLoadFailed")}
@@ -375,59 +317,6 @@ export function ArtistPage({
 						</p>
 					)}
 				</div>
-				{moreOpen && (
-					<AudioDetailActionSheet
-						item={data.artist}
-						subtitle={t("artist")}
-						onClose={() => setMoreOpen(false)}
-					>
-						<AudioDetailSheetAction
-							icon={<Play className="h-5 w-5 fill-current" />}
-							onClick={() => {
-								setMoreOpen(false);
-								void playAll();
-							}}
-						>
-							{t("playAll")}
-						</AudioDetailSheetAction>
-						<AudioDetailSheetAction
-							icon={<Shuffle className="h-5 w-5" />}
-							onClick={() => {
-								setMoreOpen(false);
-								void shuffleAll();
-							}}
-						>
-							{t("shuffle")}
-						</AudioDetailSheetAction>
-						<PlaylistPicker
-							session={session}
-							entityId={data.artist.Id}
-							entityName={data.artist.Name}
-							artistSource
-							trackIds={tracks.length ? tracks.map((track) => track.Id) : undefined}
-							containerClassName="w-full"
-							triggerClassName="flex min-h-14 w-full items-center gap-4 rounded-xl px-3 text-left text-base text-white/85 transition hover:bg-white/[0.07]"
-							triggerContent={
-								<>
-									<span className="flex h-9 w-9 shrink-0 items-center justify-center text-white/75">
-										<CirclePlus className="h-5 w-5 icon-muted" />
-									</span>
-									<span>{t("addToPlaylist")}</span>
-								</>
-							}
-						/>
-						<AudioDetailSheetAction
-							icon={<ListPlus className="h-5 w-5" />}
-							onClick={() => {
-								setMoreOpen(false);
-								void addAllToQueue();
-							}}
-						>
-							{t("addToQueue")}
-						</AudioDetailSheetAction>
-					</AudioDetailActionSheet>
-				)}
-
 				{trackCount === 0 ? (
 					<div className="mt-16 rounded-xl border border-white/10 bg-black/20 px-6 py-16 text-center text-sm text-white/45">
 						{t("artistNoMusic")}

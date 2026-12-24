@@ -237,7 +237,7 @@ it("shows the video player loading before the episode lookup and until navigatio
 	const view = render(videoCard(series));
 	clickPlay(series);
 
-	expect(screen.getByRole("dialog", { name: "Playback" })).toBeVisible();
+	expect(screen.queryByRole("dialog", { name: "Playback" })).toBeNull();
 	expect(screen.getByRole("status", { name: "Loading…" })).toBeVisible();
 	expect(router.push).not.toHaveBeenCalled();
 
@@ -248,9 +248,9 @@ it("shows the video player loading before the episode lookup and until navigatio
 	expect(screen.getByRole("status", { name: "Loading…" })).toBeVisible();
 
 	view.rerender(videoCard(series, "/play/episode"));
-	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 	view.rerender(videoCard(series));
-	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 });
 
 it("lets desktop users cancel playback without covering the browse screen", async () => {
@@ -303,6 +303,6 @@ it("cancels a pending series launch without navigating when the episode arrives"
 		response.resolve([episode]);
 	});
 
-	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(screen.queryByRole("status", { name: "Loading…" })).toBeNull();
 	expect(router.push).not.toHaveBeenCalled();
 });

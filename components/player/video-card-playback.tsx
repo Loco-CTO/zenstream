@@ -10,7 +10,6 @@ import {
 	type ReactNode,
 } from "react";
 import { useI18n } from "@/lib/i18n";
-import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 
 type StartPlayback = (signal: AbortSignal) => Promise<boolean>;
 type LaunchStatus = "loading" | "navigating" | "failed";
@@ -29,7 +28,6 @@ export function VideoCardPlaybackProvider({
 	pathname: string;
 	children: ReactNode;
 }) {
-	const desktop = useDesktopDownloads();
 	const request = useRef<AbortController | null>(null);
 	const [pending, setPending] = useState<{
 		pathname: string;
@@ -78,17 +76,14 @@ export function VideoCardPlaybackProvider({
 	return (
 		<VideoCardPlaybackContext.Provider value={launch}>
 			{children}
-			{pending?.pathname === pathname &&
-				(desktop ? (
-					<DesktopPlaybackNotice status={pending.status} onClose={cancel} />
-				) : (
-					<VideoCardPlaybackDialog status={pending.status} onClose={cancel} />
-				))}
+			{pending?.pathname === pathname && (
+				<VideoCardPlaybackNotice status={pending.status} onClose={cancel} />
+			)}
 		</VideoCardPlaybackContext.Provider>
 	);
 }
 
-function DesktopPlaybackNotice({
+function VideoCardPlaybackNotice({
 	status,
 	onClose,
 }: {
@@ -98,8 +93,11 @@ function DesktopPlaybackNotice({
 	const { t } = useI18n();
 	const failed = status === "failed";
 	return (
-		<div className="fixed bottom-24 right-4 z-[90] flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-lg border border-white/10 bg-card px-4 py-2 text-sm shadow-xl">
-			<span role={failed ? "alert" : "status"}>
+		<div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-[90] flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-lg border border-white/10 bg-card px-4 py-2 text-sm shadow-xl md:bottom-24">
+			<span
+				role={failed ? "alert" : "status"}
+				aria-label={failed ? undefined : t("loading")}
+			>
 				{t(failed ? "mediaPlaybackFailed" : "loading")}
 			</span>
 			{status !== "navigating" && (
@@ -112,52 +110,6 @@ function DesktopPlaybackNotice({
 				</button>
 			)}
 		</div>
-	);
-}
-
-function VideoCardPlaybackDialog({
-	status,
-	onClose,
-}: {
-	status: LaunchStatus;
-	onClose: () => void;
-}) {
-	const { t } = useI18n();
-	const dialogRef = useRef<HTMLDialogElement>(null);
-
-	useLayoutEffect(() => {
-		const dialog = dialogRef.current;
-		dialog?.showModal();
-		return () => dialog?.close();
-	}, []);
-
-	return (
-		<dialog
-			ref={dialogRef}
-			aria-label={t("playback")}
-			onCancel={(event) => {
-				event.preventDefault();
-				if (status !== "navigating") onClose();
-			}}
-			className="zenstream-window-viewport fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none bg-black p-0 text-white backdrop:bg-black"
-		>
-			{status !== "navigating" && (
-				<button
-					type="button"
-					onClick={onClose}
-					className="absolute left-4 top-4 z-[51] rounded-md px-3 py-2 text-sm hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-violet-300"
-				>
-					{t(status === "failed" ? "close" : "cancel")}
-				</button>
-			)}
-			{status === "failed" ? (
-				<p role="alert" className="grid h-full place-items-center px-6 text-center">
-					{t("mediaPlaybackFailed")}
-				</p>
-			) : (
-				<VideoPlaybackLoading />
-			)}
-		</dialog>
 	);
 }
 

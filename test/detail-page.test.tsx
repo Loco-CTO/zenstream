@@ -115,13 +115,32 @@ describe("detail views", () => {
 		);
 	});
 
-	it("shows the copy share link action for video details", () => {
+	it("keeps Favorite visible and puts watched status and sharing in More actions", () => {
 		window.history.replaceState(null, "", "/show/movie");
 		renderDetail({ item: movie(), seasons: [], episodes: [], similar: [] });
 
+		const favorite = screen.getByRole("button", { name: "Add to favorites" });
+		const more = screen.getByRole("button", { name: "More actions" });
+		expect(favorite).toBeVisible();
 		expect(
-			screen.getByRole("button", { name: "Copy share link" }),
-		).toBeInTheDocument();
+			favorite.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+
+		fireEvent.click(more);
+		const menu = screen.getByRole("menu", { name: "More actions" });
+		expect(
+			within(menu).getByRole("menuitem", { name: "Mark as watched" }),
+		).toBeVisible();
+		expect(
+			within(menu).getByRole("menuitem", { name: "Copy share link" }),
+		).toBeVisible();
+		expect(
+			within(menu).queryByRole("menuitem", { name: /download/i }),
+		).toBeNull();
+
+		fireEvent.keyDown(menu, { key: "Escape" });
+		expect(screen.queryByRole("menu")).toBeNull();
+		expect(more).toHaveFocus();
 	});
 
 	it("shows the downloader after off without changing the selected track", async () => {

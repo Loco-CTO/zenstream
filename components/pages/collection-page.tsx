@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Share2 } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { PosterCard } from "@/components/home/media-card";
 import {
 	fetchAudioAlbumData,
@@ -14,14 +14,10 @@ import {
 	useDetailDownload,
 	canDownloadItem,
 } from "@/components/desktop/detail-download";
-import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
-import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import type { AuthSession } from "@/lib/session";
 import { ExpandableDescription } from "@/components/ui/expandable-description";
-import {
-	CopyShareLinkButton,
-	copyCurrentShareLink,
-} from "@/components/ui/copy-share-link-button";
+import { useCopyShareAction } from "@/components/ui/copy-share-link-button";
+import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import { useI18n } from "@/lib/i18n";
 
 export function CollectionPage({
@@ -32,9 +28,9 @@ export function CollectionPage({
 	session: AuthSession;
 }) {
 	const { t } = useI18n();
+	const share = useCopyShareAction();
 	const router = useRouter();
 	const items = initialData.collectionItems ?? [];
-	const desktop = useDesktopDownloads();
 	const download = useDetailDownload({
 		label: "downloadCollectionAction",
 		load: async () => {
@@ -88,42 +84,23 @@ export function CollectionPage({
 					<ChevronLeft className="h-4 w-4 icon-muted" />
 					{t("back")}
 				</button>
-				<div className="mt-3 flex items-start justify-between gap-3">
-					<div className="min-w-0">
-						<h1 className="max-w-full break-words text-3xl font-black leading-none tracking-tight text-white md:text-4xl">
-							{initialData.item.Name}
-						</h1>
-						<p className="mt-1 text-xs uppercase tracking-widest text-white/25">
-							{t("collectionItems", { count: items.length })}
-						</p>
-						{initialData.item.Overview && (
-							<ExpandableDescription
-								description={initialData.item.Overview}
-								className="mt-4 max-w-2xl text-sm leading-6 text-white/55"
-							/>
-						)}
-					</div>
-					{!desktop && <CopyShareLinkButton />}
-				</div>
-				{desktop && (
-					<div className="mt-3 flex items-center gap-2">
-						<DetailActionsMenu
-							actions={[
-								download.action,
-								{
-									id: "share",
-									label: t("copyShareLink"),
-									icon: <Share2 />,
-									onSelect: () =>
-										void copyCurrentShareLink().then(
-											() => desktop.notify("linkCopied"),
-											() => desktop.notify("copyLinkFailed", true),
-										),
-								},
-							]}
+				<div className="mt-3 min-w-0">
+					<h1 className="max-w-full break-words text-3xl font-black leading-none tracking-tight text-white md:text-4xl">
+						{initialData.item.Name}
+					</h1>
+					<p className="mt-1 text-xs uppercase tracking-widest text-white/25">
+						{t("collectionItems", { count: items.length })}
+					</p>
+					{initialData.item.Overview && (
+						<ExpandableDescription
+							description={initialData.item.Overview}
+							className="mt-4 max-w-2xl text-sm leading-6 text-white/55"
 						/>
-					</div>
-				)}
+					)}
+				</div>
+				<div className="mt-3 flex items-center gap-2">
+					<DetailActionsMenu actions={[download.action, share]} />
+				</div>
 			</header>
 			{items.length === 0 ? (
 				<div className="mt-8 rounded-xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center text-white/40">

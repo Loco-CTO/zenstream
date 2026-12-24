@@ -134,9 +134,26 @@ describe("audio album track artist links", () => {
 	});
 	it("links resolvable artists and keeps unresolved credits as text", () => {
 		render(<AudioAlbumPage data={albumData()} session={session} />);
+		const more = screen.getByRole("button", { name: "detailMoreActions" });
+		const favorite = within(more.closest("section")!).getByRole("button", {
+			name: "addFavorite",
+		});
+		expect(favorite).toBeVisible();
 		expect(
-			screen.getByRole("button", { name: "copyShareLink" }),
-		).toBeInTheDocument();
+			favorite.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		fireEvent.click(more);
+		const menu = screen.getByRole("menu");
+		expect(
+			within(menu).getByRole("menuitem", { name: "copyShareLink" }),
+		).toBeVisible();
+		expect(
+			within(menu).getByRole("menuitem", { name: "addToPlaylist" }),
+		).toBeVisible();
+		expect(
+			within(menu).getByRole("menuitem", { name: "addToQueue" }),
+		).toBeVisible();
+		fireEvent.keyDown(menu, { key: "Escape" });
 
 		const row = screen
 			.getAllByRole("row")

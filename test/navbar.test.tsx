@@ -215,12 +215,10 @@ describe("Navbar", () => {
 			"left-0",
 			"right-0",
 			"top-14",
-			"md:left-1/2",
-			"md:right-auto",
-			"md:top-1/2",
-			"md:w-[min(38rem,calc(100vw-2rem))]",
-			"md:-translate-x-1/2",
-			"md:-translate-y-1/2",
+			"xl:static",
+			"xl:min-w-0",
+			"xl:max-w-[38rem]",
+			"xl:flex-[1_1_19rem]",
 		);
 		fireEvent.change(input, { target: { value: " old " } });
 		fireEvent.submit(input.closest("form")!);

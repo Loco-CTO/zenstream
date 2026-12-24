@@ -116,7 +116,7 @@ describe("SearchPage", () => {
 		);
 
 		expect(await screen.findByText("A Livid")).toBeInTheDocument();
-		expect(screen.getByRole("main")).toHaveClass("pt-32", "md:pt-24");
+		expect(screen.getByRole("main")).toHaveClass("pt-32", "xl:pt-24");
 		expect(screen.getByRole("progressbar")).toHaveAttribute(
 			"aria-valuetext",
 			"Idle",

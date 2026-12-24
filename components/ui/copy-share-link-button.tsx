@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { Check, CircleAlert, Share2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+import type { DetailAction } from "@/components/ui/detail-actions-menu";
+import { useOptionalToast } from "@/components/ui/toast";
 
 const FEEDBACK_DURATION = 1_800;
 
@@ -11,6 +14,27 @@ export async function copyCurrentShareLink() {
 	const url = new URL(window.location.href);
 	url.hash = "";
 	await navigator.clipboard.writeText(url.toString());
+}
+
+export function useCopyShareAction(): DetailAction {
+	const { t } = useI18n();
+	const toast = useOptionalToast();
+	const desktop = useDesktopDownloads();
+	return {
+		id: "share",
+		label: t("copyShareLink"),
+		icon: <Share2 />,
+		onSelect: () => {
+			void copyCurrentShareLink().then(
+				() =>
+					desktop ? desktop.notify("linkCopied") : toast?.success(t("linkCopied")),
+				() =>
+					desktop
+						? desktop.notify("copyLinkFailed", true)
+						: toast?.error(t("copyLinkFailed")),
+			);
+		},
+	};
 }
 
 export function CopyShareLinkButton({

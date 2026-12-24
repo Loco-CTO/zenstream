@@ -182,7 +182,38 @@ class DockerSmokeScriptTest(unittest.TestCase):
             )
             docker.chmod(0o755)
             curl = tools / "curl"
-            curl.write_text('#!/bin/sh\nprintf 200\n', encoding="utf-8")
+            curl.write_text(
+                "#!/bin/sh\n"
+                "while [ \"$#\" -gt 1 ]; do\n"
+                '  case "$1" in\n'
+                '    --dump-header) headers="$2"; shift;;\n'
+                '    --output) body="$2"; shift;;\n'
+                "  esac\n"
+                "  shift\n"
+                "done\n"
+                'case "$1" in\n'
+                "  */icon.png) status=206;;\n"
+                "  */library/indexing-smoke/\\?from=smoke|*/_next/static/test.js/) status=308;;\n"
+                "  */robots.txt) status=404;;\n"
+                "  *) status=200;;\n"
+                "esac\n"
+                'if [ -n "$headers" ]; then\n'
+                '  cat > "$headers" <<\'EOF\'\n'
+                "X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex\n"
+                "Referrer-Policy: no-referrer\n"
+                "Location: /library/indexing-smoke?from=smoke\n"
+                "EOF\n"
+                "fi\n"
+                'if [ -n "$body" ]; then\n'
+                '  cat > "$body" <<\'EOF\'\n'
+                '<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">\n'
+                '<meta name="referrer" content="no-referrer">\n'
+                '<script src="/_next/static/test.js"></script>\n'
+                "EOF\n"
+                "fi\n"
+                'printf %s "$status"\n',
+                encoding="utf-8",
+            )
             curl.chmod(0o755)
             docker_args = tools / "docker-args"
             env = {

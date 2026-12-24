@@ -185,6 +185,7 @@ function ItemDetail({
 	);
 	const isFollowable = item.Type === "Movie" || item.Type === "Series";
 	const hasTrackSelection = item.Type === "Movie" || isEpisode;
+	const canFetchTrackDetails = hasTrackSelection && !session.downloads;
 	const seriesId = isEpisode ? item.SeriesId : item.Id;
 	const background =
 		heroImage(item) ??
@@ -224,7 +225,7 @@ function ItemDetail({
 	}, [selection, source, currentTrackChoices, preference]);
 
 	useEffect(() => {
-		if (!hasTrackSelection) return;
+		if (!canFetchTrackDetails) return;
 		const controller = new AbortController();
 		const { signal } = controller;
 		const failed = () => {
@@ -241,7 +242,7 @@ function ItemDetail({
 		}
 		return () => controller.abort();
 	}, [
-		hasTrackSelection,
+		canFetchTrackDetails,
 		initialData.playbackSource,
 		initialData.playbackSourcePending,
 		item.Id,
@@ -250,7 +251,7 @@ function ItemDetail({
 	]);
 
 	useEffect(() => {
-		if (!hasTrackSelection) return;
+		if (!canFetchTrackDetails) return;
 		const controller = new AbortController();
 		const { signal } = controller;
 		void getPlaybackPreference(session).then(
@@ -262,7 +263,7 @@ function ItemDetail({
 			},
 		);
 		return () => controller.abort();
-	}, [hasTrackSelection, session, attempt]);
+	}, [canFetchTrackDetails, session, attempt]);
 	function goBack() {
 		if (isEpisode && seriesId) {
 			const season = item.SeasonId ?? "";
@@ -511,7 +512,7 @@ function ItemDetail({
 								<CopyShareLinkButton />
 							)}
 						</div>
-						{hasTrackSelection &&
+						{canFetchTrackDetails &&
 						(trackError ||
 							(!source && initialData.playbackSourcePending && !attempt)) ? (
 							<p
@@ -532,7 +533,7 @@ function ItemDetail({
 									{t("retry")}
 								</button>
 							</p>
-						) : hasTrackSelection && !source ? (
+						) : canFetchTrackDetails && !source ? (
 							<p role="status" className="text-xs text-white/60">
 								{t("loading")}
 							</p>

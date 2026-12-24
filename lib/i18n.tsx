@@ -14,6 +14,8 @@ export const TRANSLATION_KEYS = [
 	"desktopUpdateNotes",
 	"desktopUpdateCurrent",
 	"desktopUpdateChecking",
+	"desktopUpdateSpace",
+	"desktopUpdateInstalling",
 	"desktopUpdateFailed",
 	"desktopUpdateDownload",
 	"desktopUpdateCancel",

@@ -879,8 +879,17 @@ function DesktopUpdateSettings() {
 							{status === "checking" && (
 								<p role="status">{t("desktopUpdateChecking")}</p>
 							)}
+							{status === "installing" && (
+								<p role="status">{t("desktopUpdateInstalling")}</p>
+							)}
 							{status?.endsWith("-failed") && (
-								<p role="alert">{t("desktopUpdateFailed")}</p>
+								<p role="alert">
+									{t(
+										value.error === "space"
+											? "desktopUpdateSpace"
+											: "desktopUpdateFailed",
+									)}
+								</p>
 							)}
 							{status === "downloading" && (
 								<progress

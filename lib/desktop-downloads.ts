@@ -81,6 +81,7 @@ export interface DesktopUpdatePreferences {
 	channel: "stable" | "preview";
 	startup: boolean;
 	canInstall: boolean;
+	error?: "space";
 	status?:
 		| "idle"
 		| "checking"

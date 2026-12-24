@@ -891,20 +891,25 @@ function DesktopUpdateSettings() {
 								/>
 							)}
 							<div className="flex flex-wrap gap-3">
-								{["idle", "available", "check-failed", "current"].includes(
-									status ?? "idle",
-								) && (
+								{[
+									"idle",
+									"available",
+									"check-failed",
+									"install-failed",
+									"current",
+								].includes(status ?? "idle") && (
 									<button type="button" onClick={() => void run("check")}>
 										{t("desktopCheckUpdate")}
 									</button>
 								)}
-								{["available", "download-failed", "install-failed"].includes(
-									status ?? "",
-								) && (
-									<button type="button" onClick={() => void run("download")}>
-										{t("desktopUpdateDownload")}
-									</button>
-								)}
+								{value.available &&
+									["available", "download-failed", "install-failed"].includes(
+										status ?? "",
+									) && (
+										<button type="button" onClick={() => void run("download")}>
+											{t("desktopUpdateDownload")}
+										</button>
+									)}
 								{status === "downloading" && (
 									<button type="button" onClick={() => void run("cancel")}>
 										{t("desktopUpdateCancel")}

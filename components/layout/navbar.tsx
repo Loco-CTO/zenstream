@@ -214,7 +214,7 @@ export function Navbar({
 							</>
 						)}
 					</div>
-					{!localMode && isSearchPage && (
+					{isSearchPage && (
 						<form
 							key={routeSearchQuery}
 							onSubmit={submitSearch}
@@ -266,6 +266,37 @@ export function Navbar({
 								</button>
 							</>
 						)}
+						{desktop?.snapshot?.offline && (
+							<button
+								type="button"
+								className="flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5 text-xs text-white/75 hover:text-white"
+								aria-live="polite"
+								aria-label={t("downloadOffline") + " · " + t("downloadGoOnline")}
+								title={t("downloadGoOnline")}
+								onClick={() =>
+									void desktop.api
+										.offline(false)
+										.catch(() => desktop.notify("downloadReconnectFailed", true))
+								}
+							>
+								<WifiOff className="size-4" aria-hidden="true" />
+								<span className="hidden md:inline">{t("downloadOffline")}</span>
+								<span className="hidden lg:inline">
+									{desktop.snapshot.reconnectIssue
+										? t(
+												desktop.snapshot.reconnectIssue === "authentication"
+													? "downloadSessionRequired"
+													: desktop.snapshot.reconnectIssue === "identity"
+														? "downloadIdentityChanged"
+														: "downloadReconnectFailed",
+											)
+										: desktop.snapshot.serverAvailable
+											? t("downloadReachable")
+											: null}
+								</span>
+								<span className="text-violet-200">{t("downloadGoOnline")}</span>
+							</button>
+						)}
 						<div ref={profileRef} className="relative">
 							<button
 								ref={profileTriggerRef}
@@ -308,7 +339,7 @@ export function Navbar({
 											{t("downloadChangeServer")}
 										</Link>
 									)}
-									{desktop && !localMode && (
+									{desktop?.snapshot?.profile && !localMode && (
 										<button
 											type="button"
 											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/75 transition hover:bg-white/[0.06] hover:text-white"
@@ -316,7 +347,6 @@ export function Navbar({
 												try {
 													await desktop.api.offline(true);
 													setProfileOpen(false);
-													router.push("/");
 												} catch {
 													desktop.notify("downloadOfflineFailed", true);
 												}

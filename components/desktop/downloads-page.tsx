@@ -766,6 +766,15 @@ function TransferRow({
 			? Math.min(100, Math.floor((entry.received / entry.total) * 100))
 			: 0;
 	const waiting = !snapshot.connected || snapshot.offline;
+	const rate =
+		entry.status === "downloading" && !waiting ? entry.bytesPerSecond : undefined;
+	const speed = rate
+		? new Intl.NumberFormat(locale, {
+				style: "unit",
+				unit: rate >= 1_000_000 ? "megabyte-per-second" : "kilobyte-per-second",
+				maximumFractionDigits: 1,
+			}).format(rate / (rate >= 1_000_000 ? 1_000_000 : 1000))
+		: null;
 	const label =
 		entry.status === "failed"
 			? t("downloadFailed")
@@ -797,8 +806,15 @@ function TransferRow({
 								total: size(entry.total, locale),
 							})
 						: ""}
+					{speed && " · " + speed}
 				</p>
-				{entry.error && <p className="text-sm text-red-200">{entry.error}</p>}
+				{entry.error && (
+					<p className="text-sm text-red-200">
+						{entry.errorCode === "integrity"
+							? t("downloadIntegrityFailed")
+							: entry.error}
+					</p>
+				)}
 				{entry.total > 0 && (
 					<progress
 						aria-label={t("downloadProgressTitle", { title: entry.title })}

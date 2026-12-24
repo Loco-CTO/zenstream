@@ -19,6 +19,9 @@ export interface DownloadEntry {
 	parentTitle: string;
 	overview: string;
 	year: number | null;
+	seasonId?: string;
+	seasonName?: string;
+	disc?: number;
 	season: number | null;
 	index: number | null;
 	status: DownloadState;
@@ -26,10 +29,12 @@ export interface DownloadEntry {
 	quality: string;
 	total: number;
 	received: number;
+	bytesPerSecond?: number;
 	resumeAt: number;
 	completed?: boolean;
 	duration?: number;
 	error?: string | null;
+	errorCode?: "integrity" | null;
 	url: string | null;
 	artwork: string | null;
 	subtitles: Array<{ url: string; label: string; language: string }>;
@@ -53,12 +58,18 @@ export interface DownloadSnapshot {
 		freeBytes: number | null;
 	};
 	profile: string | null;
+	accountId?: string;
 	pendingSync?: number;
 	lists?: {
+		libraries?: { id: string; name: string; type: string }[];
+		nextUp?: string[];
 		watchlist?: string[];
 		playlists?: Array<{ id: string; name: string; ids: string[] }>;
 	} | null;
 	offline: boolean;
+	unavailable?: boolean;
+	serverAvailable?: boolean;
+	reconnectIssue?: "unavailable" | "authentication" | "identity" | null;
 	connected: boolean;
 	authenticated: boolean;
 	quality: DownloadQuality;

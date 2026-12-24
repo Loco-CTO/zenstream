@@ -39,6 +39,7 @@ export function DesktopDownloadsProvider({
 	children: ReactNode;
 }) {
 	const api = useSyncExternalStore(subscribeBridge, browserBridge, serverBridge);
+	const [dismissed, setDismissed] = useState(false);
 	const [snapshot, setSnapshot] = useState<DownloadSnapshot | null>(null);
 	const [notice, setNotice] = useState<{
 		message: TranslationKey;
@@ -51,6 +52,7 @@ export function DesktopDownloadsProvider({
 		let mounted = true;
 		const unsubscribe = api.onChange((next) => {
 			received = true;
+			if (!next.unavailable || next.offline || !next.profile) setDismissed(false);
 			setSnapshot(next);
 		});
 		void api
@@ -77,6 +79,25 @@ export function DesktopDownloadsProvider({
 		return () => window.clearTimeout(timer);
 	}, [notice]);
 
+	const [busy, setBusy] = useState(false);
+	const outage = Boolean(
+		snapshot?.profile && snapshot.unavailable && !snapshot.offline,
+	);
+
+	const choose = async (offline: boolean) => {
+		if (!api || busy) return;
+		setBusy(true);
+		try {
+			await api.offline(offline);
+		} catch {
+			setNotice({
+				message: offline ? "downloadOfflineFailed" : "downloadReconnectFailed",
+				error: true,
+			});
+		} finally {
+			setBusy(false);
+		}
+	};
 	const locale = getStoredLocale() ?? "en";
 	return (
 		<Context.Provider
@@ -91,6 +112,23 @@ export function DesktopDownloadsProvider({
 			}
 		>
 			{children}
+			{outage && !dismissed && (
+				<div
+					role="alert"
+					className="fixed bottom-20 left-1/2 z-100 flex w-max max-w-[94vw] -translate-x-1/2 flex-wrap gap-4 rounded-xl border border-white/10 bg-neutral-900 px-4 py-3 text-sm text-white shadow-xl"
+				>
+					{translate(locale, "downloadServerUnavailable")}
+					<button disabled={busy} onClick={() => void choose(false)}>
+						{translate(locale, "retry")}
+					</button>
+					<button disabled={busy} onClick={() => void choose(true)}>
+						{translate(locale, "downloadGoOffline")}
+					</button>
+					<button onClick={() => setDismissed(true)}>
+						{translate(locale, "downloadDismiss")}
+					</button>
+				</div>
+			)}
 			{notice && (
 				<div
 					role={notice.error ? "alert" : "status"}

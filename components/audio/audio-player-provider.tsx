@@ -52,6 +52,7 @@ import {
 export type { AudioLoopMode } from "@/lib/player-preferences";
 
 export type AudioQueueEntry = {
+	download?: { source: LocalAudioPlayback; session: AuthSession };
 	id: string;
 	track: MediaItem;
 	playbackInstanceId: string;
@@ -169,7 +170,7 @@ type LocalAudioPlayback = {
 export function AudioPlayerProvider({
 	session,
 	watchHistoryEnabled: historyEnabled = true,
-	localPlayback,
+	localPlayback: availableDownloads,
 	clearPlayback = false,
 	onPlaybackStart,
 	children,
@@ -287,6 +288,9 @@ export function AudioPlayerProvider({
 	const currentEntry = queue[currentIndex] ?? null;
 	const currentTrack = currentEntry?.track ?? null;
 	const currentEntryId = currentEntry?.id;
+	// The selected queue entry owns its local source until playback ends, even if the catalogue reconnects.
+	const localPlayback = currentEntry?.download?.source ?? availableDownloads;
+	const playbackSession = currentEntry?.download?.session ?? session;
 	const playTrigger = useRef<Element | null>(null);
 	useEffect(() => {
 		if (!currentEntryId) return;
@@ -610,7 +614,7 @@ export function AudioPlayerProvider({
 				return;
 			try {
 				const refreshed = await refreshPlaybackAccess(
-					session,
+					playbackSession,
 					entry.track.Id,
 					sourceId,
 					playback.sessionId,
@@ -706,7 +710,7 @@ export function AudioPlayerProvider({
 			const viewerId = dataSaverViewerId;
 			dataSaverViewerId = undefined;
 			if (viewerId)
-				void endPlaybackViewer(session, viewerId).catch(() => undefined);
+				void endPlaybackViewer(playbackSession, viewerId).catch(() => undefined);
 		};
 		const negotiate = async () => {
 			if (localPlayback) {
@@ -717,13 +721,13 @@ export function AudioPlayerProvider({
 			}
 			if (capabilityCheck) {
 				const supported = await supportsMusicDataSaver(
-					session,
+					playbackSession,
 					capabilityCheck.signal,
 				);
 				if (!isCurrentLoad()) return;
 				if (!supported) throw new MusicDataSaverError("musicDataSaverUnsupported");
 			}
-			return getPlaybackInfo(session, entry.track.Id, {
+			return getPlaybackInfo(playbackSession, entry.track.Id, {
 				startPositionSeconds: startPosition,
 				...(dataSaver && { audioStreamingProfile: MUSIC_DATA_SAVER_PROFILE }),
 			});
@@ -819,20 +823,26 @@ export function AudioPlayerProvider({
 		invalidatePlayAttempt,
 		releaseHls,
 		localPlayback,
-		session,
+		playbackSession,
 		sourceRetry,
 	]);
 
-	const makeEntries = useCallback((tracks: MediaItem[]) => {
-		return uniqueTracks(tracks).map((track) => {
-			const playbackInstanceId = newPlaybackInstanceId();
-			return {
-				id: `${track.Id}:${playbackInstanceId}`,
-				track,
-				playbackInstanceId,
-			};
-		});
-	}, []);
+	const makeEntries = useCallback(
+		(tracks: MediaItem[]) => {
+			return uniqueTracks(tracks).map((track) => {
+				const playbackInstanceId = newPlaybackInstanceId();
+				return {
+					id: `${track.Id}:${playbackInstanceId}`,
+					track,
+					playbackInstanceId,
+					download: availableDownloads
+						? { source: availableDownloads, session }
+						: undefined,
+				};
+			});
+		},
+		[availableDownloads, session],
+	);
 
 	const cancelPendingAudio = useCallback(() => {
 		pendingAudioRequest.current?.abort();
@@ -876,7 +886,7 @@ export function AudioPlayerProvider({
 			shuffleHistoryRef.current = [];
 			pendingStartPositionRef.current = {
 				entryId: entries[index].id,
-				positionSeconds: localPlayback
+				positionSeconds: availableDownloads
 					? savedPlaybackPositionSeconds(entries[index].track)
 					: 0,
 			};
@@ -891,7 +901,7 @@ export function AudioPlayerProvider({
 		[
 			cancelPendingAudio,
 			invalidatePlayAttempt,
-			localPlayback,
+			availableDownloads,
 			makeEntries,
 			shuffle,
 		],

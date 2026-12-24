@@ -43,6 +43,7 @@ export interface ArtistCredit {
 }
 
 export interface MediaItem {
+	LocalArtwork?: string | null;
 	Id: string;
 	Name: string;
 	Type?: string;
@@ -669,6 +670,7 @@ export async function getSearchPage(
 		signal?: AbortSignal;
 	} = {},
 ): Promise<SearchPage> {
+	if (session.downloads) return session.downloads.search(query, options);
 	const term = query.trim();
 	if (!term) {
 		return {
@@ -1201,6 +1203,7 @@ export function getFavoriteItems(
 		signal?: AbortSignal;
 	} = {},
 ) {
+	if (session.downloads) return Promise.resolve(session.downloads.favorites);
 	const params = new URLSearchParams({ pageSize: "100", view: "card" });
 	if (options.sortBy) params.set("sortBy", options.sortBy);
 	if (options.sortOrder) params.set("sortOrder", options.sortOrder);
@@ -1220,6 +1223,7 @@ export function getFavoriteItems(
 }
 
 export async function getLibraryViews(session: AuthSession) {
+	if (session.downloads) return session.downloads.views;
 	return cachedClientRequest(
 		`libraries:${resourceSessionKey(session)}`,
 		async (signal) => {
@@ -1274,6 +1278,52 @@ export async function getLibraryItems(
 		reuseLoadedPages?: boolean;
 	},
 ): Promise<LibraryPage> {
+	if (session.downloads) {
+		const rows = session.downloads.library(options.parentId);
+		const filtered = rows.filter(
+			(i) =>
+				(!options.favoritesOnly || i.UserData?.IsFavorite) &&
+				(!options.watchState ||
+					Boolean(i.UserData?.Played) === (options.watchState === "watched")) &&
+				(!options.yearFrom || (i.ProductionYear ?? 0) >= options.yearFrom) &&
+				(!options.yearTo || (i.ProductionYear ?? Infinity) <= options.yearTo) &&
+				(!options.artists?.length ||
+					i.Artists?.some((a) => options.artists?.includes(a))) &&
+				(!options.albumArtists?.length ||
+					options.albumArtists.includes(i.AlbumArtist ?? "")) &&
+				(!options.genres?.length ||
+					i.Genres?.some((g) => options.genres?.includes(g))) &&
+				(!options.albumTypes?.length ||
+					options.albumTypes.includes(i.AlbumType ?? "")) &&
+				(!options.officialRatings?.length ||
+					options.officialRatings.includes(i.OfficialRating ?? "")),
+		);
+		const rank = (i: MediaItem) =>
+			options.sortBy === "rating"
+				? (i.CommunityRating ?? 0)
+				: options.sortBy === "runtime"
+					? (i.RunTimeTicks ?? 0)
+					: (i.ProductionYear ?? 0);
+		if (options.sortBy === "title")
+			filtered.sort((a, b) => a.Name.localeCompare(b.Name));
+		else if (!["added", "lastAdded"].includes(options.sortBy))
+			filtered.sort((a, b) => rank(a) - rank(b));
+		if (options.sortOrder === "Descending") filtered.reverse();
+		return {
+			items: filtered.slice(
+				options.startIndex,
+				options.startIndex + (options.limit ?? 40),
+			),
+			totalRecordCount: filtered.length,
+			filterOptions: {
+				genres: [],
+				officialRatings: [],
+				artists: [...new Set(rows.flatMap((i) => i.Artists ?? []))],
+				albumArtists: [...new Set(rows.flatMap((i) => i.AlbumArtist ?? []))],
+				albumTypes: [],
+			},
+		};
+	}
 	const limit = options.limit ?? 40;
 	const params = new URLSearchParams({
 		page: String(Math.floor(options.startIndex / limit) + 1),
@@ -1366,6 +1416,11 @@ export async function fetchAudioAlbumData(
 	albumId: string,
 	requestSignal?: AbortSignal,
 ): Promise<AudioAlbumData> {
+	if (session.downloads) {
+		const data = session.downloads.album(albumId);
+		if (data) return data;
+		throw new Error("Unavailable offline");
+	}
 	return cachedClientRequest(
 		`audio-album:${resourceSessionKey(session)}:${albumId}`,
 		async (signal) => {
@@ -1397,6 +1452,11 @@ export async function fetchArtistData(
 	artistId: string,
 	requestSignal?: AbortSignal,
 ): Promise<ArtistData> {
+	if (session.downloads) {
+		const data = session.downloads.artist(artistId);
+		if (data) return data;
+		throw new Error("Unavailable offline");
+	}
 	return cachedClientRequest(
 		`audio-artist:${resourceSessionKey(session)}:${artistId}`,
 		async (signal) => {
@@ -1434,6 +1494,7 @@ export async function fetchArtistTracks(
 	artistId: string,
 	requestSignal?: AbortSignal,
 ): Promise<MediaItem[]> {
+	if (session.downloads) return session.downloads.artist(artistId)?.tracks ?? [];
 	return cachedClientRequest(
 		`audio-artist-tracks:${session.userId}:${artistId}`,
 		async (signal) => {
@@ -1536,6 +1597,11 @@ export async function fetchDetailData(
 	requestSignal?: AbortSignal,
 	onSection?: (section: Partial<DetailData>) => void,
 ): Promise<DetailData> {
+	if (session.downloads) {
+		const data = session.downloads.detail(itemId, requestedSeasonId);
+		if (data) return data;
+		throw new Error("Unavailable offline");
+	}
 	const data = await cachedClientRequest(
 		`detail:${resourceSessionKey(session)}:${itemId}:${requestedSeasonId ?? ""}`,
 		async (signal) => {
@@ -1712,6 +1778,11 @@ export function getInitialSeason(
 }
 
 export async function getItem(session: AuthSession, itemId: string) {
+	if (session.downloads) {
+		const item = session.downloads.nodes.get(itemId);
+		if (item) return item;
+		throw new Error("Unavailable offline");
+	}
 	return cachedClientRequest(
 		`item:${session.userId}:${itemId}`,
 		async () =>
@@ -2601,6 +2672,7 @@ async function getChildren(
 	parent: MediaItem,
 	view: "card" | "full" = "card",
 ) {
+	if (session.downloads) return session.downloads.child(parent.Id);
 	if (!parent.LibraryId) return [];
 	const pageSize = 100;
 	const items: CatalogItem[] = [];
@@ -2811,6 +2883,11 @@ function imageData(
 	width: number,
 	height: number,
 ) {
+	if (
+		item.LocalArtwork?.startsWith("zenstream-local://downloads/") &&
+		imageType !== "Logo"
+	)
+		return { src: item.LocalArtwork, width, height, blurHash: undefined };
 	const tag =
 		imageType === "Backdrop"
 			? item.BackdropImageTags?.[0]

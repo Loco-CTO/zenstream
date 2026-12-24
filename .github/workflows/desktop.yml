@@ -1,0 +1,58 @@
+name: Desktop compatibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - name: Resolve companion host
+        id: host
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api repos/Loco-CTO/zenstream-desktop/branches --jq '.[] | select(.name=="main") | .commit.sha')
+          if [[ -z "$sha" ]]; then echo "::notice::Waiting for the initial Desktop main branch"; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.host.outputs.sha
+        with:
+          path: zenstream
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: steps.host.outputs.sha
+        with:
+          repository: Loco-CTO/zenstream-desktop
+          ref: ${{ steps.host.outputs.sha }}
+          path: zenstream-desktop
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.host.outputs.sha
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        if: steps.host.outputs.sha
+        with:
+          version: 11.10.0
+          package_json_file: zenstream/package.json
+      - run: pnpm install --frozen-lockfile
+        if: steps.host.outputs.sha
+        working-directory: zenstream
+      - run: npm ci
+        if: steps.host.outputs.sha
+        working-directory: zenstream-desktop
+      - run: npm test
+        if: steps.host.outputs.sha
+        working-directory: zenstream-desktop
+      - run: npm run dist:win -- --dir
+        if: steps.host.outputs.sha
+        working-directory: zenstream-desktop
+        env:
+          ZENSTREAM_WEB_SHA: ${{ github.sha }}
+      - run: npm run smoke
+        if: steps.host.outputs.sha
+        working-directory: zenstream-desktop

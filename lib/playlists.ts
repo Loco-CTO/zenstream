@@ -52,6 +52,7 @@ function mapPlaylist(value: PlaylistPayload): Playlist {
 }
 
 export async function fetchWatchlist(session: AuthSession) {
+	if (session.downloads) return session.downloads.watchlist;
 	const response = await catalogRequest<{ items: CatalogItem[] }>(
 		session,
 		"/api/catalog/following",
@@ -63,6 +64,7 @@ export async function fetchPlaylists(
 	session: AuthSession,
 	membershipSourceId?: string,
 ) {
+	if (session.downloads) return session.downloads.playlists;
 	const response = await catalogRequest<{ items: PlaylistPayload[] }>(
 		session,
 		`/api/account/playlists${membershipSourceId ? `?membershipSourceId=${encodeURIComponent(membershipSourceId)}` : ""}`,
@@ -75,6 +77,11 @@ export async function fetchPlaylist(
 	playlistId: string,
 	page?: number,
 ) {
+	if (session.downloads) {
+		const list = session.downloads.playlists.find((p) => p.id === playlistId);
+		if (list) return list;
+		throw new Error("Unavailable offline");
+	}
 	const response = await catalogRequest<PlaylistPayload>(
 		session,
 		`/api/account/playlists/${encodeURIComponent(playlistId)}${page ? `?page=${page}&pageSize=20` : ""}`,

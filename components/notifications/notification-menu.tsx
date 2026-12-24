@@ -18,9 +18,11 @@ import type { AuthSession } from "@/lib/session";
 export function NotificationMenu({
 	displayPath,
 	session,
+	disabled = false,
 }: {
 	displayPath: string | null;
 	session?: AuthSession;
+	disabled?: boolean;
 }) {
 	const { t, locale } = useI18n();
 	const [open, setOpen] = useState(false);
@@ -28,10 +30,12 @@ export function NotificationMenu({
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const panelRef = useRef<HTMLDivElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
-	const feed = useNotificationFeed(session ?? null, { enabled: open });
+	const feed = useNotificationFeed(disabled ? null : (session ?? null), {
+		enabled: open && !disabled,
+	});
 
 	useEffect(() => {
-		if (!session) return;
+		if (!session || disabled) return;
 		let active = true;
 		const refresh = () => {
 			void getNotificationSummary(session)
@@ -46,7 +50,7 @@ export function NotificationMenu({
 			active = false;
 			window.removeEventListener("zenstream:notifications-changed", refresh);
 		};
-	}, [session]);
+	}, [disabled, session]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -75,6 +79,20 @@ export function NotificationMenu({
 
 	const badgeCount = open && feed.loaded ? feed.unreadCount : summaryUnreadCount;
 	const badge = badgeCount > 99 ? "99+" : badgeCount;
+
+	if (disabled) {
+		return (
+			<button
+				type="button"
+				disabled
+				aria-label={t("notifications")}
+				title={t("downloadOffline")}
+				className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 opacity-50"
+			>
+				<Bell className="h-[22px] w-[22px] icon-muted" />
+			</button>
+		);
+	}
 
 	if (!session) {
 		return (
@@ -118,7 +136,7 @@ export function NotificationMenu({
 					aria-modal="false"
 					aria-labelledby="notification-menu-title"
 					data-testid="notification-popup"
-					className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] z-[90] flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top))] w-auto max-w-none flex-col overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-black/35 p-3 shadow-2xl shadow-black/40 backdrop-blur-xl md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:max-h-[min(70dvh,calc(100dvh-6rem))] md:w-[22rem] md:max-w-[calc(100vw-2rem)]"
+					className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top)+var(--zenstream-window-bar-height,0px))] z-[90] flex max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-var(--zenstream-window-bar-height,0px))] w-auto max-w-none flex-col overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-black/35 p-3 shadow-2xl shadow-black/40 backdrop-blur-xl md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:max-h-[min(70dvh,calc(100dvh-6rem))] md:w-[22rem] md:max-w-[calc(100vw-2rem)]"
 				>
 					<div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-3 pb-3 pt-2">
 						<div className="min-w-0 flex-1">

@@ -34,6 +34,13 @@ describe("app route shell", () => {
 				<div data-testid="public-page">public page</div>
 			</AppRouteShell>,
 		);
+		navigation.pathname = "/downloads";
+		view.rerender(
+			<AppRouteShell shell={shell}>
+				<div data-testid="public-page">public page</div>
+			</AppRouteShell>,
+		);
+		expect(screen.getByTestId("app-shell")).toHaveTextContent("mount-1");
 		navigation.pathname = "/lumi";
 		view.rerender(
 			<AppRouteShell shell={shell}>

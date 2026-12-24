@@ -21,6 +21,8 @@ import {
 	AudioDetailSheetAction,
 } from "@/components/audio/audio-detail-action-sheet";
 import { AudioDetailPlaybackActions } from "@/components/audio/audio-detail-playback-actions";
+import { DesktopAudioMore } from "@/components/desktop/desktop-audio-more";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import { CopyShareLinkButton } from "@/components/ui/copy-share-link-button";
 import {
 	BlurHashImage,
@@ -62,6 +64,7 @@ export function ArtistPage({
 	session: AuthSession;
 }) {
 	const { t } = useI18n();
+	const desktop = useDesktopDownloads();
 	const router = useRouter();
 	const { addAlbumToQueue, playAlbum } = useAudioPlayer();
 	const albums = uniqueItems(data.albums);
@@ -262,7 +265,18 @@ export function ArtistPage({
 					</div>
 				</header>
 
-				<div className="mt-8 flex items-center gap-2">
+				<div className="mt-8 flex flex-wrap items-center gap-2">
+					{desktop && (
+						<AudioDetailPlaybackActions
+							labelled
+							playLabel={t("play")}
+							shuffleLabel={t("shuffle")}
+							onPlay={() => void playAll()}
+							onShuffle={() => void shuffleAll()}
+							disabled={trackCount === 0 || playBusy}
+							busy={playBusy}
+						/>
+					)}
 					<button
 						type="button"
 						disabled={followBusy}
@@ -287,44 +301,64 @@ export function ArtistPage({
 							fill={favorite ? "currentColor" : "none"}
 						/>
 					</button>
-					<CopyShareLinkButton />
-					<div className="hidden items-center gap-3 md:flex">
-						<PlaylistPicker
+					{desktop ? (
+						<DesktopAudioMore
 							session={session}
 							entityId={data.artist.Id}
 							entityName={data.artist.Name}
-							artistSource
 							trackIds={tracks.length ? tracks.map((track) => track.Id) : undefined}
+							selection={{
+								label: "downloadArtistAction",
+								load: () =>
+									tracks.length >= trackCount
+										? tracks
+										: fetchArtistTracks(session, data.artist.Id),
+							}}
+							onQueue={() => void addAllToQueue()}
+							queueDisabled={trackCount === 0 || queueBusy}
 						/>
-						<button
-							type="button"
-							disabled={trackCount === 0 || queueBusy}
-							onClick={() => void addAllToQueue()}
-							aria-label={t("addToQueue")}
-							aria-busy={queueBusy}
-							title={t("addToQueue")}
-							className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-40"
-						>
-							<ListPlus className="h-5 w-5 icon-muted" />
-						</button>
-					</div>
-					<button
-						type="button"
-						onClick={() => setMoreOpen(true)}
-						aria-label={t("showMore")}
-						className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.06] hover:text-white md:hidden"
-					>
-						<MoreHorizontal className="h-5 w-5 icon-muted" />
-					</button>
-					<AudioDetailPlaybackActions
-						className="ml-auto"
-						playLabel={t("playAll")}
-						shuffleLabel={t("shuffle")}
-						onPlay={() => void playAll()}
-						onShuffle={() => void shuffleAll()}
-						disabled={trackCount === 0 || playBusy}
-						busy={playBusy}
-					/>
+					) : (
+						<>
+							<CopyShareLinkButton />
+							<div className="hidden items-center gap-3 md:flex">
+								<PlaylistPicker
+									session={session}
+									entityId={data.artist.Id}
+									entityName={data.artist.Name}
+									artistSource
+									trackIds={tracks.length ? tracks.map((track) => track.Id) : undefined}
+								/>
+								<button
+									type="button"
+									disabled={trackCount === 0 || queueBusy}
+									onClick={() => void addAllToQueue()}
+									aria-label={t("addToQueue")}
+									aria-busy={queueBusy}
+									title={t("addToQueue")}
+									className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-40"
+								>
+									<ListPlus className="h-5 w-5 icon-muted" />
+								</button>
+							</div>
+							<button
+								type="button"
+								onClick={() => setMoreOpen(true)}
+								aria-label={t("showMore")}
+								className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.06] hover:text-white md:hidden"
+							>
+								<MoreHorizontal className="h-5 w-5 icon-muted" />
+							</button>
+							<AudioDetailPlaybackActions
+								className="ml-auto"
+								playLabel={t("playAll")}
+								shuffleLabel={t("shuffle")}
+								onPlay={() => void playAll()}
+								onShuffle={() => void shuffleAll()}
+								disabled={trackCount === 0 || playBusy}
+								busy={playBusy}
+							/>
+						</>
+					)}
 					{playError && (
 						<p role="alert" className="text-xs text-red-200/80">
 							{t("detailLoadFailed")}

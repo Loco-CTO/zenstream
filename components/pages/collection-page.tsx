@@ -1,11 +1,27 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Share2 } from "lucide-react";
 import { PosterCard } from "@/components/home/media-card";
-import type { DetailData } from "@/lib/media-api";
+import {
+	fetchAudioAlbumData,
+	fetchArtistTracks,
+	fetchDetailData,
+	getEpisodes,
+	type DetailData,
+	type MediaItem,
+} from "@/lib/media-api";
+import {
+	useDetailDownload,
+	canDownloadItem,
+} from "@/components/desktop/detail-download";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import type { AuthSession } from "@/lib/session";
 import { ExpandableDescription } from "@/components/ui/expandable-description";
-import { CopyShareLinkButton } from "@/components/ui/copy-share-link-button";
+import {
+	CopyShareLinkButton,
+	copyCurrentShareLink,
+} from "@/components/ui/copy-share-link-button";
 import { useI18n } from "@/lib/i18n";
 
 export function CollectionPage({
@@ -18,6 +34,39 @@ export function CollectionPage({
 	const { t } = useI18n();
 	const router = useRouter();
 	const items = initialData.collectionItems ?? [];
+	const desktop = useDesktopDownloads();
+	const download = useDetailDownload({
+		label: "downloadCollectionAction",
+		load: async () => {
+			const seen = new Set([initialData.item.Id]);
+			const playable: MediaItem[] = [];
+			async function add(entries: MediaItem[]) {
+				for (const entry of entries) {
+					if (seen.has(entry.Id)) continue;
+					seen.add(entry.Id);
+					if (canDownloadItem(entry)) {
+						playable.push(entry);
+					} else if (entry.Type === "MusicAlbum") {
+						await add((await fetchAudioAlbumData(session, entry.Id)).tracks);
+					} else if (entry.Type === "MusicArtist") {
+						await add(await fetchArtistTracks(session, entry.Id));
+					} else if (entry.Type === "BoxSet" || entry.Type === "Series") {
+						const detail = await fetchDetailData(session, entry.Id);
+						if (entry.Type === "BoxSet") await add(detail.collectionItems ?? []);
+						else {
+							for (const season of detail.seasons) {
+								await add(await getEpisodes(session, entry.Id, season.Id));
+							}
+						}
+					} else if (entry.Type === "Season") {
+						await add(await getEpisodes(session, entry.SeriesId ?? "", entry.Id));
+					}
+				}
+			}
+			await add(items);
+			return playable;
+		},
+	});
 
 	function goBack() {
 		if (window.history.length > 1) {
@@ -54,8 +103,27 @@ export function CollectionPage({
 							/>
 						)}
 					</div>
-					<CopyShareLinkButton />
+					{!desktop && <CopyShareLinkButton />}
 				</div>
+				{desktop && (
+					<div className="mt-3 flex items-center gap-2">
+						<DetailActionsMenu
+							actions={[
+								download.action,
+								{
+									id: "share",
+									label: t("copyShareLink"),
+									icon: <Share2 />,
+									onSelect: () =>
+										void copyCurrentShareLink().then(
+											() => desktop.notify("linkCopied"),
+											() => desktop.notify("copyLinkFailed", true),
+										),
+								},
+							]}
+						/>
+					</div>
+				)}
 			</header>
 			{items.length === 0 ? (
 				<div className="mt-8 rounded-xl border border-white/10 bg-white/[0.025] px-6 py-16 text-center text-white/40">

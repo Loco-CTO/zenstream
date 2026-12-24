@@ -55,19 +55,22 @@ export function BazarrSubtitles({
 		}
 		let active = true;
 		onAvailabilityChange(false);
-		void getBazarrStatus(session, itemId, sourceId)
-			.then((value) => {
-				if (!active) return;
-				setStatus(value);
-				onAvailabilityChange(isSubtitleDownloaderAvailable(value));
-			})
-			.catch(() => {
-				if (!active) return;
-				setStatus(null);
-				setError(t("bazarrSearchFailed"));
-				onAvailabilityChange(false);
-			});
+		const frame = requestAnimationFrame(() => {
+			void getBazarrStatus(session, itemId, sourceId)
+				.then((value) => {
+					if (!active) return;
+					setStatus(value);
+					onAvailabilityChange(isSubtitleDownloaderAvailable(value));
+				})
+				.catch(() => {
+					if (!active) return;
+					setStatus(null);
+					setError(t("bazarrSearchFailed"));
+					onAvailabilityChange(false);
+				});
+		});
 		return () => {
+			cancelAnimationFrame(frame);
 			active = false;
 		};
 	}, [itemId, onAvailabilityChange, session, sourceId, t]);
@@ -123,7 +126,7 @@ export function BazarrSubtitles({
 
 	return (
 		<div
-			className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
+			className="zenstream-window-sticky fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
 			onPointerDown={(event) => {
 				if (event.target === event.currentTarget) closeModal();
 			}}

@@ -1,4 +1,7 @@
 export interface AuthSession {
+	readonly downloads?: ReturnType<
+		typeof import("./download-catalogue").downloadCatalogue
+	>;
 	token: string;
 	userId: string;
 	username: string;

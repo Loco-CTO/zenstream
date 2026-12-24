@@ -8,6 +8,7 @@ import {
 	type MouseEvent as ReactMouseEvent,
 	type PointerEvent as ReactPointerEvent,
 } from "react";
+import { getPageScrollPane } from "@/lib/page-scroll";
 
 type DragGesture = {
 	pointerId: number;
@@ -157,9 +158,9 @@ export function useAudioRowReorder(
 		};
 
 		const autoScrollAtPointer = (gesture: DragGesture) => {
-			const scrollContainer = gesture.row.closest<HTMLElement>(
-				"[data-audio-reorder-scroll]",
-			);
+			const scrollContainer =
+				gesture.row.closest<HTMLElement>("[data-audio-reorder-scroll]") ??
+				getPageScrollPane();
 			if (scrollContainer) {
 				const bounds = scrollContainer.getBoundingClientRect();
 				const edgeSize = Math.min(64, bounds.height * 0.2);

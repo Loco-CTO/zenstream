@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,10 +10,12 @@ import {
 	Heart,
 	Play,
 	Search,
+	Share2,
 	Star,
 } from "lucide-react";
 import {
 	getPlaybackSource,
+	waitForStoredDetailTracks,
 	getEpisodes,
 	getInitialSeason,
 	heroImage,
@@ -31,13 +33,23 @@ import {
 import type { AuthSession } from "@/lib/session";
 import { releaseDateLabel, runtimeLabel, progressPercent } from "@/lib/media";
 import { useI18n } from "@/lib/i18n";
-import { getPlaybackPreference } from "@/lib/preferences";
+import {
+	cachedPlaybackPreference,
+	getPlaybackPreference,
+	type PlaybackPreference,
+} from "@/lib/preferences";
 import {
 	preferredSubtitleIndex,
 	preferredTrackIndex,
 } from "@/lib/playback-preferences";
 import { useProgress } from "@/components/status/progress-indicator";
 import { PrimaryActionButton } from "@/components/ui/primary-action-button";
+import {
+	useDetailDownload,
+	type DownloadSelection,
+} from "@/components/desktop/detail-download";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
 import { HorizontalScroller } from "@/components/ui/horizontal-scroller";
 import {
 	MEDIA_CARD_IMAGE_CLASS,
@@ -50,7 +62,10 @@ import { Dropdown, type DropdownOption } from "@/components/ui/dropdown";
 import { BlurHashImage } from "@/components/ui/blurhash-image";
 import { BazarrSubtitles } from "@/components/ui/bazarr-subtitles";
 import { ExpandableDescription } from "@/components/ui/expandable-description";
-import { CopyShareLinkButton } from "@/components/ui/copy-share-link-button";
+import {
+	CopyShareLinkButton,
+	copyCurrentShareLink,
+} from "@/components/ui/copy-share-link-button";
 import {
 	HoverPreviewVideo,
 	useHoverPreview,
@@ -110,7 +125,14 @@ export function syncplayMediaStartCommand(
 	return mediaStartCommand(itemId);
 }
 
-export function DetailPage({
+export function DetailPage(props: {
+	initialData: DetailData;
+	session: AuthSession;
+}) {
+	return <ItemDetail key={props.initialData.item.Id} {...props} />;
+}
+
+function ItemDetail({
 	initialData,
 	session,
 }: {
@@ -131,20 +153,39 @@ export function DetailPage({
 	);
 	const [mutationError, setMutationError] = useState("");
 	const [seasonLoading, setSeasonLoading] = useState(false);
-	const [trackChoices, setTrackChoices] = useState<{
-		itemId: string;
-		sourceId?: string;
-		streams: ReturnType<typeof playbackStreams>;
+	const [fallback, setFallback] = useState<DetailData["playbackSource"]>();
+	const [preference, setPreference] = useState<PlaybackPreference | undefined>(
+		() => cachedPlaybackPreference(session),
+	);
+	const [trackError, setTrackError] = useState(false);
+	const [attempt, setAttempt] = useState(0);
+	const [selection, setSelection] = useState<{
+		source: DetailData["playbackSource"];
+		tracks: TrackChoice;
 	}>();
-	const [selectedTracks, setSelectedTracks] = useState<TrackChoice>({});
 	const [subtitleDownloaderAvailable, setSubtitleDownloaderAvailable] =
 		useState(false);
 	const [subtitleDownloaderOpen, setSubtitleDownloaderOpen] = useState(false);
 	const { active, canControl, command } = useSyncplay();
 	const isEpisode = item.Type === "Episode";
 	const isSeries = item.Type === "Series";
+	const desktop = useDesktopDownloads();
+	const download = useDetailDownload(
+		isSeries
+			? {
+					label: "downloadSeriesAction",
+					seriesId: item.Id,
+				}
+			: item.Type === "Movie" || isEpisode
+				? {
+						label: isEpisode ? "downloadEpisodeAction" : "downloadMovieAction",
+						item,
+					}
+				: undefined,
+	);
 	const isFollowable = item.Type === "Movie" || item.Type === "Series";
 	const hasTrackSelection = item.Type === "Movie" || isEpisode;
+	const canFetchTrackDetails = hasTrackSelection && !session.downloads;
 	const seriesId = isEpisode ? item.SeriesId : item.Id;
 	const background =
 		heroImage(item) ??
@@ -163,35 +204,66 @@ export function DetailPage({
 	const crew = structuredCredits
 		? (item.People?.filter((person) => person.CreditType === "crew") ?? [])
 		: [];
-	const currentTrackChoices =
-		trackChoices?.itemId === item.Id ? trackChoices.streams : undefined;
+	const source = initialData.playbackSource ?? fallback;
+	const currentTrackChoices = useMemo(
+		() => (source ? playbackStreams({ source }) : undefined),
+		[source],
+	);
+	const selectedTracks = useMemo<TrackChoice>(() => {
+		if (selection && selection.source === source) return selection.tracks;
+		if (!currentTrackChoices || !preference) return {};
+		return {
+			audio: preferredTrackIndex(
+				currentTrackChoices.audio,
+				preference.audioLanguage,
+			),
+			subtitle: preferredSubtitleIndex(
+				currentTrackChoices.subtitles,
+				preference.subtitleLanguage,
+			),
+		};
+	}, [selection, source, currentTrackChoices, preference]);
 
 	useEffect(() => {
-		let active = true;
-		if (!hasTrackSelection) {
-			return;
-		}
-		void Promise.all([
-			getPlaybackSource(session, item.Id),
-			getPlaybackPreference(session),
-		])
-			.then(([source, preference]) => {
-				if (!active) return;
-				const parsed = playbackStreams({ source });
-				setTrackChoices({ itemId: item.Id, sourceId: source.Id, streams: parsed });
-				setSelectedTracks({
-					audio: preferredTrackIndex(parsed.audio, preference.audioLanguage),
-					subtitle: preferredSubtitleIndex(
-						parsed.subtitles,
-						preference.subtitleLanguage,
-					),
-				});
-			})
-			.catch(() => undefined);
-		return () => {
-			active = false;
+		if (!canFetchTrackDetails) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		const failed = () => {
+			if (!signal.aborted) setTrackError(true);
 		};
-	}, [hasTrackSelection, item.Id, session]);
+		if (!initialData.playbackSource) {
+			const tracks =
+				initialData.playbackSourcePending && attempt === 0
+					? waitForStoredDetailTracks(session, item.Id, signal)
+					: getPlaybackSource(session, item.Id, signal);
+			void tracks.then((value) => {
+				if (!signal.aborted) setFallback(value);
+			}, failed);
+		}
+		return () => controller.abort();
+	}, [
+		canFetchTrackDetails,
+		initialData.playbackSource,
+		initialData.playbackSourcePending,
+		item.Id,
+		session,
+		attempt,
+	]);
+
+	useEffect(() => {
+		if (!canFetchTrackDetails) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		void getPlaybackPreference(session).then(
+			(value) => {
+				if (!signal.aborted) setPreference(value);
+			},
+			() => {
+				if (!signal.aborted) setTrackError(true);
+			},
+		);
+		return () => controller.abort();
+	}, [canFetchTrackDetails, session, attempt]);
 	function goBack() {
 		if (isEpisode && seriesId) {
 			const season = item.SeasonId ?? "";
@@ -384,12 +456,14 @@ export function DetailPage({
 								<Play className="h-4 w-4 fill-black text-black" />
 								{t("play")}
 							</PrimaryActionButton>
-							<ActionButton
-								active={Boolean(item.UserData?.Played)}
-								label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-								onClick={togglePlayed}
-								icon={<Check className="h-4 w-4" />}
-							/>
+							{!desktop && (
+								<ActionButton
+									active={Boolean(item.UserData?.Played)}
+									label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
+									onClick={togglePlayed}
+									icon={<Check className="h-4 w-4" />}
+								/>
+							)}
 							<ActionButton
 								active={Boolean(item.UserData?.IsFavorite)}
 								label={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
@@ -412,8 +486,58 @@ export function DetailPage({
 									}
 								/>
 							)}
-							<CopyShareLinkButton />
+							{desktop ? (
+								<DetailActionsMenu
+									actions={[
+										download.action,
+										{
+											id: "watched",
+											label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
+											icon: <Check />,
+											onSelect: () => void togglePlayed(),
+										},
+										{
+											id: "share",
+											label: t("copyShareLink"),
+											icon: <Share2 />,
+											onSelect: () =>
+												void copyCurrentShareLink().then(
+													() => desktop.notify("linkCopied"),
+													() => desktop.notify("copyLinkFailed", true),
+												),
+										},
+									]}
+								/>
+							) : (
+								<CopyShareLinkButton />
+							)}
 						</div>
+						{canFetchTrackDetails &&
+						(trackError ||
+							(!source && initialData.playbackSourcePending && !attempt)) ? (
+							<p
+								role="status"
+								className={
+									trackError ? "text-xs text-red-300" : "text-xs text-white/60"
+								}
+							>
+								{t(trackError ? "detailTracksFailed" : "detailTracksPending")}{" "}
+								<button
+									type="button"
+									className="underline"
+									onClick={() => {
+										setTrackError(false);
+										setAttempt((value) => value + 1);
+									}}
+								>
+									{t("retry")}
+								</button>
+							</p>
+						) : canFetchTrackDetails && !source ? (
+							<p role="status" className="text-xs text-white/60">
+								{t("loading")}
+							</p>
+						) : null}
 						{hasTrackSelection &&
 							currentTrackChoices &&
 							(currentTrackChoices.audio.length > 0 ||
@@ -422,22 +546,20 @@ export function DetailPage({
 								<InlineTrackChoices
 									tracks={currentTrackChoices}
 									selected={selectedTracks}
-									onChange={setSelectedTracks}
+									onChange={(tracks) => setSelection({ source, tracks })}
 									subtitleDownloaderAvailable={subtitleDownloaderAvailable}
 									onOpenSubtitleDownloader={() => setSubtitleDownloaderOpen(true)}
 								/>
 							)}
 						{(item.Type === "Movie" || isEpisode) && (
 							<BazarrSubtitles
-								key={`${item.Id}:${trackChoices?.sourceId ?? "none"}`}
+								key={`${item.Id}:${source?.Id ?? "none"}`}
 								session={session}
 								itemId={item.Id}
 								open={subtitleDownloaderOpen}
 								onOpenChange={setSubtitleDownloaderOpen}
 								onAvailabilityChange={setSubtitleDownloaderAvailable}
-								sourceId={
-									trackChoices?.itemId === item.Id ? trackChoices.sourceId : undefined
-								}
+								sourceId={source?.Id}
 							/>
 						)}
 					</div>
@@ -551,7 +673,7 @@ function InlineTrackChoices({
 				<TrackSelect
 					label={t("audioTrack")}
 					options={options("audio")}
-					value={selected.audio}
+					value={selected.audio ?? preferredTrackIndex(tracks.audio, null)}
 					onChange={(audio) => onChange({ ...selected, audio: Number(audio) })}
 				/>
 			)}
@@ -559,7 +681,11 @@ function InlineTrackChoices({
 				<TrackSelect
 					label={t("subtitleTrack")}
 					options={subtitleOptions}
-					value={selected.subtitle ?? undefined}
+					value={
+						selected.subtitle === undefined
+							? preferredTrackIndex(tracks.subtitles, null)
+							: (selected.subtitle ?? undefined)
+					}
 					onChange={(subtitle) => {
 						if (subtitle === "__subtitle_downloader__") {
 							onOpenSubtitleDownloader();
@@ -740,6 +866,11 @@ function EpisodeSection({
 					{selectedSeason && (
 						<ItemActionButtons
 							item={selectedSeason}
+							downloadSelection={{
+								label: "downloadSeasonAction",
+								load: () =>
+									getEpisodes(session, item.SeriesId ?? item.Id, selectedSeason.Id),
+							}}
 							onToggle={(field) => void toggleSeason(selectedSeason, field)}
 						/>
 					)}
@@ -804,6 +935,7 @@ export function EpisodeCard({
 	session?: AuthSession;
 }) {
 	const [currentEpisode, setCurrentEpisode] = useState(episode);
+	const desktop = useDesktopDownloads();
 	const image = landscapeImage(episode);
 	const progress = progressPercent(episode);
 	const preview = useHoverPreview(episode.Id, episode.RunTimeTicks, session);
@@ -860,15 +992,19 @@ export function EpisodeCard({
 					{episode.Overview}
 				</p>
 			</Link>
-			{!horizontal && (
+			{session && (!horizontal || desktop) && (
 				<ItemActionButtons
 					item={currentEpisode}
+					downloadSelection={{
+						label: "downloadEpisodeAction",
+						item: currentEpisode,
+					}}
 					onToggle={async (field) => {
 						const previous = Boolean(currentEpisode.UserData?.[field]);
 						setCurrentEpisode(updateUserData(currentEpisode, { [field]: !previous }));
 						try {
-							if (field === "Played") await setPlayed(session!, episode.Id, !previous);
-							else await setFavorite(session!, episode.Id, !previous);
+							if (field === "Played") await setPlayed(session, episode.Id, !previous);
+							else await setFavorite(session, episode.Id, !previous);
 						} catch {
 							setCurrentEpisode(updateUserData(currentEpisode, { [field]: previous }));
 						}
@@ -882,11 +1018,15 @@ export function EpisodeCard({
 function ItemActionButtons({
 	item,
 	onToggle,
+	downloadSelection,
 }: {
 	item: MediaItem;
 	onToggle: (field: "Played" | "IsFavorite") => void;
+	downloadSelection?: DownloadSelection;
 }) {
 	const { t } = useI18n();
+	const desktop = useDesktopDownloads();
+	const download = useDetailDownload(downloadSelection);
 	const buttonClass =
 		"flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-white/[.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/50";
 	const activeButtonClass = "text-violet-300 hover:text-white";
@@ -894,23 +1034,26 @@ function ItemActionButtons({
 		"text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100";
 	return (
 		<div className="flex shrink-0 items-center gap-0.5">
-			<button
-				type="button"
-				aria-label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-				title={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
-				className={`${buttonClass} ${item.UserData?.Played ? activeButtonClass : inactiveButtonClass}`}
-				onClick={(event) => {
-					event.preventDefault();
-					event.stopPropagation();
-					onToggle("Played");
-				}}
-			>
-				<Check className="h-4 w-4" />
-			</button>
+			{!desktop && (
+				<button
+					type="button"
+					aria-label={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
+					title={t(item.UserData?.Played ? "markUnwatched" : "markWatched")}
+					className={`${buttonClass} ${item.UserData?.Played ? activeButtonClass : inactiveButtonClass}`}
+					onClick={(event) => {
+						event.preventDefault();
+						event.stopPropagation();
+						onToggle("Played");
+					}}
+				>
+					<Check className="h-4 w-4" />
+				</button>
+			)}
 			<button
 				type="button"
 				aria-label={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
 				title={t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite")}
+				aria-pressed={Boolean(item.UserData?.IsFavorite)}
 				className={`${buttonClass} ${item.UserData?.IsFavorite ? activeButtonClass : inactiveButtonClass}`}
 				onClick={(event) => {
 					event.preventDefault();
@@ -922,6 +1065,21 @@ function ItemActionButtons({
 					className={`h-4 w-4 ${item.UserData?.IsFavorite ? "fill-violet-300" : ""}`}
 				/>
 			</button>
+			{desktop && (
+				<DetailActionsMenu
+					compact
+					label={t("detailItemMoreActions", { title: item.Name })}
+					actions={[
+						download.action,
+						{
+							id: "watched",
+							label: t(item.UserData?.Played ? "markUnwatched" : "markWatched"),
+							icon: <Check />,
+							onSelect: () => onToggle("Played"),
+						},
+					]}
+				/>
+			)}
 		</div>
 	);
 }

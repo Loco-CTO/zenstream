@@ -2,10 +2,12 @@
 
 import {
 	useEffect,
+	useImperativeHandle,
 	useRef,
 	useState,
 	type FormEvent,
 	type ReactNode,
+	type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { CirclePlus, Plus, X } from "lucide-react";
@@ -37,6 +39,7 @@ export function PlaylistPicker({
 	containerClassName = "",
 	triggerContent,
 	triggerClassName,
+	externalTrigger,
 }: {
 	session: AuthSession;
 	entityId: string;
@@ -48,6 +51,10 @@ export function PlaylistPicker({
 	containerClassName?: string;
 	triggerContent?: ReactNode;
 	triggerClassName?: string;
+	externalTrigger?: {
+		anchor: RefObject<HTMLButtonElement | null>;
+		open: RefObject<(() => void) | null>;
+	};
 }) {
 	const { t } = useI18n();
 	const portalTarget = useFullscreenPortalTarget();
@@ -65,7 +72,8 @@ export function PlaylistPicker({
 		top: number;
 		left: number;
 	} | null>(null);
-	const triggerRef = useRef<HTMLButtonElement>(null);
+	const internalTrigger = useRef<HTMLButtonElement>(null);
+	const triggerRef = externalTrigger?.anchor ?? internalTrigger;
 	const pickerRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
@@ -117,7 +125,7 @@ export function PlaylistPicker({
 			window.removeEventListener("scroll", updatePosition, true);
 			resizeObserver?.disconnect();
 		};
-	}, [error, itemIds.length, loading, open, playlists.length]);
+	}, [error, itemIds.length, loading, open, playlists.length, triggerRef]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -150,7 +158,11 @@ export function PlaylistPicker({
 			document.removeEventListener("keydown", closeOnEscape);
 			document.removeEventListener("pointerdown", closeOnOutsidePointer);
 		};
-	}, [creating, open]);
+	}, [creating, open, triggerRef]);
+
+	useImperativeHandle(externalTrigger?.open, () => () => {
+		void openPicker();
+	});
 
 	async function openPicker() {
 		setPickerPosition(null);
@@ -206,32 +218,36 @@ export function PlaylistPicker({
 	}
 
 	return (
-		<div className={`relative inline-flex ${containerClassName}`}>
-			<button
-				ref={triggerRef}
-				type="button"
-				aria-label={t("addToPlaylist")}
-				aria-expanded={open}
-				onClick={(event) => {
-					event.stopPropagation();
-					if (open) {
-						setOpen(false);
-						setPickerPosition(null);
-					} else {
-						void openPicker();
+		<div
+			className={`relative ${externalTrigger ? "contents" : "inline-flex"} ${containerClassName}`}
+		>
+			{!externalTrigger && (
+				<button
+					ref={triggerRef}
+					type="button"
+					aria-label={t("addToPlaylist")}
+					aria-expanded={open}
+					onClick={(event) => {
+						event.stopPropagation();
+						if (open) {
+							setOpen(false);
+							setPickerPosition(null);
+						} else {
+							void openPicker();
+						}
+					}}
+					className={
+						triggerClassName ??
+						`inline-flex ${compact ? "h-7 w-7 rounded p-1" : "h-10 w-10 rounded-full"} items-center justify-center text-white/25 transition-colors hover:text-white/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${className}`
 					}
-				}}
-				className={
-					triggerClassName ??
-					`inline-flex ${compact ? "h-7 w-7 rounded p-1" : "h-10 w-10 rounded-full"} items-center justify-center text-white/25 transition-colors hover:text-white/55 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${className}`
-				}
-			>
-				{triggerContent ?? (
-					<CirclePlus
-						className={`${compact ? "h-3.5 w-3.5" : "h-5 w-5"} icon-muted`}
-					/>
-				)}
-			</button>
+				>
+					{triggerContent ?? (
+						<CirclePlus
+							className={`${compact ? "h-3.5 w-3.5" : "h-5 w-5"} icon-muted`}
+						/>
+					)}
+				</button>
+			)}
 			{open &&
 				portalTarget &&
 				createPortal(
@@ -375,7 +391,7 @@ export function CreatePlaylistDialog({
 
 	return createPortal(
 		<div
-			className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
+			className="zenstream-window-sticky fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-3 backdrop-blur-xl sm:p-6"
 			onMouseDown={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}

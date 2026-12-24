@@ -36,6 +36,7 @@ import {
 	type MediaItem,
 } from "@/lib/media-api";
 import { useI18n } from "@/lib/i18n";
+import { getPageScrollPane } from "@/lib/page-scroll";
 import type { AuthSession } from "@/lib/session";
 import { useSortPreference } from "@/lib/sort-preferences";
 import { progressPercent } from "@/lib/media";
@@ -991,13 +992,15 @@ function LibraryLoadMoreSentinel({
 		const sentinel = sentinelRef.current;
 		if (!sentinel || !hasMore || blocked || typeof window === "undefined") return;
 
+		const pane = getPageScrollPane();
+		const scrollTarget = pane ?? window;
 		const maybeLoadMore = () => onLoadMoreRef.current();
 		if (typeof IntersectionObserver === "function") {
 			const observer = new IntersectionObserver(
 				([entry]) => {
 					if (entry?.isIntersecting) maybeLoadMore();
 				},
-				{ rootMargin: "0px 0px 640px" },
+				{ root: pane, rootMargin: "0px 0px 640px" },
 			);
 			observer.observe(sentinel);
 			return () => observer.disconnect();
@@ -1008,17 +1011,18 @@ function LibraryLoadMoreSentinel({
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() => {
 				const distanceToEnd =
-					document.documentElement.scrollHeight -
-					(window.scrollY + window.innerHeight);
+					(pane?.scrollHeight ?? document.documentElement.scrollHeight) -
+					((pane?.scrollTop ?? window.scrollY) +
+						(pane?.clientHeight ?? window.innerHeight));
 				if (distanceToEnd <= 640) maybeLoadMore();
 			});
 		};
 		checkDocumentEnd();
-		window.addEventListener("scroll", checkDocumentEnd, { passive: true });
+		scrollTarget.addEventListener("scroll", checkDocumentEnd, { passive: true });
 		window.addEventListener("resize", checkDocumentEnd);
 		return () => {
 			cancelAnimationFrame(frame);
-			window.removeEventListener("scroll", checkDocumentEnd);
+			scrollTarget.removeEventListener("scroll", checkDocumentEnd);
 			window.removeEventListener("resize", checkDocumentEnd);
 		};
 	}, [blocked, hasMore, loadedCount, loading, loadingMore]);
@@ -1050,30 +1054,41 @@ function VirtualMediaGrid({
 	useEffect(() => {
 		const element = containerRef.current;
 		if (!element) return;
+		const pane = getPageScrollPane();
 		const measure = () => {
 			setWidth(element.clientWidth);
-			setContainerTop(element.getBoundingClientRect().top + window.scrollY);
+			setContainerTop(
+				element.getBoundingClientRect().top -
+					(pane?.getBoundingClientRect().top ?? 0) +
+					(pane?.scrollTop ?? window.scrollY),
+			);
 		};
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(element);
+		if (pane) observer.observe(pane);
 		return () => observer.disconnect();
 	}, []);
 
 	useEffect(() => {
+		const pane = getPageScrollPane();
+		const scrollTarget = pane ?? window;
 		let frame = 0;
 		const measureViewport = () => {
 			cancelAnimationFrame(frame);
 			frame = requestAnimationFrame(() =>
-				setViewport({ scrollY: window.scrollY, height: window.innerHeight }),
+				setViewport({
+					scrollY: pane?.scrollTop ?? window.scrollY,
+					height: pane?.clientHeight ?? window.innerHeight,
+				}),
 			);
 		};
 		measureViewport();
-		window.addEventListener("scroll", measureViewport, { passive: true });
+		scrollTarget.addEventListener("scroll", measureViewport, { passive: true });
 		window.addEventListener("resize", measureViewport);
 		return () => {
 			cancelAnimationFrame(frame);
-			window.removeEventListener("scroll", measureViewport);
+			scrollTarget.removeEventListener("scroll", measureViewport);
 			window.removeEventListener("resize", measureViewport);
 		};
 	}, []);

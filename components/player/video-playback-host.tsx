@@ -15,6 +15,7 @@ import type { AuthSession } from "@/lib/session";
 
 export function VideoPlaybackHost({
 	playId,
+	stop = false,
 	data,
 	ready,
 	search,
@@ -24,6 +25,7 @@ export function VideoPlaybackHost({
 	watchHistoryLoaded,
 }: {
 	playId: string | null;
+	stop?: boolean;
 	data: DetailData | null;
 	ready: boolean;
 	search: string;
@@ -39,6 +41,15 @@ export function VideoPlaybackHost({
 		search: string;
 	} | null>(null);
 	const [closedRoute, setClosedRoute] = useState<string | null>(null);
+	const [desktopPipItem, setDesktopPipItem] = useState<string | null>(null);
+	const desktopPipActive = Boolean(
+		playback && desktopPipItem === playback.data.item.Id,
+	);
+	const onDesktopPipChange = useCallback((itemId: string, active: boolean) => {
+		setDesktopPipItem((current) =>
+			active ? itemId : current === itemId ? null : current,
+		);
+	}, []);
 	if (!playId && closedRoute) setClosedRoute(null);
 	if (
 		playId &&
@@ -48,7 +59,11 @@ export function VideoPlaybackHost({
 		playback?.data.item.Id !== playId
 	)
 		setPlayback({ data, search });
-	if (!playId && !continueVideoInMiniPlayer && playback) setPlayback(null);
+	if (
+		playback &&
+		(stop || (!playId && !continueVideoInMiniPlayer && !desktopPipActive))
+	)
+		setPlayback(null);
 	const minimized = !playId;
 	const requests = useRef({ generation: 0 });
 	const followItem = useCallback(
@@ -77,12 +92,16 @@ export function VideoPlaybackHost({
 		/>
 	);
 
-	if (!playback && (!playId || playId === closedRoute)) return follower;
+	if (stop || (!playback && (!playId || playId === closedRoute)))
+		return follower;
 
 	return (
 		<>
 			{follower}
-			<MiniPlayerFrame minimized={minimized}>
+			<MiniPlayerFrame
+				minimized={minimized}
+				hiddenForPictureInPicture={minimized && desktopPipActive}
+			>
 				<div
 					ref={fullscreenHostRef}
 					data-testid="player-fullscreen-host"
@@ -98,6 +117,7 @@ export function VideoPlaybackHost({
 							watchHistoryLoaded={watchHistoryLoaded}
 							initialSearch={playback.search}
 							minimized={minimized}
+							onDesktopPipChange={onDesktopPipChange}
 							onNextItem={
 								minimized
 									? followItem

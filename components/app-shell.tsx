@@ -8,7 +8,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { sessionFromAuth } from "@/lib/auth";
 import {
@@ -42,20 +42,39 @@ import {
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { Navbar } from "@/components/layout/navbar";
 import { useNavigationPrefetch } from "@/components/layout/use-navigation-prefetch";
+import { needsServerSetup } from "@/lib/server-setup";
 import { useRouteScrollRestoration } from "@/components/layout/use-route-scroll-restoration";
 const HomePage = dynamic(
 	() => import("@/components/pages/home-page").then((m) => m.HomePage),
 	{ ssr: false },
 );
+import { downloadCatalogue } from "@/lib/download-catalogue";
+import { useMemo } from "react";
+const DownloadsPage = dynamic(() =>
+	import("@/components/desktop/downloads-page").then((mod) => mod.DownloadsPage),
+);
+const DownloadedAudio = dynamic(() =>
+	import("@/components/desktop/downloaded-playback").then(
+		(mod) => mod.DownloadedAudio,
+	),
+);
+const DownloadedVideoHost = dynamic(() =>
+	import("@/components/desktop/downloaded-playback").then(
+		(mod) => mod.DownloadedVideoHost,
+	),
+);
 const LoginPage = dynamic(
 	() => import("@/components/pages/login-page").then((m) => m.LoginPage),
 	{ ssr: false },
+);
+const DownloadSettingsPage = dynamic(() =>
+	import("@/components/pages/settings-page").then((m) => m.DownloadSettingsPage),
 );
 const SettingsPage = dynamic(
 	() => import("@/components/pages/settings-page").then((m) => m.SettingsPage),
 	{ ssr: false },
 );
-const DetailPage = dynamic(
+const LazyDetailPage = dynamic(
 	() => import("@/components/pages/detail-page").then((m) => m.DetailPage),
 	{ ssr: false },
 );
@@ -109,6 +128,7 @@ const PlaylistDetailPage = dynamic(
 	{ ssr: false },
 );
 import { ErrorPanel } from "@/components/status/error-panel";
+import { ChangeServerLink } from "@/components/desktop/change-server-link";
 import { useProgress } from "@/components/status/progress-indicator";
 import { I18nProvider, type Locale } from "@/lib/i18n";
 import {
@@ -141,6 +161,7 @@ import { VideoPlaybackHost } from "@/components/player/video-playback-host";
 import { VideoCardPlaybackProvider } from "@/components/player/video-card-playback";
 import { AudioPlayerBar } from "@/components/audio/audio-player-bar";
 import { NativeAppBanner } from "@/components/native-app-banner";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 
 type AppStatus =
 	"checking" | "login" | "loading" | "ready" | "error" | "bootstrap-error";
@@ -209,9 +230,26 @@ function getServerBrowserAuthSnapshot() {
 
 export function AppShell() {
 	const pathname = usePathname() ?? "/";
+	const router = useRouter();
 	const searchParams = useSearchParams();
+	const desktop = useDesktopDownloads();
+	const downloadsRoute = pathname === "/downloads";
+	const downloadSettingsRoute = Boolean(
+		desktop &&
+		pathname === "/settings" &&
+		searchParams.get("tab") === "downloads",
+	);
+	const desktopServerReady = Boolean(
+		desktop?.snapshot &&
+		!desktop.snapshot.offline &&
+		(desktop.snapshot.connected || !desktop.snapshot.profile),
+	);
 	const { start } = useProgress();
 	const [session, setSession] = useState<AuthSession | null>(null);
+	const [downloadedMusic, setDownloadedMusic] = useState<{
+		requestedId: string | null;
+		activeId: string | null;
+	}>({ requestedId: null, activeId: null });
 	const playerFullscreenHostRef = useRef<HTMLDivElement>(null);
 
 	const [avatarVersion, setAvatarVersion] = useState<string | null>(null);
@@ -475,6 +513,22 @@ export function AppShell() {
 	}, [loadHome]);
 
 	const detailId = detailIdFromPath(pathname);
+	// Resolve the route module during session validation. Rendering a new lazy
+	// boundary after the header arrives can postpone the first detail paint.
+	const [DetailPage, setDetailPage] = useState(() => LazyDetailPage);
+	useEffect(() => {
+		if (!detailId || DetailPage !== LazyDetailPage) return;
+		let active = true;
+		void import("@/components/pages/detail-page").then(
+			(module) => {
+				if (active) setDetailPage(() => module.DetailPage);
+			},
+			() => undefined,
+		);
+		return () => {
+			active = false;
+		};
+	}, [detailId, DetailPage]);
 	const playId = playIdFromPath(pathname);
 	const audioAlbumId = audioAlbumIdFromPath(pathname);
 	const artistId = artistIdFromPath(pathname);
@@ -768,10 +822,22 @@ export function AppShell() {
 	);
 
 	useEffect(() => {
+		if (status !== "login" || pathname !== "/") return;
+		const controller = new AbortController();
+		void needsServerSetup(controller.signal).then((needed) => {
+			if (needed && !controller.signal.aborted && window.location.pathname === "/")
+				window.location.replace("/admin/setup/");
+		});
+		return () => controller.abort();
+	}, [status, pathname]);
+
+	useEffect(() => {
 		rememberLastNonPlayerPath(`${pathname}${currentSearch}`);
 	}, [currentSearch, pathname]);
 
 	useEffect(() => {
+		if ((window.zenstreamDesktop && !desktopServerReady) || sessionRef.current)
+			return;
 		let disposed = false;
 		const finishProgress = start();
 		const stored = getAuthSession();
@@ -814,14 +880,16 @@ export function AppShell() {
 		return () => {
 			disposed = true;
 		};
-	}, [start]);
+	}, [desktopServerReady, start]);
 
 	useEffect(() => {
 		if (!session) return;
 		const generation = ++routeLoadGeneration.current;
-		if (loadedPreferencesSession.current !== session) {
-			loadedPreferencesSession.current = session;
-			loadPreferences(session);
+		if (downloadsRoute || (window.zenstreamDesktop && !desktopServerReady))
+			return;
+		if (detailId) {
+			// Start the language defaults alongside the header, before settings-only reads.
+			void getPlaybackPreference(session).catch(() => undefined);
 		}
 		void (async () => {
 			if (audioAlbumId) {
@@ -863,12 +931,25 @@ export function AppShell() {
 		loadAudioAlbum,
 		loadArtist,
 		loadHome,
-		loadPreferences,
+		desktopServerReady,
+		downloadsRoute,
 		pathname,
 		playlistId,
 		sharedPlaylistToken,
 		session,
 	]);
+
+	useEffect(() => {
+		if (
+			!session ||
+			downloadsRoute ||
+			loadedPreferencesSession.current === session
+		)
+			return;
+		if (detailId && status !== "ready" && status !== "error") return;
+		loadedPreferencesSession.current = session;
+		loadPreferences(session);
+	}, [session, downloadsRoute, detailId, status, loadPreferences]);
 
 	useEffect(() => {
 		if (
@@ -940,7 +1021,9 @@ export function AppShell() {
 		if (!currentSession) return;
 		const activeSession = clearLocalSession(currentSession);
 		if (activeSession)
-			void revokeAuthSession(activeSession).catch(() => undefined);
+			void revokeAuthSession(activeSession)
+				.catch(() => undefined)
+				.finally(() => window.zenstreamDesktop?.lock().catch(() => undefined));
 	}, [clearLocalSession]);
 
 	const handlePasswordChanged = useCallback(() => {
@@ -962,9 +1045,14 @@ export function AppShell() {
 	}, [clearLocalSession]);
 
 	useEffect(() => {
-		if (!session || process.env.NODE_ENV === "test") return;
+		if (
+			!session ||
+			(window.zenstreamDesktop && !desktopServerReady) ||
+			process.env.NODE_ENV === "test"
+		)
+			return;
 		return startCatalogEvents(session);
-	}, [session]);
+	}, [desktopServerReady, session]);
 
 	useEffect(() => {
 		const refreshImageUrls = () =>
@@ -1215,184 +1303,380 @@ export function AppShell() {
 		await clearWatchHistory(activeSession);
 	}, [session]);
 
+	const local =
+		desktop?.snapshot?.profile &&
+		desktop.snapshot.offline &&
+		pathname !== "/connect"
+			? desktop.snapshot
+			: null;
+	const catalogue = useMemo(
+		() => (local ? downloadCatalogue(local, effectiveLocale) : null),
+		[local, effectiveLocale],
+	);
+	const displaySession = useMemo(
+		() =>
+			catalogue && local
+				? {
+						username: local.profile!,
+						token: "",
+						userId: local.accountId ?? "local:" + local.profile,
+						downloads: catalogue,
+					}
+				: session,
+		[session, catalogue, local],
+	);
+	const displayStatus = local ? "ready" : renderStatus;
+	const displayHome = catalogue ? catalogue.home : homeData;
+	const displayDetail = catalogue
+		? catalogue.detail(detailId ?? "", searchParams.get("seasonId"))
+		: detailData;
+	const displayAlbum = catalogue
+		? catalogue.album(audioAlbumId ?? "")
+		: audioAlbumData;
+	const localArtist = catalogue?.artist(artistId ?? "");
+	const displayArtist = catalogue
+		? localArtist
+			? { requestedId: artistId, data: localArtist }
+			: null
+		: artistRoute;
+	const localApi = desktop?.api;
+	const audioSource = useMemo(
+		() =>
+			catalogue && localApi
+				? {
+						source: (id: string) => {
+							const e = catalogue.byId.get(id);
+							return e?.url ? { url: e.url, artwork: e.artwork } : undefined;
+						},
+						checkpoint: (
+							id: string,
+							pos: number,
+							duration: number,
+							complete: boolean,
+						) => {
+							const e = catalogue.byId.get(id);
+							if (e)
+								void localApi
+									.checkpoint(e.id, pos, duration, complete)
+									.catch(() => undefined);
+						},
+					}
+				: undefined,
+		[catalogue, localApi],
+	);
+	const offlineVideo = playId ? catalogue?.byId.get(playId) : undefined;
+	useEffect(() => {
+		if (!playId || !catalogue || !offlineVideo) return;
+		const params = new URLSearchParams(serializedSearch);
+		params.set("saved", "1");
+		params.set("localPlay", offlineVideo.id);
+		router.replace("/show/" + encodeURIComponent(playId) + "?" + params, {
+			scroll: false,
+		});
+	}, [catalogue, playId, offlineVideo, serializedSearch, router]);
+	const savedPlayback = Boolean(
+		searchParams.get("saved") && searchParams.get("localPlay"),
+	);
+	const selectedDownload =
+		downloadsRoute || savedPlayback
+			? desktop?.snapshot?.entries.find(
+					(entry) =>
+						entry.id === searchParams.get(savedPlayback ? "localPlay" : "play") &&
+						entry.status === "saved" &&
+						entry.url,
+				)
+			: undefined;
+	const selectedDownloadedVideo =
+		selectedDownload?.type !== "Audio" ? selectedDownload : undefined;
+	const requestedMusicId =
+		selectedDownload?.type === "Audio" ? selectedDownload.id : null;
+	const activeMusicId =
+		requestedMusicId && requestedMusicId !== downloadedMusic.requestedId
+			? requestedMusicId
+			: downloadedMusic.activeId;
+	const downloadSnapshot = desktop?.snapshot;
+	const downloadedTrack =
+		downloadSnapshot?.profile &&
+		!selectedDownloadedVideo &&
+		!playId &&
+		pathname !== "/connect"
+			? downloadSnapshot.entries.find(
+					(entry) =>
+						entry.id === activeMusicId &&
+						entry.type === "Audio" &&
+						entry.status === "saved" &&
+						entry.url,
+				)
+			: undefined;
+	if (
+		requestedMusicId !== downloadedMusic.requestedId ||
+		(downloadedTrack?.id ?? null) !== downloadedMusic.activeId
+	) {
+		setDownloadedMusic({
+			requestedId: requestedMusicId,
+			activeId: downloadedTrack?.id ?? null,
+		});
+	}
+	const stopDownloadedMusic = useCallback(() => {
+		setDownloadedMusic((current) =>
+			current.activeId ? { ...current, activeId: null } : current,
+		);
+	}, []);
+	const closeDownloadedMusic = () => {
+		stopDownloadedMusic();
+		if (!requestedMusicId) return;
+		const params = new URLSearchParams(serializedSearch);
+		params.delete(savedPlayback ? "localPlay" : "play");
+		const destination = savedPlayback ? pathname : "/downloads";
+		router.replace(params.size ? destination + "?" + params : destination, {
+			scroll: false,
+		});
+	};
+	const downloadsPage = downloadSettingsRoute ? (
+		<DownloadSettingsPage />
+	) : downloadsRoute ? (
+		<DownloadsPage
+			session={displaySession ?? undefined}
+			metadataLanguage={metadataLanguage.language}
+			avatarVersion={avatarVersion}
+			onLogout={clearLocalSession}
+		/>
+	) : null;
+	const showStandaloneDownloads =
+		!local &&
+		(downloadsRoute || downloadSettingsRoute) &&
+		(!session ||
+			renderStatus === "checking" ||
+			renderStatus === "bootstrap-error" ||
+			Boolean(desktop && !desktopServerReady));
+
 	return (
 		<I18nProvider locale={effectiveLocale}>
 			<NativeAppBanner />
 			<Tooltip />
 			<ToastProvider>
 				<SubtitlePreferencesProvider>
-					{renderStatus === "checking" ? (
+					{showStandaloneDownloads ? (
+						downloadsPage
+					) : displayStatus === "checking" ? (
 						<div className="min-h-screen bg-background" />
-					) : renderStatus === "bootstrap-error" ? (
+					) : displayStatus === "bootstrap-error" ? (
 						<ErrorPanel
 							titleKey="connectionServerTitle"
 							messageKey="connectionServerHint"
+							action={<ChangeServerLink />}
 							onRetry={() => {
 								setStatus("checking");
 								setError(null);
 								window.location.reload();
 							}}
 						/>
-					) : renderStatus === "login" || !session ? (
+					) : displayStatus === "login" || !displaySession ? (
 						<LoginPage onLogin={handleLogin} />
 					) : (
 						<PlaybackBehaviorPreferencesProvider
-							key={session.userId}
-							userId={session.userId}
+							key={displaySession.userId}
+							userId={displaySession.userId}
 						>
 							<AudioPlayerProvider
-								key={`${session.userId}:${session.token}`}
-								session={session}
+								localPlayback={audioSource}
+								clearPlayback={Boolean(downloadedTrack)}
+								onPlaybackStart={stopDownloadedMusic}
+								key={displaySession.userId}
+								session={displaySession}
 								watchHistoryEnabled={watchHistoryLoaded ? watchHistoryEnabled : true}
 							>
-								<SyncplayProvider session={session}>
+								<SyncplayProvider session={displaySession}>
 									<VideoCardPlaybackProvider pathname={pathname}>
-										{pathname === "/settings" ? (
-											<HomeLayoutPreferencesProvider
-												key={`${orchestratorBaseUrl()}:${session.userId}`}
-												serverUrl={orchestratorBaseUrl()}
-												userId={session.userId}
-											>
-												<SettingsPage
-													displayName={session.username}
-													userId={session.userId}
-													session={session}
-													avatarVersion={avatarVersion}
-													onAvatarVersionChange={handleAvatarVersionChange}
-													locale={effectiveLocale}
-													onLocaleChange={handleLocaleChange}
-													metadataLanguages={metadataLanguages}
-													metadataLanguage={metadataLanguage}
-													onMetadataLanguageChange={handleMetadataLanguageChange}
-													playbackPreference={playbackPreference}
-													onPlaybackPreferenceChange={handlePlaybackPreferenceChange}
-													watchHistoryEnabled={watchHistoryEnabled}
-													onWatchHistoryChange={handleWatchHistoryChange}
-													onClearWatchHistory={handleClearWatchHistory}
-													onPlaybackPreferenceLoad={() => loadPreferences(session)}
-													onPasswordChanged={handlePasswordChanged}
-													onLogout={handleLogout}
-												/>
-											</HomeLayoutPreferencesProvider>
-										) : (
-											<div className="relative min-h-screen bg-background text-foreground">
-												<Navbar
-													displayName={session.username}
-													userId={session.userId}
-													avatarVersion={avatarVersion}
-													onLogout={handleLogout}
-													session={session}
-												/>
-												<MobileNav />
-												{routeError && (
-													<ErrorPanel
-														titleKey={
-															missingMedia
-																? audioAlbumId || artistId
-																	? "audioNotFound"
-																	: "mediaNotFound"
-																: detailId || playId || audioAlbumId || artistId
-																	? "detailLoadFailed"
-																	: "libraryLoadFailed"
-														}
-														message={missingMedia ? null : errorMessage}
-														kind={missingMedia ? "not-found" : "server-unavailable"}
-														onRetry={() => {
-															if (audioAlbumId) void loadAudioAlbum(session, audioAlbumId);
-															else if (artistId) void loadArtist(session, artistId);
-															else if (detailId || playId)
-																void loadDetail(session, detailId ?? playId!);
-															else void loadHome(session);
-														}}
+										{downloadsPage ??
+											(pathname === "/settings" ? (
+												<HomeLayoutPreferencesProvider
+													key={`${orchestratorBaseUrl()}:${displaySession.userId}`}
+													serverUrl={orchestratorBaseUrl()}
+													userId={displaySession.userId}
+												>
+													<SettingsPage
+														displayName={displaySession.username}
+														userId={displaySession.userId}
+														session={displaySession}
+														avatarVersion={avatarVersion}
+														onAvatarVersionChange={handleAvatarVersionChange}
+														locale={effectiveLocale}
+														onLocaleChange={handleLocaleChange}
+														metadataLanguages={metadataLanguages}
+														metadataLanguage={metadataLanguage}
+														onMetadataLanguageChange={handleMetadataLanguageChange}
+														playbackPreference={playbackPreference}
+														onPlaybackPreferenceChange={handlePlaybackPreferenceChange}
+														watchHistoryEnabled={watchHistoryEnabled}
+														onWatchHistoryChange={handleWatchHistoryChange}
+														onClearWatchHistory={handleClearWatchHistory}
+														onPlaybackPreferenceLoad={() => loadPreferences(displaySession)}
+														onPasswordChanged={handlePasswordChanged}
+														onLogout={local ? clearLocalSession : handleLogout}
 													/>
-												)}
+												</HomeLayoutPreferencesProvider>
+											) : (
+												<div
+													key={local ? "saved" : "connected"}
+													className="relative min-h-screen bg-background text-foreground"
+												>
+													<Navbar
+														localMode={Boolean(local)}
+														displayName={displaySession.username}
+														userId={displaySession.userId}
+														avatarVersion={avatarVersion}
+														onLogout={handleLogout}
+														session={displaySession}
+													/>
+													<MobileNav />
+													{!local && routeError && (
+														<ErrorPanel
+															titleKey={
+																missingMedia
+																	? audioAlbumId || artistId
+																		? "audioNotFound"
+																		: "mediaNotFound"
+																	: detailId || playId || audioAlbumId || artistId
+																		? "detailLoadFailed"
+																		: "libraryLoadFailed"
+															}
+															message={missingMedia ? null : errorMessage}
+															kind={missingMedia ? "not-found" : "server-unavailable"}
+															onRetry={() => {
+																if (audioAlbumId)
+																	void loadAudioAlbum(displaySession, audioAlbumId);
+																else if (artistId) void loadArtist(displaySession, artistId);
+																else if (detailId || playId)
+																	void loadDetail(displaySession, detailId ?? playId!);
+																else void loadHome(displaySession);
+															}}
+														/>
+													)}
 
-												{renderStatus === "ready" &&
-													detailData &&
-													detailId === detailData.item.Id &&
-													!playId &&
-													(detailData.item.Type === "BoxSet" ? (
-														<CollectionPage initialData={detailData} session={session} />
-													) : (
-														<DetailPage initialData={detailData} session={session} />
-													))}
-												{renderStatus === "ready" &&
-													audioAlbumData &&
-													audioAlbumId === audioAlbumData.album.Id && (
-														<AudioAlbumPage data={audioAlbumData} session={session} />
+													{displayStatus === "ready" &&
+														displayDetail &&
+														detailId === displayDetail.item.Id &&
+														!playId &&
+														(displayDetail.item.Type === "BoxSet" ? (
+															<CollectionPage
+																initialData={displayDetail}
+																session={displaySession}
+															/>
+														) : (
+															<DetailPage
+																initialData={displayDetail}
+																session={displaySession}
+															/>
+														))}
+													{displayStatus === "ready" &&
+														displayAlbum &&
+														audioAlbumId === displayAlbum.album.Id && (
+															<AudioAlbumPage data={displayAlbum} session={displaySession} />
+														)}
+													{displayStatus === "ready" &&
+														displayArtist &&
+														artistId === displayArtist.requestedId && (
+															<ArtistPage data={displayArtist.data} session={displaySession} />
+														)}
+													{pathname === "/library" && (
+														<LibraryPage session={displaySession} />
 													)}
-												{renderStatus === "ready" &&
-													artistRoute &&
-													artistId === artistRoute.requestedId && (
-														<ArtistPage data={artistRoute.data} session={session} />
+													{pathname === "/favorites" && (
+														<FavoritesPage session={displaySession} initialTab={listsTab} />
 													)}
-												{pathname === "/library" && <LibraryPage session={session} />}
-												{pathname === "/favorites" && (
-													<FavoritesPage session={session} initialTab={listsTab} />
-												)}
-												{pathname === "/my-lists" && (
-													<FavoritesPage session={session} initialTab={listsTab} />
-												)}
-												{playlistId && (
-													<PlaylistDetailPage session={session} playlistId={playlistId} />
-												)}
-												{sharedPlaylistToken && (
-													<PlaylistDetailPage
-														session={session}
-														shareToken={sharedPlaylistToken}
-													/>
-												)}
-												{pathname === "/calendar" && <CalendarPage session={session} />}
-												{pathname === "/notifications" && (
-													<NotificationsPage session={session} />
-												)}
-												{pathname === "/lumi" && <LumiPage session={session} />}
-												{pathname === "/search" && (
-													<SearchPage
-														key={searchQuery}
-														session={session}
-														query={searchQuery}
-														filter={searchParams.get("type")}
-													/>
-												)}
-												{homeData &&
-													!detailId &&
-													!audioAlbumId &&
-													!artistId &&
-													pathname !== "/library" &&
-													pathname !== "/favorites" &&
-													pathname !== "/my-lists" &&
-													!playlistId &&
-													!sharedPlaylistToken &&
-													pathname !== "/calendar" &&
-													pathname !== "/notifications" &&
-													pathname !== "/lumi" &&
-													pathname !== "/search" && (
-														<HomeLayoutPreferencesProvider
-															key={`${orchestratorBaseUrl()}:${session.userId}`}
-															serverUrl={orchestratorBaseUrl()}
-															userId={session.userId}
-														>
-															<HomePage data={homeData} session={session} />
-														</HomeLayoutPreferencesProvider>
+													{pathname === "/my-lists" && (
+														<FavoritesPage session={displaySession} initialTab={listsTab} />
 													)}
-											</div>
-										)}
+													{playlistId && (
+														<PlaylistDetailPage
+															session={displaySession}
+															playlistId={playlistId}
+														/>
+													)}
+													{sharedPlaylistToken && (
+														<PlaylistDetailPage
+															session={displaySession}
+															shareToken={sharedPlaylistToken}
+														/>
+													)}
+													{pathname === "/calendar" && (
+														<CalendarPage session={displaySession} />
+													)}
+													{pathname === "/notifications" && (
+														<NotificationsPage session={displaySession} />
+													)}
+													{pathname === "/lumi" && <LumiPage session={displaySession} />}
+													{pathname === "/search" && (
+														<SearchPage
+															key={searchQuery}
+															session={displaySession}
+															query={searchQuery}
+															filter={searchParams.get("type")}
+														/>
+													)}
+													{displayHome &&
+														!detailId &&
+														!audioAlbumId &&
+														!artistId &&
+														pathname !== "/library" &&
+														pathname !== "/favorites" &&
+														pathname !== "/my-lists" &&
+														!playlistId &&
+														!sharedPlaylistToken &&
+														pathname !== "/calendar" &&
+														pathname !== "/notifications" &&
+														pathname !== "/lumi" &&
+														pathname !== "/search" && (
+															<HomeLayoutPreferencesProvider
+																key={`${orchestratorBaseUrl()}:${displaySession.userId}`}
+																serverUrl={orchestratorBaseUrl()}
+																userId={displaySession.userId}
+															>
+																<HomePage data={displayHome} session={displaySession} />
+															</HomeLayoutPreferencesProvider>
+														)}
+												</div>
+											))}
 										<VideoPlaybackHost
-											playId={routeError ? null : playId}
-											data={detailData}
-											ready={renderStatus === "ready"}
+											playId={local || routeError ? null : playId}
+											stop={Boolean(selectedDownload)}
+											data={displayDetail}
+											ready={displayStatus === "ready"}
 											search={currentSearch}
-											session={session}
+											session={displaySession}
 											fullscreenHostRef={playerFullscreenHostRef}
 											watchHistoryEnabled={watchHistoryEnabled}
 											watchHistoryLoaded={watchHistoryLoaded}
 										/>
-										<AudioPlayerBar enablePagePlayPause={!playId} />
+										{!downloadedTrack &&
+											!(downloadsRoute && searchParams.get("play")) && (
+												<AudioPlayerBar enablePagePlayPause={!playId} />
+											)}
 									</VideoCardPlaybackProvider>
 								</SyncplayProvider>
 							</AudioPlayerProvider>
 						</PlaybackBehaviorPreferencesProvider>
+					)}
+					{downloadedTrack && downloadSnapshot && (
+						<DownloadedAudio
+							key={downloadedTrack.id}
+							entry={downloadedTrack}
+							entries={downloadSnapshot.entries}
+							onStop={closeDownloadedMusic}
+						/>
+					)}
+					{desktop && (
+						<DownloadedVideoHost
+							entry={selectedDownloadedVideo}
+							groupId={downloadsRoute ? searchParams.get("group") : null}
+							localPath={savedPlayback ? pathname + "?" + serializedSearch : undefined}
+							stop={
+								!desktop.snapshot?.profile ||
+								Boolean(playId) ||
+								selectedDownload?.type === "Audio"
+							}
+						/>
 					)}
 				</SubtitlePreferencesProvider>
 			</ToastProvider>

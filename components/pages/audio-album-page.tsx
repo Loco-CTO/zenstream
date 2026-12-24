@@ -1,5 +1,8 @@
 "use client";
 
+import { DesktopAudioMore } from "@/components/desktop/desktop-audio-more";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+
 import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -13,7 +16,7 @@ import {
 	Play,
 	Shuffle,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { SquareAudioCard } from "@/components/home/media-card";
 import { HorizontalScroller } from "@/components/ui/horizontal-scroller";
@@ -82,6 +85,9 @@ export function albumTypeLabel(
 		.join(" · ");
 }
 
+const trackColumns =
+	"[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px] group-data-[desktop=true]/tracks:[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_104px]";
+
 export function AudioAlbumPage({
 	data,
 	session,
@@ -90,6 +96,7 @@ export function AudioAlbumPage({
 	session: AuthSession;
 }) {
 	const { t } = useI18n();
+	const desktop = useDesktopDownloads();
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const { currentTrack, isPlaying, playAlbum, playAudioItem, addAlbumToQueue } =
@@ -311,7 +318,17 @@ export function AudioAlbumPage({
 				</div>
 			</section>
 
-			<section className="flex items-center gap-2 px-6 py-4 md:px-10">
+			<section className="flex flex-wrap items-center gap-2 px-6 py-4 md:px-10">
+				{desktop && (
+					<AudioDetailPlaybackActions
+						labelled
+						playLabel={t("play")}
+						shuffleLabel={t("shuffle")}
+						onPlay={() => playAlbum(data.album, playableTracks)}
+						onShuffle={() => playAlbum(data.album, playableTracks, undefined, true)}
+						disabled={tracks.length === 0}
+					/>
+				)}
 				<button
 					type="button"
 					onClick={toggleFavorite}
@@ -324,40 +341,60 @@ export function AudioAlbumPage({
 						fill={favorite ? "currentColor" : "none"}
 					/>
 				</button>
-				<CopyShareLinkButton />
-				<div className="hidden items-center gap-2 md:flex">
-					<PlaylistPicker
+				{desktop ? (
+					<DesktopAudioMore
 						session={session}
 						entityId={data.album.Id}
 						entityName={data.album.Name}
 						trackIds={tracks.map((track) => track.Id)}
+						selection={{
+							label:
+								data.album.AlbumType?.toLowerCase() === "ep"
+									? "downloadEpAction"
+									: "downloadAlbumAction",
+							load: () => tracks,
+						}}
+						onQueue={() => addAlbumToQueue(data.album, playableTracks)}
+						queueDisabled={tracks.length === 0}
 					/>
-					<button
-						type="button"
-						onClick={() => addAlbumToQueue(data.album, playableTracks)}
-						disabled={tracks.length === 0}
-						aria-label={t("addToQueue")}
-						className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 disabled:cursor-not-allowed disabled:opacity-40"
-					>
-						<ListPlus className="h-5 w-5 icon-muted" />
-					</button>
-				</div>
-				<button
-					type="button"
-					onClick={() => setMoreOpen(true)}
-					aria-label={t("showMore")}
-					className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.06] hover:text-white md:hidden"
-				>
-					<MoreHorizontal className="h-5 w-5 icon-muted" />
-				</button>
-				<AudioDetailPlaybackActions
-					className="ml-auto"
-					playLabel={t("playAll")}
-					shuffleLabel={t("shuffle")}
-					onPlay={() => playAlbum(data.album, playableTracks)}
-					onShuffle={() => playAlbum(data.album, playableTracks, undefined, true)}
-					disabled={tracks.length === 0}
-				/>
+				) : (
+					<>
+						<CopyShareLinkButton />
+						<div className="hidden items-center gap-2 md:flex">
+							<PlaylistPicker
+								session={session}
+								entityId={data.album.Id}
+								entityName={data.album.Name}
+								trackIds={tracks.map((track) => track.Id)}
+							/>
+							<button
+								type="button"
+								onClick={() => addAlbumToQueue(data.album, playableTracks)}
+								disabled={tracks.length === 0}
+								aria-label={t("addToQueue")}
+								className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/35 transition-colors hover:text-white/75 disabled:cursor-not-allowed disabled:opacity-40"
+							>
+								<ListPlus className="h-5 w-5 icon-muted" />
+							</button>
+						</div>
+						<button
+							type="button"
+							onClick={() => setMoreOpen(true)}
+							aria-label={t("showMore")}
+							className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white/45 transition hover:bg-white/[0.06] hover:text-white md:hidden"
+						>
+							<MoreHorizontal className="h-5 w-5 icon-muted" />
+						</button>
+						<AudioDetailPlaybackActions
+							className="ml-auto"
+							playLabel={t("playAll")}
+							shuffleLabel={t("shuffle")}
+							onPlay={() => playAlbum(data.album, playableTracks)}
+							onShuffle={() => playAlbum(data.album, playableTracks, undefined, true)}
+							disabled={tracks.length === 0}
+						/>
+					</>
+				)}
 			</section>
 			{moreOpen && (
 				<AudioDetailActionSheet
@@ -427,8 +464,13 @@ export function AudioAlbumPage({
 				</p>
 			)}
 
-			<section className="mt-2 px-6 md:px-10">
-				<div className="mb-1 grid items-center px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-white/22 [grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px]">
+			<section
+				className="group/tracks mt-2 px-6 md:px-10"
+				data-desktop={Boolean(desktop)}
+			>
+				<div
+					className={`mb-1 grid items-center px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-white/22 ${trackColumns}`}
+				>
 					<span className="text-center">#</span>
 					<span>{t("track")}</span>
 					<span>{t("artist")}</span>
@@ -464,6 +506,7 @@ export function AudioAlbumPage({
 										</div>
 									)}
 									<TrackRow
+										key={selectedTrackId === track.Id ? "located" : "normal"}
 										track={track}
 										session={session}
 										index={index}
@@ -532,22 +575,50 @@ function TrackRow({
 	onPlay: () => void;
 	onToggleFavorite: () => void;
 }) {
+	const row = useRef<HTMLDivElement>(null);
+	const [located, setLocated] = useState(selected);
+	useEffect(() => {
+		if (!located) return;
+		const frame = requestAnimationFrame(() => {
+			row.current?.scrollIntoView({
+				block: "center",
+				inline: "nearest",
+				behavior: "instant",
+			});
+		});
+		const timer = window.setTimeout(() => setLocated(false), 3000);
+		return () => {
+			cancelAnimationFrame(frame);
+			window.clearTimeout(timer);
+		};
+	}, [located]);
+	function activate() {
+		setLocated(false);
+		onPlay();
+	}
 	const artistCredits = trackArtistCredits(track);
+	const desktop = useDesktopDownloads();
 	const artistLabel = formatArtistCredits(artistCredits);
 
 	return (
 		<div
 			role="row"
+			ref={row}
+			data-located={located || undefined}
+			data-start-audio=""
 			tabIndex={0}
 			aria-current={current ? "true" : undefined}
-			onClick={onPlay}
+			onClick={activate}
 			onKeyDown={(event) => {
-				if (event.key === "Enter" || event.key === " ") {
+				if (
+					event.target === event.currentTarget &&
+					(event.key === "Enter" || event.key === " ")
+				) {
 					event.preventDefault();
-					onPlay();
+					activate();
 				}
 			}}
-			className={`group/track grid cursor-pointer items-center rounded-md px-2 py-2.5 transition-colors [grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px] ${selected || current ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
+			className={`group/track grid cursor-pointer items-center rounded-md px-2 py-2.5 transition-colors ${trackColumns} ${located || current ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
 		>
 			<div role="cell" className="flex items-center justify-center">
 				{playing ? (
@@ -618,13 +689,15 @@ function TrackRow({
 				className="flex items-center justify-end gap-1"
 				onClick={(event) => event.stopPropagation()}
 			>
-				<PlaylistPicker
-					session={session}
-					entityId={track.Id}
-					entityName={track.Name}
-					trackIds={[track.Id]}
-					compact
-				/>
+				{!desktop && (
+					<PlaylistPicker
+						session={session}
+						entityId={track.Id}
+						entityName={track.Name}
+						trackIds={[track.Id]}
+						compact
+					/>
+				)}
 				<button
 					type="button"
 					aria-label={liked ? removeFavoriteLabel : addFavoriteLabel}
@@ -633,13 +706,26 @@ function TrackRow({
 						event.stopPropagation();
 						onToggleFavorite();
 					}}
-					className={`group rounded p-1 transition group-hover/track:opacity-100 focus:opacity-100 ${liked ? "text-white opacity-100" : "text-white/25 opacity-0 hover:text-white/60"}`}
+					className={`group rounded p-1 transition group-hover/track:opacity-100 focus:opacity-100 ${liked ? "text-white opacity-100" : desktop ? "text-white/55 hover:text-white" : "text-white/25 opacity-0 hover:text-white/60"}`}
 				>
 					<Heart
 						className={`h-3.5 w-3.5 ${liked ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
 						fill={liked ? "currentColor" : "none"}
 					/>
 				</button>
+				{desktop && (
+					<DesktopAudioMore
+						compact
+						session={session}
+						entityId={track.Id}
+						entityName={track.Name}
+						trackIds={[track.Id]}
+						selection={{
+							label: "downloadTrackAction",
+							item: track,
+						}}
+					/>
+				)}
 			</div>
 		</div>
 	);

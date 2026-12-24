@@ -27,6 +27,7 @@ vi.mock("@/components/pages/player-page", () => ({
 		onDismiss: () => void;
 		onBack: () => void;
 		onExpand: () => void;
+		onDesktopPipChange: (itemId: string, active: boolean) => void;
 	}) => {
 		useEffect(() => {
 			mocks.mounted();
@@ -38,6 +39,12 @@ vi.mock("@/components/pages/player-page", () => ({
 				<button onClick={props.onDismiss}>Close</button>
 				<button onClick={props.onBack}>Back</button>
 				<button onClick={props.onExpand}>Expand</button>
+				<button onClick={() => props.onDesktopPipChange("movie-1", true)}>
+					Open Desktop PiP
+				</button>
+				<button onClick={() => props.onDesktopPipChange("movie-1", false)}>
+					Close Desktop PiP
+				</button>
 			</>
 		);
 	},
@@ -197,6 +204,21 @@ describe("persistent video ownership", () => {
 		expect(view.queryByTestId("persistent-video")).toBeNull();
 		expect(mocks.disposed).toHaveBeenCalledOnce();
 	});
+	it("keeps Desktop PiP playing in the same video without an in-app mini-player", () => {
+		mocks.continue = false;
+		const view = render(<VideoPlaybackHost {...props} />);
+		const video = view.getByTestId("persistent-video");
+		fireEvent.click(view.getByText("Open Desktop PiP"));
+		view.rerender(<VideoPlaybackHost {...props} playId={null} />);
+		expect(view.getByTestId("persistent-video")).toBe(video);
+		expect(view.getByTestId("video-player-frame")).toHaveAttribute("inert");
+		expect(view.getByTestId("video-player-frame")).toHaveClass("opacity-0");
+		expect(mocks.disposed).not.toHaveBeenCalled();
+		fireEvent.click(view.getByText("Close Desktop PiP"));
+		expect(view.queryByTestId("persistent-video")).toBeNull();
+		expect(mocks.disposed).toHaveBeenCalledOnce();
+	});
+
 	it("respects Stop playback when leaving the player", () => {
 		mocks.continue = false;
 		const view = render(<VideoPlaybackHost {...props} />);

@@ -41,7 +41,7 @@ export function ClearWatchHistoryModal({
 
 	return (
 		<div
-			className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm sm:p-6"
+			className="zenstream-window-sticky fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm sm:p-6"
 			onPointerDown={(event) => {
 				if (!submitting && event.target === event.currentTarget) onClose();
 			}}

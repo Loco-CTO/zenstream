@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AudioAlbumPage } from "@/components/pages/audio-album-page";
@@ -13,7 +13,7 @@ const playerActions = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
-	useSearchParams: () => new URLSearchParams(),
+	useSearchParams: () => new URLSearchParams(location.search),
 }));
 
 vi.mock("next/link", () => ({
@@ -105,6 +105,33 @@ function albumData(): AudioAlbumData {
 }
 
 describe("audio album track artist links", () => {
+	it("centers the exact result without playing and clears the locator", () => {
+		vi.useFakeTimers();
+		const scroll = vi.fn();
+		const original = HTMLElement.prototype.scrollIntoView;
+		const url = location.href;
+		try {
+			HTMLElement.prototype.scrollIntoView = scroll;
+			history.replaceState(null, "", "?trackId=track-1");
+			const { container } = render(
+				<AudioAlbumPage data={albumData()} session={session} />,
+			);
+			const row = container.querySelector('[data-located="true"]');
+			expect(row).toHaveTextContent("Track");
+			act(() => vi.advanceTimersByTime(20));
+			expect(scroll.mock.contexts).toEqual([row]);
+			expect(scroll).toHaveBeenCalledWith(
+				expect.objectContaining({ block: "center" }),
+			);
+			expect(playerActions.playAudioItem).not.toHaveBeenCalled();
+			act(() => vi.advanceTimersByTime(3000));
+			expect(row).not.toHaveAttribute("data-located");
+		} finally {
+			history.replaceState(null, "", url);
+			HTMLElement.prototype.scrollIntoView = original;
+			vi.useRealTimers();
+		}
+	});
 	it("links resolvable artists and keeps unresolved credits as text", () => {
 		render(<AudioAlbumPage data={albumData()} session={session} />);
 		expect(

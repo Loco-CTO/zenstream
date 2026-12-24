@@ -1,4 +1,10 @@
 "use client";
+import {
+	KeyboardHelp,
+	isHelpKey,
+	ownsRangeKey,
+} from "@/components/player/keyboard-help";
+import { createPortal } from "react-dom";
 
 import Link from "next/link";
 import {
@@ -19,9 +25,19 @@ import {
 	VolumeX,
 	X,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect } from "react";
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
-import { seriesPosterImage, type MediaItem } from "@/lib/media-api";
+import {
+	seriesPosterImage,
+	type MediaImage,
+	type MediaItem,
+} from "@/lib/media-api";
 import {
 	BlurHashImage,
 	MediaPlaceholder,
@@ -29,6 +45,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { AudioLyricsOverlay } from "@/components/audio/audio-lyrics-overlay";
 import { formatTrackArtists } from "@/lib/music";
+import { useDesktopPlayback } from "@/lib/desktop-playback";
 
 type AudioPlayer = ReturnType<typeof useAudioPlayer>;
 
@@ -62,7 +79,8 @@ function handleAudioPlayerKeyDown(
 		event.ctrlKey ||
 		event.metaKey ||
 		event.altKey ||
-		target.closest(editableControl)
+		(target.closest(editableControl) && !target.closest("input[type=range]")) ||
+		ownsRangeKey(target, event.key)
 	)
 		return;
 
@@ -150,11 +168,14 @@ type ActionLabels = {
 
 export function AudioPlayerBar({
 	enablePagePlayPause = true,
+	onStop,
 }: {
 	enablePagePlayPause?: boolean;
+	onStop?: () => void;
 }) {
 	const { t } = useI18n();
 	const player = useAudioPlayer();
+	const [help, setHelp] = useState(false);
 	const {
 		currentTrack: track,
 		pendingAudio,
@@ -163,20 +184,44 @@ export function AudioPlayerBar({
 		resume,
 		togglePlay,
 	} = player;
+	const barRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		// Do not steal focus on queue advances or if the listener moved elsewhere while loading.
+		if (
+			track &&
+			!pendingAudio &&
+			document.activeElement?.getAttribute("data-play-download") === track.Id
+		) {
+			barRef.current?.focus({ preventScroll: true });
+		}
+	}, [track, pendingAudio]);
 	const hasTrack = track !== null;
+	const canToggle = !pendingAudio && !isLoading;
+	const canSkip = canToggle && player.queue.length > 1;
+	useDesktopPlayback(
+		"audio",
+		hasTrack,
+		player.isPlaying,
+		{
+			previous: canSkip ? player.playPrevious : undefined,
+			toggle: canToggle ? (autoplayBlocked ? resume : togglePlay) : undefined,
+			next: canSkip ? player.playNext : undefined,
+		},
+		track?.Name,
+	);
 
 	useEffect(() => {
 		if (!enablePagePlayPause || !hasTrack || pendingAudio) return;
 
 		const onPageKeyDown = (event: globalThis.KeyboardEvent) => {
 			if (
-				event.key !== " " ||
+				(event.key !== " " && !isHelpKey(event)) ||
 				event.defaultPrevented ||
 				event.isComposing ||
 				event.altKey ||
 				event.ctrlKey ||
 				event.metaKey ||
-				event.shiftKey
+				(event.shiftKey && !isHelpKey(event))
 			)
 				return;
 			const target =
@@ -191,6 +236,11 @@ export function AudioPlayerBar({
 			)
 				return;
 
+			if (isHelpKey(event)) {
+				event.preventDefault();
+				setHelp(true);
+				return;
+			}
 			activatePlaybackShortcut(
 				event,
 				isLoading,
@@ -243,7 +293,13 @@ export function AudioPlayerBar({
 	const displayItem = pendingAudio?.item ?? track;
 	if (!displayItem && player.queue.length === 0) return null;
 
-	const image = displayItem ? seriesPosterImage(displayItem) : null;
+	const localArt =
+		displayItem && player.localPlayback?.source(displayItem.Id)?.artwork;
+	const image = localArt
+		? { src: localArt, width: 56, height: 56 }
+		: displayItem
+			? seriesPosterImage(displayItem)
+			: null;
 	const preparing = Boolean(pendingAudio) || isLoading;
 	const duration = preparing
 		? 0
@@ -290,14 +346,35 @@ export function AudioPlayerBar({
 			)}
 
 			<div
+				ref={barRef}
+				data-audio-player-bar=""
 				data-testid="audio-player-bar"
 				onKeyDown={
 					pendingAudio
 						? undefined
-						: (event) => handleAudioPlayerKeyDown(event, player)
+						: (event) => {
+								if (
+									!event.ctrlKey &&
+									!event.metaKey &&
+									!event.altKey &&
+									!event.nativeEvent.isComposing &&
+									isHelpKey(event)
+								) {
+									event.preventDefault();
+									setHelp(true);
+									return;
+								}
+								handleAudioPlayerKeyDown(event, player);
+							}
 				}
 				className={audioPlayerBarClassName}
+				tabIndex={0}
 			>
+				{help &&
+					createPortal(
+						<KeyboardHelp context="music" closeKeyboardHelp={() => setHelp(false)} />,
+						document.body,
+					)}
 				{preparing && (
 					<span
 						role="status"
@@ -321,6 +398,7 @@ export function AudioPlayerBar({
 							player={player}
 							track={displayItem}
 							labels={transportLabels}
+							onStop={onStop ?? player.stop}
 							includeShuffle
 							includeLoop
 						/>
@@ -351,6 +429,7 @@ export function AudioPlayerBar({
 							player={player}
 							track={displayItem}
 							labels={transportLabels}
+							onStop={onStop ?? player.stop}
 							includeShuffle
 							includeLoop
 							compact
@@ -384,7 +463,7 @@ function TrackIdentity({
 	compact = false,
 }: {
 	track: MediaItem | null;
-	image: ReturnType<typeof seriesPosterImage>;
+	image: MediaImage | null;
 	artist: string;
 	album: string;
 	fallback: string;
@@ -478,9 +557,11 @@ function TransportControls({
 	labels,
 	includeShuffle,
 	includeLoop,
+	onStop,
 	compact = false,
 }: {
 	player: AudioPlayer;
+	onStop: () => void;
 	track: MediaItem | null;
 	labels: TransportLabels;
 	includeShuffle?: boolean;
@@ -504,7 +585,7 @@ function TransportControls({
 		>
 			<IconButton
 				label={pending ? labels.cancel : labels.stop}
-				onClick={pending ? player.cancelPendingAudio : player.stop}
+				onClick={pending ? player.cancelPendingAudio : onStop}
 				disabled={!pending && !player.currentTrack}
 				compact={compact}
 			>
@@ -583,7 +664,7 @@ function TransportControls({
 					)}
 				</IconButton>
 			)}
-			{track && (
+			{track && !player.localPlayback && (
 				<IconButton
 					label={
 						track.UserData?.IsFavorite ? labels.removeFavorite : labels.addFavorite
@@ -668,22 +749,24 @@ function ActionControls({
 		<div
 			className={`flex shrink-0 items-center ${compact ? "gap-0" : "gap-0.5 lg:gap-1"}`}
 		>
-			<IconButton
-				label={labels.lyrics}
-				disabled={Boolean(player.pendingAudio)}
-				onClick={() => {
-					if (player.lyricsOpen && !player.queueOpen) {
-						player.setLyricsOpen(false);
-						return;
-					}
-					player.setQueueOpen(false);
-					player.setLyricsOpen(true);
-				}}
-				pressed={player.lyricsOpen && !player.queueOpen}
-				compact={compact}
-			>
-				<MicVocal className="h-4 w-4" />
-			</IconButton>
+			{!player.localPlayback && (
+				<IconButton
+					label={labels.lyrics}
+					disabled={Boolean(player.pendingAudio)}
+					onClick={() => {
+						if (player.lyricsOpen && !player.queueOpen) {
+							player.setLyricsOpen(false);
+							return;
+						}
+						player.setQueueOpen(false);
+						player.setLyricsOpen(true);
+					}}
+					pressed={player.lyricsOpen && !player.queueOpen}
+					compact={compact}
+				>
+					<MicVocal className="h-4 w-4" />
+				</IconButton>
+			)}
 			<IconButton
 				label={labels.queue}
 				disabled={Boolean(player.pendingAudio)}

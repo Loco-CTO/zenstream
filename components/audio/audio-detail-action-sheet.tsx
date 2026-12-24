@@ -35,7 +35,7 @@ export function AudioDetailActionSheet({
 
 	if (!portalTarget) return null;
 	return createPortal(
-		<div className="fixed inset-0 z-[110] flex items-end justify-center">
+		<div className="zenstream-window-sticky fixed inset-0 z-[110] flex items-end justify-center">
 			<button
 				type="button"
 				aria-label={t("close")}

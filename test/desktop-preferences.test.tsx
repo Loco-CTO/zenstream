@@ -9,6 +9,10 @@ const preferences = vi.hoisted(() => vi.fn());
 const updatePreferences = vi.hoisted(() => ({
 	snapshot: vi.fn(),
 	configure: vi.fn(),
+	check: vi.fn(),
+	download: vi.fn(),
+	cancel: vi.fn(),
+	apply: vi.fn(),
 }));
 const { push, storage, folder } = vi.hoisted(() => ({
 	push: vi.fn(),
@@ -71,6 +75,51 @@ it("saves the Desktop channel and startup policy through the device bridge", asy
 		channel: "preview",
 		startup: false,
 	});
+});
+
+it("requires separate manual checks, download and restart actions", async () => {
+	const initial = { channel: "stable", startup: false, canInstall: true };
+	updatePreferences.snapshot.mockResolvedValue({ ...initial, status: "idle" });
+	updatePreferences.check.mockResolvedValue({
+		...initial,
+		status: "available",
+		available: "1.13.0",
+	});
+	updatePreferences.download.mockResolvedValue({
+		...initial,
+		status: "ready",
+		available: "1.13.0",
+	});
+	updatePreferences.apply.mockResolvedValue({
+		...initial,
+		status: "installing",
+		available: "1.13.0",
+	});
+	render(
+		<SettingsPage
+			displayName="Alex"
+			userId="test"
+			locale="en"
+			onLocaleChange={async () => {}}
+			onLogout={() => {}}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Versions" }));
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Check for updates" }),
+	);
+	expect(
+		await screen.findByRole("link", { name: "Release notes" }),
+	).toHaveAttribute("href", "https://zenstream.dev/download/desktop/#v1.13.0");
+	expect(updatePreferences.download).not.toHaveBeenCalled();
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Download update" }),
+	);
+	expect(updatePreferences.apply).not.toHaveBeenCalled();
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Install and restart" }),
+	);
+	expect(updatePreferences.apply).toHaveBeenCalledTimes(1);
 });
 
 it("keeps tray and Discord sharing separate and requires a public application ID", async () => {

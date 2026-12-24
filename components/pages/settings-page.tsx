@@ -774,6 +774,24 @@ function DesktopUpdateSettings() {
 			active = false;
 		};
 	}, [api]);
+	useEffect(() => {
+		if (!api || !value?.canInstall) return;
+		let active = true;
+		const interval = window.setInterval(() => {
+			void api.snapshot().then(
+				(snapshot) => {
+					if (active) setValue(snapshot);
+				},
+				() => {
+					if (active) setFailed(true);
+				},
+			);
+		}, 750);
+		return () => {
+			active = false;
+			window.clearInterval(interval);
+		};
+	}, [api, value?.canInstall]);
 	if (!api) return null;
 	const update = async (
 		next: Pick<DesktopUpdatePreferences, "channel" | "startup">,
@@ -789,6 +807,17 @@ function DesktopUpdateSettings() {
 			setBusy(false);
 		}
 	};
+	const run = async (action: "check" | "download" | "cancel" | "apply") => {
+		const invoke = api[action];
+		if (!invoke) return;
+		setFailed(false);
+		try {
+			setValue(await invoke());
+		} catch {
+			setFailed(true);
+		}
+	};
+	const status = value?.status;
 	return (
 		<>
 			{value && (
@@ -828,6 +857,66 @@ function DesktopUpdateSettings() {
 						<p className="px-4 py-2 text-xs text-white/60">
 							{t("desktopVerifiedUpdatesUnavailable")}
 						</p>
+					)}
+					{value.canInstall && (
+						<div className="space-y-3 px-4 py-3 text-sm">
+							{value.available && (
+								<p aria-live="polite">
+									{t("desktopUpdateAvailable")} {value.available} ·{" "}
+									<a
+										className="underline"
+										target="_blank"
+										rel="noreferrer"
+										href={`https://zenstream.dev/download/desktop/#v${encodeURIComponent(value.available)}`}
+									>
+										{t("desktopUpdateNotes")}
+									</a>
+								</p>
+							)}
+							{status === "current" && (
+								<p role="status">{t("desktopUpdateCurrent")}</p>
+							)}
+							{status === "checking" && (
+								<p role="status">{t("desktopUpdateChecking")}</p>
+							)}
+							{status?.endsWith("-failed") && (
+								<p role="alert">{t("desktopUpdateFailed")}</p>
+							)}
+							{status === "downloading" && (
+								<progress
+									className="block w-full"
+									aria-label={t("desktopUpdateDownload")}
+									value={value.total ? (value.received ?? 0) : undefined}
+									max={value.total ?? undefined}
+								/>
+							)}
+							<div className="flex flex-wrap gap-3">
+								{["idle", "available", "check-failed", "current"].includes(
+									status ?? "idle",
+								) && (
+									<button type="button" onClick={() => void run("check")}>
+										{t("desktopCheckUpdate")}
+									</button>
+								)}
+								{["available", "download-failed", "install-failed"].includes(
+									status ?? "",
+								) && (
+									<button type="button" onClick={() => void run("download")}>
+										{t("desktopUpdateDownload")}
+									</button>
+								)}
+								{status === "downloading" && (
+									<button type="button" onClick={() => void run("cancel")}>
+										{t("desktopUpdateCancel")}
+									</button>
+								)}
+								{status === "ready" && (
+									<button type="button" onClick={() => void run("apply")}>
+										{t("desktopUpdateInstall")}
+									</button>
+								)}
+							</div>
+						</div>
 					)}
 				</>
 			)}

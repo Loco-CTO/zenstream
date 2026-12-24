@@ -81,10 +81,28 @@ export interface DesktopUpdatePreferences {
 	channel: "stable" | "preview";
 	startup: boolean;
 	canInstall: boolean;
+	status?:
+		| "idle"
+		| "checking"
+		| "current"
+		| "available"
+		| "downloading"
+		| "ready"
+		| "installing"
+		| "check-failed"
+		| "download-failed"
+		| "install-failed";
+	available?: string | null;
+	received?: number;
+	total?: number | null;
 }
 
 export interface DesktopDownloads {
 	updatePreferences?: {
+		check?(): Promise<DesktopUpdatePreferences>;
+		download?(): Promise<DesktopUpdatePreferences>;
+		cancel?(): Promise<DesktopUpdatePreferences>;
+		apply?(): Promise<DesktopUpdatePreferences>;
 		snapshot(): Promise<DesktopUpdatePreferences>;
 		configure(
 			value: Pick<DesktopUpdatePreferences, "channel" | "startup">,

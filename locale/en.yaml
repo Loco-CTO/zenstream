@@ -390,6 +390,15 @@ clear: Clear
 dangerZone: Danger Zone
 versions: Versions
 desktopUpdateChannel: "Update channel"
+desktopCheckUpdate: "Check for updates"
+desktopUpdateAvailable: "Update available"
+desktopUpdateNotes: "Release notes"
+desktopUpdateCurrent: "ZenStream is up to date."
+desktopUpdateChecking: "Checking for updates…"
+desktopUpdateFailed: "The update could not be completed. Check your connection and try again."
+desktopUpdateDownload: "Download update"
+desktopUpdateCancel: "Cancel download"
+desktopUpdateInstall: "Install and restart"
 desktopUpdateStable: "Stable"
 desktopUpdatePreview: "Preview"
 desktopUpdateStartup: "Check for updates on startup"

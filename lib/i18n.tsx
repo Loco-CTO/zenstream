@@ -9,6 +9,15 @@ export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
 export const TRANSLATION_KEYS = [
 	"desktopUpdateChannel",
+	"desktopCheckUpdate",
+	"desktopUpdateAvailable",
+	"desktopUpdateNotes",
+	"desktopUpdateCurrent",
+	"desktopUpdateChecking",
+	"desktopUpdateFailed",
+	"desktopUpdateDownload",
+	"desktopUpdateCancel",
+	"desktopUpdateInstall",
 	"desktopUpdateStable",
 	"desktopUpdatePreview",
 	"desktopUpdateStartup",

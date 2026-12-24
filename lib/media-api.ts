@@ -2884,7 +2884,8 @@ function imageData(
 	width: number,
 	height: number,
 ) {
-	const local = imageType === "Backdrop" ? item.LocalBackdrop : item.LocalArtwork;
+	const local =
+		imageType === "Backdrop" ? item.LocalBackdrop : item.LocalArtwork;
 	if (imageType !== "Logo" && local?.startsWith("zenstream-local://downloads/"))
 		return { src: local, width, height, blurHash: undefined };
 	const tag =

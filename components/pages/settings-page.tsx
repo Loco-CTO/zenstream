@@ -21,6 +21,7 @@ import type {
 	DesktopAppScaling,
 	DesktopAppScaleSnapshot,
 	DesktopPreferences,
+	DesktopUpdatePreferences,
 } from "@/lib/desktop-downloads";
 import { Toggle } from "@/components/ui/toggle";
 import { AvatarEditModal } from "@/components/account/avatar-edit-modal";
@@ -718,6 +719,7 @@ export function SettingsPage({
 									</span>
 								}
 							/>
+							<DesktopUpdateSettings />
 						</SettingsSection>
 					)}
 				</SettingsContent>
@@ -747,6 +749,92 @@ export function SettingsPage({
 					onClose={() => setClearHistoryModalOpen(false)}
 					onConfirm={onClearWatchHistory}
 				/>
+			)}
+		</>
+	);
+}
+
+function DesktopUpdateSettings() {
+	const api = useDesktopDownloads()?.api.updatePreferences;
+	const { t } = useI18n();
+	const [value, setValue] = useState<DesktopUpdatePreferences>();
+	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState(false);
+	useEffect(() => {
+		let active = true;
+		void api?.snapshot().then(
+			(snapshot) => {
+				if (active) setValue(snapshot);
+			},
+			() => {
+				if (active) setFailed(true);
+			},
+		);
+		return () => {
+			active = false;
+		};
+	}, [api]);
+	if (!api) return null;
+	const update = async (
+		next: Pick<DesktopUpdatePreferences, "channel" | "startup">,
+	) => {
+		if (busy) return;
+		setBusy(true);
+		setFailed(false);
+		try {
+			setValue(await api.configure(next));
+		} catch {
+			setFailed(true);
+		} finally {
+			setBusy(false);
+		}
+	};
+	return (
+		<>
+			{value && (
+				<>
+					<SettingsRow
+						label={t("desktopUpdateChannel")}
+						right={
+							<select
+								aria-label={t("desktopUpdateChannel")}
+								disabled={busy}
+								value={value.channel}
+								className="rounded-lg border border-white/10 bg-neutral-900 px-3 py-2 text-sm"
+								onChange={(event) =>
+									void update({
+										startup: value.startup,
+										channel: event.target.value === "preview" ? "preview" : "stable",
+									})
+								}
+							>
+								<option value="stable">{t("desktopUpdateStable")}</option>
+								<option value="preview">{t("desktopUpdatePreview")}</option>
+							</select>
+						}
+					/>
+					<SettingsRow
+						label={t("desktopUpdateStartup")}
+						right={
+							<Toggle
+								label={t("desktopUpdateStartup")}
+								checked={value.startup}
+								disabled={busy}
+								onChange={(startup) => void update({ channel: value.channel, startup })}
+							/>
+						}
+					/>
+					{!value.canInstall && (
+						<p className="px-4 py-2 text-xs text-white/60">
+							{t("desktopVerifiedUpdatesUnavailable")}
+						</p>
+					)}
+				</>
+			)}
+			{failed && (
+				<p role="alert" className="px-4 py-2 text-xs text-red-300">
+					{t("desktopError")}
+				</p>
 			)}
 		</>
 	);

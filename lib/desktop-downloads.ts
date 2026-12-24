@@ -77,7 +77,19 @@ export interface DesktopAppScaling {
 	onChange(listener: (state: DesktopAppScaleSnapshot) => void): () => void;
 }
 
+export interface DesktopUpdatePreferences {
+	channel: "stable" | "preview";
+	startup: boolean;
+	canInstall: boolean;
+}
+
 export interface DesktopDownloads {
+	updatePreferences?: {
+		snapshot(): Promise<DesktopUpdatePreferences>;
+		configure(
+			value: Pick<DesktopUpdatePreferences, "channel" | "startup">,
+		): Promise<DesktopUpdatePreferences>;
+	};
 	build?: {
 		desktopVersion: string;
 		desktopSha?: string;

@@ -389,6 +389,11 @@ clearWatchHistoryFailed: Could not clear watch history. Please try again.
 clear: Clear
 dangerZone: Danger Zone
 versions: Versions
+desktopUpdateChannel: "Update channel"
+desktopUpdateStable: "Stable"
+desktopUpdatePreview: "Preview"
+desktopUpdateStartup: "Check for updates on startup"
+desktopVerifiedUpdatesUnavailable: "Verified in-app installation is unavailable in this build."
 zenstreamVersion: ZenStream
 orchestratorVersion: ZenStream Orchestrator
 versionUnavailable: Unavailable

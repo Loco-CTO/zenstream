@@ -6,6 +6,10 @@ import {
 } from "@/components/pages/settings-page";
 
 const preferences = vi.hoisted(() => vi.fn());
+const updatePreferences = vi.hoisted(() => ({
+	snapshot: vi.fn(),
+	configure: vi.fn(),
+}));
 const { push, storage, folder } = vi.hoisted(() => ({
 	push: vi.fn(),
 	storage: vi.fn().mockResolvedValue(undefined),
@@ -16,7 +20,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/desktop/downloads-provider", () => ({
 	useDesktopDownloads: () => ({
-		api: { preferences, storage, folder },
+		api: { preferences, storage, folder, updatePreferences },
 		snapshot: {
 			offline: true,
 			entries: [],
@@ -32,6 +36,42 @@ vi.mock("@/components/desktop/downloads-provider", () => ({
 		},
 	}),
 }));
+
+it("saves the Desktop channel and startup policy through the device bridge", async () => {
+	updatePreferences.snapshot.mockResolvedValue({
+		channel: "stable",
+		startup: true,
+		canInstall: false,
+	});
+	updatePreferences.configure.mockImplementation(async (value) => ({
+		...value,
+		canInstall: false,
+	}));
+	render(
+		<SettingsPage
+			displayName="Alex"
+			userId="test"
+			locale="en"
+			onLocaleChange={async () => {}}
+			onLogout={() => {}}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Versions" }));
+	const channel = await screen.findByRole("combobox", {
+		name: "Update channel",
+	});
+	fireEvent.change(channel, { target: { value: "preview" } });
+	await waitFor(() => expect(channel).toHaveValue("preview"));
+	const startup = screen.getByRole("switch", {
+		name: "Check for updates on startup",
+	});
+	fireEvent.click(startup);
+	await waitFor(() => expect(startup).toHaveAttribute("aria-checked", "false"));
+	expect(updatePreferences.configure).toHaveBeenLastCalledWith({
+		channel: "preview",
+		startup: false,
+	});
+});
 
 it("keeps tray and Discord sharing separate and requires a public application ID", async () => {
 	const initial = { background: false, discord: false, discordId: "" };

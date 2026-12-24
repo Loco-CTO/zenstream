@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
 	getPlaybackSource,
+	waitForStoredDetailTracks,
 	getEpisodes,
 	getInitialSeason,
 	heroImage,
@@ -229,17 +230,15 @@ function ItemDetail({
 		const failed = () => {
 			if (!signal.aborted) setTrackError(true);
 		};
-		if (
-			!initialData.playbackSource &&
-			(!initialData.playbackSourcePending || attempt > 0)
-		) {
-			void getPlaybackSource(session, item.Id, signal).then((value) => {
+		if (!initialData.playbackSource) {
+			const tracks =
+				initialData.playbackSourcePending && attempt === 0
+					? waitForStoredDetailTracks(session, item.Id, signal)
+					: getPlaybackSource(session, item.Id, signal);
+			void tracks.then((value) => {
 				if (!signal.aborted) setFallback(value);
 			}, failed);
 		}
-		void getPlaybackPreference(session).then((value) => {
-			if (!signal.aborted) setPreference(value);
-		}, failed);
 		return () => controller.abort();
 	}, [
 		hasTrackSelection,
@@ -249,6 +248,21 @@ function ItemDetail({
 		session,
 		attempt,
 	]);
+
+	useEffect(() => {
+		if (!hasTrackSelection) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		void getPlaybackPreference(session).then(
+			(value) => {
+				if (!signal.aborted) setPreference(value);
+			},
+			() => {
+				if (!signal.aborted) setTrackError(true);
+			},
+		);
+		return () => controller.abort();
+	}, [hasTrackSelection, session, attempt]);
 	function goBack() {
 		if (isEpisode && seriesId) {
 			const season = item.SeasonId ?? "";

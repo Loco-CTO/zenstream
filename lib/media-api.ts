@@ -1449,27 +1449,71 @@ export async function fetchArtistTracks(
 	);
 }
 
+type DetailHeader = {
+	item: CatalogItem;
+	playbackSourcePending?: boolean;
+	playbackSource?: Parameters<typeof mediaSourceFromPayload>[0];
+	backgroundItem?: CatalogItem | null;
+	seasons: CatalogItem[];
+};
+
+function requestDetailHeader(
+	session: AuthSession,
+	itemId: string,
+	signal: AbortSignal,
+	seasonId?: string,
+) {
+	const params = new URLSearchParams({ section: "header" });
+	if (seasonId) params.set("seasonId", seasonId);
+	return catalogRequest<DetailHeader>(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/detail?${params}`,
+		{ signal },
+	);
+}
+
+export async function waitForStoredDetailTracks(
+	session: AuthSession,
+	itemId: string,
+	signal: AbortSignal,
+) {
+	// Give a scan or playback job time to store its result. Supervising a
+	// detail page never starts a probe of its own.
+	for (const delay of [1500, 3500, 8000]) {
+		await new Promise<void>((resolve, reject) => {
+			signal.throwIfAborted();
+			const timer = setTimeout(() => {
+				signal.removeEventListener("abort", abort);
+				resolve();
+			}, delay);
+			function abort() {
+				clearTimeout(timer);
+				reject(signal.reason);
+			}
+			signal.addEventListener("abort", abort, { once: true });
+		});
+		const header = await requestDetailHeader(session, itemId, signal);
+		if (header.playbackSource?.id && Array.isArray(header.playbackSource.streams))
+			return mediaSourceFromPayload(header.playbackSource, itemId);
+		if (header.playbackSourcePending !== true) break;
+	}
+	return undefined;
+}
+
 function getDetailHeader(
 	session: AuthSession,
 	itemId: string,
 	seasonId?: string,
 	requestSignal?: AbortSignal,
 ) {
-	const params = new URLSearchParams({ section: "header" });
-	if (seasonId) params.set("seasonId", seasonId);
 	return cachedClientRequest(
 		`detail-header:${resourceSessionKey(session)}:${itemId}:${seasonId ?? ""}`,
 		(signal) =>
-			catalogRequest<{
-				item: CatalogItem;
-				playbackSourcePending?: boolean;
-				playbackSource?: Parameters<typeof mediaSourceFromPayload>[0];
-				backgroundItem?: CatalogItem | null;
-				seasons: CatalogItem[];
-			}>(
+			requestDetailHeader(
 				session,
-				`/api/catalog/items/${encodeURIComponent(itemId)}/detail?${params}`,
-				{ signal: combinedSignal(requestSignal, signal) },
+				itemId,
+				combinedSignal(requestSignal, signal),
+				seasonId,
 			),
 		DETAIL_CACHE_TTL_MS,
 		!requestSignal,

@@ -14,6 +14,7 @@ import {
 	getPlaybackInfo,
 	getPlaybackMarkers,
 	getPlaybackSource,
+	waitForStoredDetailTracks,
 	catalogImage,
 	getTrickplayInfo,
 	primeArtworkTicket,
@@ -26,6 +27,72 @@ const session = { token: "opaque-token", userId: "user-1", username: "Alex" };
 afterEach(() => vi.restoreAllMocks());
 
 describe("catalog client", () => {
+	it("refreshes pending track metadata through the stored header only", async () => {
+		vi.useFakeTimers();
+		try {
+			const fetchMock = vi
+				.spyOn(globalThis, "fetch")
+				.mockResolvedValueOnce(Response.json({ playbackSourcePending: true }))
+				.mockResolvedValueOnce(
+					Response.json({ playbackSource: { id: "stored", streams: [] } }),
+				);
+			const tracks = waitForStoredDetailTracks(
+				session,
+				"movie/1",
+				new AbortController().signal,
+			);
+			expect(fetchMock).toHaveBeenCalledTimes(0);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect((await tracks)?.Id).toBe("stored");
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			for (const [url] of fetchMock.mock.calls)
+				expect(String(url)).toContain(
+					"/api/catalog/items/movie%2F1/detail?section=header",
+				);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("stops waiting when the viewer leaves the detail page", async () => {
+		const controller = new AbortController();
+		const fetchMock = vi.spyOn(globalThis, "fetch");
+		const tracks = waitForStoredDetailTracks(
+			session,
+			"movie-1",
+			controller.signal,
+		);
+		controller.abort();
+		await expect(tracks).rejects.toMatchObject({ name: "AbortError" });
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("bounds pending checks and leaves probing to a manual retry", async () => {
+		vi.useFakeTimers();
+		try {
+			const fetchMock = vi
+				.spyOn(globalThis, "fetch")
+				.mockImplementation(async () =>
+					Response.json({ playbackSourcePending: true }),
+				);
+			const tracks = waitForStoredDetailTracks(
+				session,
+				"movie-1",
+				new AbortController().signal,
+			);
+			await vi.advanceTimersByTimeAsync(60000);
+			expect(await tracks).toBeUndefined();
+			expect(fetchMock).toHaveBeenCalledTimes(3);
+			expect(
+				fetchMock.mock.calls.every(
+					([url]) => !String(url).includes("/api/playback/"),
+				),
+			).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("preserves lyric stream kinds separately from subtitle streams", () => {
 		const streams = toMediaStreams([
 			{ codec_type: "subtitle", kind: "lyrics" },

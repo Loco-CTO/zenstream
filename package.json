@@ -3,7 +3,7 @@
 	"homepage": "https://zenstream.dev/",
 	"private": true,
 	"license": "AGPL-3.0-or-later",
-	"version": "1.12.1",
+	"version": "1.13.0-rc.1",
 	"type": "module",
 	"packageManager": "pnpm@11.10.0",
 	"scripts": {

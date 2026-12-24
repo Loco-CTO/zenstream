@@ -232,6 +232,9 @@ describe("Hero", () => {
 		render(<Hero items={[first, second]} session={session} />);
 
 		const hero = screen.getByRole("region", { name: /featured title/i });
+		// fireEvent dispatches pointer events without activating a native pointer.
+		const capture = vi.fn();
+		Object.defineProperty(hero, "setPointerCapture", { value: capture });
 		fireEvent.pointerDown(hero, { clientX: 180, pointerId: 1 });
 		fireEvent.pointerMove(hero, { clientX: 80, pointerId: 1 });
 		fireEvent.pointerUp(hero, { pointerId: 1 });
@@ -243,6 +246,7 @@ describe("Hero", () => {
 		fireEvent.pointerDown(hero, { clientX: 80, pointerId: 2 });
 		fireEvent.pointerMove(hero, { clientX: 180, pointerId: 2 });
 		fireEvent.pointerUp(hero, { pointerId: 2 });
+		expect(capture.mock.calls).toEqual([[1], [2]]);
 
 		expect(
 			screen.getByRole("heading", { level: 1, name: first.Name }),
@@ -265,6 +269,7 @@ describe("Hero", () => {
 			"false",
 		);
 
+		Object.defineProperty(hero, "setPointerCapture", { value: vi.fn() });
 		fireEvent.pointerDown(hero, { clientX: 180, pointerId: 1 });
 		expect(hero).toHaveClass("cursor-grabbing");
 

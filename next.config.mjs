@@ -19,7 +19,11 @@ const nextConfig = {
 		? {
 				agentRules: false,
 				devIndicators: false,
-				experimental: { agentUpgrade: false },
+				experimental: {
+					agentUpgrade: false,
+					// Keep generated cache files out of the Windows installation tree.
+					isrFlushToDisk: false,
+				},
 			}
 		: {}),
 	...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),

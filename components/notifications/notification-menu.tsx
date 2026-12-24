@@ -18,9 +18,11 @@ import type { AuthSession } from "@/lib/session";
 export function NotificationMenu({
 	displayPath,
 	session,
+	disabled = false,
 }: {
 	displayPath: string | null;
 	session?: AuthSession;
+	disabled?: boolean;
 }) {
 	const { t, locale } = useI18n();
 	const [open, setOpen] = useState(false);
@@ -28,10 +30,12 @@ export function NotificationMenu({
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const panelRef = useRef<HTMLDivElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
-	const feed = useNotificationFeed(session ?? null, { enabled: open });
+	const feed = useNotificationFeed(disabled ? null : (session ?? null), {
+		enabled: open && !disabled,
+	});
 
 	useEffect(() => {
-		if (!session) return;
+		if (!session || disabled) return;
 		let active = true;
 		const refresh = () => {
 			void getNotificationSummary(session)
@@ -46,7 +50,7 @@ export function NotificationMenu({
 			active = false;
 			window.removeEventListener("zenstream:notifications-changed", refresh);
 		};
-	}, [session]);
+	}, [disabled, session]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -75,6 +79,20 @@ export function NotificationMenu({
 
 	const badgeCount = open && feed.loaded ? feed.unreadCount : summaryUnreadCount;
 	const badge = badgeCount > 99 ? "99+" : badgeCount;
+
+	if (disabled) {
+		return (
+			<button
+				type="button"
+				disabled
+				aria-label={t("notifications")}
+				title={t("downloadOffline")}
+				className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 opacity-50"
+			>
+				<Bell className="h-[22px] w-[22px] icon-muted" />
+			</button>
+		);
+	}
 
 	if (!session) {
 		return (

@@ -81,7 +81,7 @@ export function Navbar({
 	};
 
 	useEffect(() => {
-		if (!session || !profileOpen) return undefined;
+		if (!session || !profileOpen || localMode) return undefined;
 
 		let active = true;
 		let request: AbortController | null = null;
@@ -117,7 +117,7 @@ export function Navbar({
 			window.removeEventListener("focus", checkLumiAvailability);
 			document.removeEventListener("visibilitychange", refreshWhenVisible);
 		};
-	}, [profileOpen, session]);
+	}, [localMode, profileOpen, session]);
 
 	useEffect(() => {
 		if (!profileOpen) return;
@@ -141,10 +141,7 @@ export function Navbar({
 
 	return (
 		<>
-			<nav
-				data-local-mode={localMode || undefined}
-				className="zenstream-navbar absolute left-0 right-0 top-0 z-50 flex h-16 items-center gap-6 px-4 md:h-20 md:px-12"
-			>
+			<nav className="zenstream-navbar absolute left-0 right-0 top-0 z-50 flex h-16 items-center gap-6 px-4 md:h-20 md:px-12">
 				<div className="zenstream-navbar-row relative flex w-full items-center gap-8">
 					<Link
 						href="/"
@@ -178,16 +175,6 @@ export function Navbar({
 								</Link>
 							</>
 						}
-						{localMode && (
-							<>
-								<Link href="/search" className="px-3 text-sm">
-									{t("search")}
-								</Link>
-								<Link href="/my-lists" className="px-3 text-sm">
-									{t("myLists")}
-								</Link>
-							</>
-						)}
 						{desktop && (
 							<Link
 								href="/downloads"
@@ -197,21 +184,27 @@ export function Navbar({
 								{t("downloads")}
 							</Link>
 						)}
-						{!localMode && (
-							<>
-								<Link
-									href="/my-lists"
-									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-white" : "text-white/35 hover:text-white/70"}`}
-								>
-									{t("myLists")}
-								</Link>
-								<Link
-									href="/calendar"
-									className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/calendar" ? "text-white" : "text-white/35 hover:text-white/70"}`}
-								>
-									{t("calendar")}
-								</Link>
-							</>
+						<Link
+							href="/my-lists"
+							className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/my-lists" || pathname === "/favorites" || pathname.startsWith("/playlist/") || pathname.startsWith("/shared/playlist/") ? "text-white" : "text-white/35 hover:text-white/70"}`}
+						>
+							{t("myLists")}
+						</Link>
+						{localMode ? (
+							<span
+								role="link"
+								aria-disabled="true"
+								className="rounded px-3 py-1.5 text-sm font-medium tracking-wide text-white/25"
+							>
+								{t("calendar")}
+							</span>
+						) : (
+							<Link
+								href="/calendar"
+								className={`rounded px-3 py-1.5 text-sm font-medium tracking-wide ${pathname === "/calendar" ? "text-white" : "text-white/35 hover:text-white/70"}`}
+							>
+								{t("calendar")}
+							</Link>
 						)}
 					</div>
 					{isSearchPage && (
@@ -243,60 +236,67 @@ export function Navbar({
 						</form>
 					)}
 					<div className="flex-1" />
+					{desktop?.snapshot?.offline && (
+						<button
+							type="button"
+							className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5 text-xs text-white/75 hover:text-white"
+							aria-live="polite"
+							aria-label={t("downloadOffline") + " · " + t("downloadGoOnline")}
+							title={t("downloadGoOnline")}
+							onClick={() =>
+								void desktop.api
+									.offline(false)
+									.catch(() => desktop.notify("downloadReconnectFailed", true))
+							}
+						>
+							<WifiOff className="size-4" aria-hidden="true" />
+							<span className="hidden md:inline">{t("downloadOffline")}</span>
+							<span className="hidden lg:inline">
+								{desktop.snapshot.reconnectIssue
+									? t(
+											desktop.snapshot.reconnectIssue === "authentication"
+												? "downloadSessionRequired"
+												: desktop.snapshot.reconnectIssue === "identity"
+													? "downloadIdentityChanged"
+													: "downloadReconnectFailed",
+										)
+									: desktop.snapshot.serverAvailable
+										? t("downloadReachable")
+										: null}
+							</span>
+							<span className="hidden text-violet-200 sm:inline">
+								{t("downloadGoOnline")}
+							</span>
+						</button>
+					)}
 					<div
 						data-testid="header-actions"
-						className="flex items-center gap-2 sm:gap-3"
+						className="flex shrink-0 items-center gap-2 sm:gap-3"
 					>
-						{!localMode && (
-							<>
-								<SyncplayGroupMenu userId={userId} avatarVersion={avatarVersion} />
-								<NotificationMenu displayPath={pathname} session={session} />
-								<button
-									ref={searchTriggerRef}
-									type="button"
-									aria-label={t("search")}
-									aria-haspopup="dialog"
-									onClick={() => {
-										setProfileOpen(false);
-										setSearchOpen(true);
-									}}
-									className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
-								>
-									<Search className="h-[22px] w-[22px] icon-muted" />
-								</button>
-							</>
-						)}
-						{desktop?.snapshot?.offline && (
-							<button
-								type="button"
-								className="flex items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5 text-xs text-white/75 hover:text-white"
-								aria-live="polite"
-								aria-label={t("downloadOffline") + " · " + t("downloadGoOnline")}
-								title={t("downloadGoOnline")}
-								onClick={() =>
-									void desktop.api
-										.offline(false)
-										.catch(() => desktop.notify("downloadReconnectFailed", true))
-								}
-							>
-								<WifiOff className="size-4" aria-hidden="true" />
-								<span className="hidden md:inline">{t("downloadOffline")}</span>
-								<span className="hidden lg:inline">
-									{desktop.snapshot.reconnectIssue
-										? t(
-												desktop.snapshot.reconnectIssue === "authentication"
-													? "downloadSessionRequired"
-													: desktop.snapshot.reconnectIssue === "identity"
-														? "downloadIdentityChanged"
-														: "downloadReconnectFailed",
-											)
-										: desktop.snapshot.serverAvailable
-											? t("downloadReachable")
-											: null}
-								</span>
-								<span className="text-violet-200">{t("downloadGoOnline")}</span>
-							</button>
-						)}
+						<SyncplayGroupMenu
+							userId={userId}
+							avatarVersion={avatarVersion}
+							disabled={localMode}
+						/>
+						<NotificationMenu
+							displayPath={pathname}
+							session={localMode ? undefined : session}
+							disabled={localMode}
+						/>
+						<button
+							ref={searchTriggerRef}
+							type="button"
+							aria-label={t("search")}
+							aria-haspopup={session ? "dialog" : undefined}
+							onClick={() => {
+								setProfileOpen(false);
+								if (session) setSearchOpen(true);
+								else router.push("/search");
+							}}
+							className="flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
+						>
+							<Search className="h-[22px] w-[22px] icon-muted" />
+						</button>
 						<div ref={profileRef} className="relative">
 							<button
 								ref={profileTriggerRef}

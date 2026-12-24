@@ -7,6 +7,8 @@ import {
 	getLibraryItems,
 	getSearchPage,
 	getFavoriteItems,
+	heroImage,
+	posterImage,
 } from "../lib/media-api";
 import { fetchWatchlist, fetchPlaylist } from "../lib/playlists";
 const entry = {
@@ -100,4 +102,52 @@ it("keeps personal relationships and episode eligibility independent", async () 
 	expect(downloadCatalogue({ ...snapshot, lists: null }).home.nextUp).toEqual(
 		[],
 	);
+});
+
+it("uses the saved series poster and backdrop without replacing episode artwork", () => {
+	const image = (name: string) => `zenstream-local://downloads/file/${name}`;
+	const saved = downloadCatalogue({
+		...snapshot,
+		lists: null,
+		entries: [
+			{
+				...snapshot.entries[1],
+				libraryId: "a419260e-99cb-4164-a599-efcfe5338ec8",
+				libraryName: "Anime",
+				parentTitle: "Saved series title",
+				parentOverview: "Saved series overview",
+				parentDetails: { year: 2013, duration: 1300, genres: ["Animation"] },
+				parentArtwork: image("parent-artwork"),
+				parentBackdrop: image("parent-backdrop"),
+				artwork: image("artwork"),
+				seasonName: "First season",
+			},
+		],
+	});
+	const featured = saved.home.latestItems[0];
+	expect(saved.views[0].Name).toBe("Anime");
+	expect(featured.Name).toBe("Saved series title");
+	expect(featured.Overview).toBe("Saved series overview");
+	expect(featured.ProductionYear).toBe(2013);
+	expect(featured.DurationSeconds).toBe(1300);
+	expect(featured.Genres).toEqual(["Animation"]);
+	expect(posterImage(featured)?.src).toBe(image("parent-artwork"));
+	expect(heroImage(featured)?.src).toBe(image("parent-backdrop"));
+	expect(saved.detail("show")?.seasons[0].Name).toBe("First season");
+	expect(posterImage(saved.home.continueWatching[0])?.src).toBe(
+		image("artwork"),
+	);
+});
+
+it("does not turn an old episode without parent metadata into a fake series", () => {
+	const saved = downloadCatalogue({
+		...snapshot,
+		lists: null,
+		entries: [
+			{ ...snapshot.entries[1], parentTitle: "", libraryId: "opaque-id" },
+		],
+	});
+	expect(saved.home.latestItems[0].Type).toBe("Episode");
+	expect(saved.views[0].Name).toBe("Series");
+	expect(heroImage(saved.home.latestItems[0])).toBeNull();
 });

@@ -44,6 +44,7 @@ export interface ArtistCredit {
 
 export interface MediaItem {
 	LocalArtwork?: string | null;
+	LocalBackdrop?: string | null;
 	Id: string;
 	Name: string;
 	Type?: string;
@@ -2883,11 +2884,9 @@ function imageData(
 	width: number,
 	height: number,
 ) {
-	if (
-		item.LocalArtwork?.startsWith("zenstream-local://downloads/") &&
-		imageType !== "Logo"
-	)
-		return { src: item.LocalArtwork, width, height, blurHash: undefined };
+	const local = imageType === "Backdrop" ? item.LocalBackdrop : item.LocalArtwork;
+	if (imageType !== "Logo" && local?.startsWith("zenstream-local://downloads/"))
+		return { src: local, width, height, blurHash: undefined };
 	const tag =
 		imageType === "Backdrop"
 			? item.BackdropImageTags?.[0]

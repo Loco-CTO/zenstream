@@ -291,7 +291,9 @@ export function DownloadsPage({
 				displayName={session?.username ?? snapshot.profile ?? "ZenStream"}
 				userId={onlineSession?.userId ?? ""}
 				avatarVersion={avatarVersion}
-				session={onlineSession}
+				session={
+					localMode ? (session?.downloads ? session : undefined) : onlineSession
+				}
 				localMode={localMode}
 				onLogout={async () => {
 					try {

@@ -2,7 +2,16 @@ export type DownloadState =
 	"queued" | "preparing" | "downloading" | "paused" | "failed" | "saved";
 export type DownloadQuality = "original" | "video-720p" | "video-1080p";
 
-export interface DownloadEntry {
+type DownloadDisplayDetails = {
+	year?: number | null;
+	duration?: number;
+	releaseDate?: string;
+	genres?: string[];
+	communityRating?: number;
+	officialRating?: string;
+};
+
+export interface DownloadEntry extends DownloadDisplayDetails {
 	id: string;
 	itemId: string;
 	title: string;
@@ -17,6 +26,9 @@ export interface DownloadEntry {
 	favorite?: boolean;
 	following?: boolean;
 	parentTitle: string;
+	parentOverview?: string;
+	parentYear?: number;
+	parentDetails?: DownloadDisplayDetails;
 	overview: string;
 	year: number | null;
 	seasonId?: string;
@@ -37,6 +49,10 @@ export interface DownloadEntry {
 	errorCode?: "integrity" | null;
 	url: string | null;
 	artwork: string | null;
+	backdrop?: string | null;
+	parentArtwork?: string | null;
+	parentBackdrop?: string | null;
+	seasonArtwork?: string | null;
 	subtitles: Array<{ url: string; label: string; language: string }>;
 }
 

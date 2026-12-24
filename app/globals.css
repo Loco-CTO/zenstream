@@ -539,15 +539,10 @@ button:disabled {
 		--zenstream-mobile-nav-height: calc(4rem + env(safe-area-inset-bottom));
 	}
 
-	[data-zenstream-window]
-		.zenstream-navbar:not([data-local-mode])
-		.zenstream-navbar-links {
+	[data-zenstream-window] .zenstream-navbar-links {
 		display: none;
 	}
 
-	[data-zenstream-window]
-		.zenstream-navbar[data-local-mode]
-		.zenstream-navbar-links,
 	[data-zenstream-window] .zenstream-mobile-nav {
 		display: flex;
 	}

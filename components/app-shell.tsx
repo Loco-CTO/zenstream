@@ -1310,8 +1310,8 @@ export function AppShell() {
 			? desktop.snapshot
 			: null;
 	const catalogue = useMemo(
-		() => (local ? downloadCatalogue(local) : null),
-		[local],
+		() => (local ? downloadCatalogue(local, effectiveLocale) : null),
+		[local, effectiveLocale],
 	);
 	const displaySession = useMemo(
 		() =>
@@ -1436,7 +1436,7 @@ export function AppShell() {
 		<DownloadSettingsPage />
 	) : downloadsRoute ? (
 		<DownloadsPage
-			session={session ?? undefined}
+			session={displaySession ?? undefined}
 			metadataLanguage={metadataLanguage.language}
 			avatarVersion={avatarVersion}
 			onLogout={clearLocalSession}

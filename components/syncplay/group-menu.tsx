@@ -22,11 +22,13 @@ export function SyncplayGroupMenu({
 	avatarVersion = null,
 	buttonClassName,
 	playerContext = false,
+	disabled = false,
 }: {
 	userId: string;
 	avatarVersion?: string | null;
 	buttonClassName?: string;
 	playerContext?: boolean;
+	disabled?: boolean;
 }) {
 	const { t } = useI18n();
 	const router = useRouter();
@@ -51,7 +53,7 @@ export function SyncplayGroupMenu({
 		: "fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top)+var(--zenstream-window-bar-height,0px))] z-[90] max-h-[calc(100dvh-5rem-env(safe-area-inset-top)-var(--zenstream-window-bar-height,0px))] w-auto max-w-none overflow-y-auto overscroll-contain rounded-xl border border-white/10 bg-black/35 p-3 shadow-2xl shadow-black/40 backdrop-blur-xl md:absolute md:inset-x-auto md:right-0 md:top-full md:mt-2 md:max-h-[min(70dvh,calc(100dvh-6rem))] md:w-[22rem] md:max-w-[calc(100vw-2rem)]";
 
 	useEffect(() => {
-		if (!open) return;
+		if (!open || disabled) return;
 		const closeOnOutsidePointer = (event: PointerEvent) => {
 			const target = event.target as Node;
 			if (
@@ -73,7 +75,7 @@ export function SyncplayGroupMenu({
 			document.removeEventListener("pointerdown", closeOnOutsidePointer);
 			document.removeEventListener("keydown", closeOnEscape);
 		};
-	}, [open]);
+	}, [disabled, open]);
 
 	async function returnToView(group = active) {
 		if (!group?.itemId) return;
@@ -97,7 +99,9 @@ export function SyncplayGroupMenu({
 				ref={triggerRef}
 				type="button"
 				aria-label={t("syncplayGroups")}
-				aria-expanded={open}
+				aria-expanded={open && !disabled}
+				disabled={disabled}
+				title={disabled ? t("downloadOffline") : undefined}
 				onClick={() => {
 					setOpen((value) => !value);
 					setShowGroupList(!active);
@@ -105,12 +109,12 @@ export function SyncplayGroupMenu({
 				}}
 				className={
 					buttonClassName ??
-					"flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition hover:bg-white/10 hover:text-white"
+					"flex h-11 w-11 items-center justify-center rounded-full text-white/40 transition enabled:hover:bg-white/10 enabled:hover:text-white disabled:opacity-50"
 				}
 			>
 				<Users className="h-[22px] w-[22px] icon-muted" />
 			</button>
-			{open && (
+			{open && !disabled && (
 				<div
 					ref={panelRef}
 					data-testid="syncplay-group-popup"

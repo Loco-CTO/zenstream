@@ -11,6 +11,7 @@ import type {
 } from "./media-api";
 import type { Playlist } from "./playlists";
 import { localRows, localLists, fold } from "./local-library";
+import { translate, type Locale } from "./i18n";
 
 function leaf(e: DownloadEntry): MediaItem {
 	return {
@@ -20,7 +21,13 @@ function leaf(e: DownloadEntry): MediaItem {
 		LibraryId: e.libraryId,
 		Overview: e.overview,
 		ProductionYear: e.year ?? undefined,
+		PremiereDate: e.releaseDate,
+		ReleaseDate: e.releaseDate,
+		Genres: e.genres,
+		OfficialRating: e.officialRating,
+		CommunityRating: e.communityRating,
 		LocalArtwork: e.artwork,
+		LocalBackdrop: e.backdrop,
 		SeriesId: e.type === "Episode" ? e.parentId : undefined,
 		SeriesName: e.type === "Episode" ? e.parentTitle : undefined,
 		SeasonId:
@@ -48,7 +55,10 @@ function leaf(e: DownloadEntry): MediaItem {
 	};
 }
 
-export function downloadCatalogue(snapshot: DownloadSnapshot) {
+export function downloadCatalogue(
+	snapshot: DownloadSnapshot,
+	locale: Locale = "en",
+) {
 	const saved = localRows(snapshot.entries);
 	const byId = new Map(saved.map((e) => [e.itemId, e]));
 	const nodes = new Map<string, MediaItem>();
@@ -65,14 +75,37 @@ export function downloadCatalogue(snapshot: DownloadSnapshot) {
 		const item = leaf(row);
 		const lib = row.libraryId;
 		let root = item;
-		if (row.parentId && (row.type === "Episode" || row.type === "Audio")) {
+		if (
+			row.parentId &&
+			row.parentTitle &&
+			(row.type === "Episode" || row.type === "Audio")
+		) {
 			const series = row.type === "Episode";
-			root = nodes.get(row.parentId) ?? {
+			const previous = nodes.get(row.parentId);
+			root = {
 				Id: row.parentId,
 				Type: series ? "Series" : "MusicAlbum",
-				Name: row.parentTitle || row.title,
+				Name: row.parentTitle,
 				LibraryId: lib,
-				LocalArtwork: row.artwork,
+				Overview: row.parentOverview || previous?.Overview,
+				ProductionYear:
+					row.parentDetails?.year ?? row.parentYear ?? previous?.ProductionYear,
+				PremiereDate: row.parentDetails?.releaseDate ?? previous?.PremiereDate,
+				ReleaseDate: row.parentDetails?.releaseDate ?? previous?.ReleaseDate,
+				Genres: row.parentDetails?.genres ?? previous?.Genres,
+				OfficialRating:
+					row.parentDetails?.officialRating ?? previous?.OfficialRating,
+				CommunityRating:
+					row.parentDetails?.communityRating ?? previous?.CommunityRating,
+				DurationSeconds: row.parentDetails?.duration ?? previous?.DurationSeconds,
+				RunTimeTicks: row.parentDetails?.duration
+					? row.parentDetails.duration * 10000000
+					: previous?.RunTimeTicks,
+				LocalArtwork:
+					row.parentArtwork ||
+					previous?.LocalArtwork ||
+					(!series ? row.artwork : undefined),
+				LocalBackdrop: row.parentBackdrop || previous?.LocalBackdrop,
 				ArtistId: row.artistId,
 				AlbumArtist: row.artist,
 				UserData: {
@@ -87,7 +120,7 @@ export function downloadCatalogue(snapshot: DownloadSnapshot) {
 					SeriesId: root.Id,
 					IndexNumber: row.season ?? undefined,
 					LibraryId: lib,
-					LocalArtwork: row.artwork,
+					LocalArtwork: row.seasonArtwork,
 				};
 				insert(root.Id, season);
 				insert(season.Id, item);
@@ -110,7 +143,18 @@ export function downloadCatalogue(snapshot: DownloadSnapshot) {
 		const original = snapshot.lists?.libraries?.find((l) => l.id === lib);
 		libraries.set(lib, {
 			Id: lib,
-			Name: original?.name || row.libraryName || lib,
+			Name:
+				original?.name ||
+				row.libraryName ||
+				libraries.get(lib)?.Name ||
+				translate(
+					locale,
+					row.type === "Episode"
+						? "series"
+						: row.type === "Audio"
+							? "downloadMusic"
+							: "movies",
+				),
 			Type: "CollectionFolder",
 			CollectionType:
 				original?.type === "tv_series"

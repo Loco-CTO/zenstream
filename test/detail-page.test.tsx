@@ -1,4 +1,5 @@
 import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -142,6 +143,51 @@ describe("detail views", () => {
 		expect(screen.queryByRole("menu")).toBeNull();
 		expect(more).toHaveFocus();
 	});
+
+	it.each(["Movie", "Series"])(
+		"moves %s favorite and follow into More actions at narrow widths",
+		async (type) => {
+			const query = Object.assign(new EventTarget(), { matches: false });
+			vi.stubGlobal("matchMedia", () => query);
+			renderDetail({
+				item: { ...movie(), Type: type },
+				seasons: [],
+				episodes: [],
+				similar: [],
+			});
+
+			const more = screen.getByRole("button", { name: "More actions" });
+			fireEvent.click(more);
+			const menu = screen.getByRole("menu", { name: "More actions" });
+			expect(
+				within(menu).queryByRole("menuitem", { name: "Add to favorites" }),
+			).toBeNull();
+
+			act(() => {
+				query.matches = true;
+				query.dispatchEvent(new Event("change"));
+			});
+			expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
+			expect(within(menu).getByRole("menuitem", { name: "Follow" })).toBeVisible();
+			fireEvent.click(
+				within(menu).getByRole("menuitem", { name: "Add to favorites" }),
+			);
+			expect(more).toHaveFocus();
+			await waitFor(() =>
+				expect(
+					screen.getByRole("button", { name: "Remove from favorites" }),
+				).toHaveAttribute("aria-pressed", "true"),
+			);
+
+			fireEvent.click(more);
+			expect(
+				within(screen.getByRole("menu", { name: "More actions" })).getByRole(
+					"menuitem",
+					{ name: "Remove from favorites" },
+				),
+			).toBeVisible();
+		},
+	);
 
 	it("shows the downloader after off without changing the selected track", async () => {
 		const playback = stubEpisodePlayback({

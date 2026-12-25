@@ -4,7 +4,7 @@ import { AudioTrackTableHeader } from "@/components/audio/audio-track-table-head
 import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, Heart, Play } from "lucide-react";
+import { ChevronLeft, Heart, Play, Shuffle } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { SquareAudioCard } from "@/components/home/media-card";
@@ -300,6 +300,7 @@ export function AudioAlbumPage({
 			<section className="flex flex-wrap items-center gap-2 px-6 py-4 md:px-10">
 				<AudioDetailPlaybackActions
 					labelled
+					collapseShuffle
 					playLabel={t("play")}
 					shuffleLabel={t("shuffle")}
 					onPlay={() => playAlbum(data.album, playableTracks)}
@@ -311,7 +312,7 @@ export function AudioAlbumPage({
 					onClick={toggleFavorite}
 					aria-pressed={favorite}
 					aria-label={favorite ? t("removeFavorite") : t("addFavorite")}
-					className={`group inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${favorite ? "text-white" : "text-white/25 hover:text-white/55"}`}
+					className={`group hidden h-10 w-10 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 sm:inline-flex ${favorite ? "text-white" : "text-white/25 hover:text-white/55"}`}
 				>
 					<Heart
 						className={`h-5 w-5 ${favorite ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
@@ -319,6 +320,23 @@ export function AudioAlbumPage({
 					/>
 				</button>
 				<AudioDetailMore
+					additionalActions={[
+						{
+							id: "shuffle",
+							label: t("shuffle"),
+							icon: <Shuffle />,
+							onSelect: () => playAlbum(data.album, playableTracks, undefined, true),
+							disabled: tracks.length === 0,
+							narrowOnly: true,
+						},
+						{
+							id: "favorite",
+							label: t(favorite ? "removeFavorite" : "addFavorite"),
+							icon: <Heart fill={favorite ? "currentColor" : "none"} />,
+							onSelect: () => void toggleFavorite(),
+							narrowOnly: true,
+						},
+					]}
 					selection={{
 						label:
 							data.album.AlbumType?.toLowerCase() === "ep"
@@ -567,7 +585,7 @@ function TrackRow({
 						event.stopPropagation();
 						onToggleFavorite();
 					}}
-					className={`group inline-flex size-8 shrink-0 items-center justify-center rounded-md transition hover:bg-white/8 focus-visible:ring-2 focus-visible:ring-violet-300/60 ${liked ? "text-white opacity-100" : "text-white/55 hover:text-white"}`}
+					className={`group hidden size-8 shrink-0 items-center justify-center rounded-md transition hover:bg-white/8 focus-visible:ring-2 focus-visible:ring-violet-300/60 sm:inline-flex ${liked ? "text-white opacity-100" : "text-white/55 hover:text-white"}`}
 				>
 					<Heart
 						className={`h-3.5 w-3.5 ${liked ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
@@ -576,6 +594,15 @@ function TrackRow({
 				</button>
 				<AudioDetailMore
 					compact
+					additionalActions={[
+						{
+							id: "favorite",
+							label: liked ? removeFavoriteLabel : addFavoriteLabel,
+							icon: <Heart fill={liked ? "currentColor" : "none"} />,
+							onSelect: onToggleFavorite,
+							narrowOnly: true,
+						},
+					]}
 					selection={{ label: "downloadTrackAction", item: track }}
 					session={session}
 					entityId={track.Id}

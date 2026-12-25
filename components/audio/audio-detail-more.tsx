@@ -8,7 +8,10 @@ import {
 	type DownloadSelection,
 } from "@/components/desktop/detail-download";
 import { useCopyShareAction } from "@/components/ui/copy-share-link-button";
-import { DetailActionsMenu } from "@/components/ui/detail-actions-menu";
+import {
+	DetailActionsMenu,
+	type DetailAction,
+} from "@/components/ui/detail-actions-menu";
 import { useI18n } from "@/lib/i18n";
 import type { AuthSession } from "@/lib/session";
 
@@ -23,6 +26,7 @@ export function AudioDetailMore({
 	queueDisabled,
 	onOpenArtist,
 	compact = false,
+	additionalActions = [],
 }: {
 	session: AuthSession;
 	entityId: string;
@@ -34,6 +38,7 @@ export function AudioDetailMore({
 	queueDisabled?: boolean;
 	onOpenArtist?: () => void;
 	compact?: boolean;
+	additionalActions?: DetailAction[];
 }) {
 	const { t } = useI18n();
 	const anchor = useRef<HTMLButtonElement>(null);
@@ -60,6 +65,7 @@ export function AudioDetailMore({
 					compact ? t("detailItemMoreActions", { title: entityName }) : undefined
 				}
 				actions={[
+					...additionalActions,
 					download.action,
 					compact ? null : share,
 					{

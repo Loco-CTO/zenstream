@@ -28,6 +28,15 @@ export type BrowserDeviceMetadata = {
 	clientVersion: string;
 };
 
+type DesktopDeviceMetadata = {
+	deviceId: string;
+	deviceType: "desktop";
+	operatingSystem: string;
+	deviceName: "ZenStream Desktop";
+	clientName: "ZenStream Desktop";
+	clientVersion: string;
+};
+
 const DEVICE_ID_KEY = "zenstream.device-id";
 
 function browserName(userAgent: string) {
@@ -78,6 +87,50 @@ export function browserDeviceMetadata(): BrowserDeviceMetadata {
 		clientName: "ZenStream Web",
 		clientVersion: zenstreamVersion,
 	};
+}
+
+async function retainDesktopDeviceId(
+	resolveId?: (rendererId: string) => Promise<string>,
+) {
+	const rendererId = browserDeviceId();
+	if (!resolveId) return rendererId;
+	const id = await resolveId(rendererId);
+	if (id !== rendererId) {
+		try {
+			window.localStorage.setItem(DEVICE_ID_KEY, id);
+		} catch {
+			// The Desktop host persists the canonical identity.
+		}
+	}
+	return id;
+}
+
+export function desktopDeviceMetadata(): Promise<DesktopDeviceMetadata | null> | null {
+	const desktop =
+		typeof window === "undefined" ? undefined : window.zenstreamDesktop;
+	const build = desktop?.build;
+	if (!build?.desktopVersion || !build.platform) return null;
+	const platforms: Readonly<Record<string, string>> = {
+		win32: "Windows",
+		darwin: "macOS",
+		linux: "Linux",
+	};
+	const operatingSystem = platforms[build.platform] ?? "Unknown OS";
+	return retainDesktopDeviceId(desktop?.resolveDeviceId).then(
+		(deviceId) => ({
+			deviceId,
+			deviceType: "desktop",
+			operatingSystem,
+			deviceName: "ZenStream Desktop",
+			clientName: "ZenStream Desktop",
+			clientVersion: build.desktopVersion,
+		}),
+		() => null,
+	);
+}
+
+export function clientDeviceMetadata() {
+	return desktopDeviceMetadata() ?? browserDeviceMetadata();
 }
 
 type VideoElementLike = Pick<HTMLVideoElement, "canPlayType">;

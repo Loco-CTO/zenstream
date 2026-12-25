@@ -1,7 +1,8 @@
 import { getAuthSession, type AuthSession } from "@/lib/session";
 import {
-	browserDeviceMetadata,
 	browserDeviceProfile,
+	clientDeviceMetadata,
+	desktopDeviceMetadata,
 } from "@/lib/browser-device-profile";
 import {
 	AUTH_FLOW_HEADER,
@@ -943,7 +944,7 @@ export async function authenticateByName(
 			body: JSON.stringify({
 				username: username.trim(),
 				password,
-				device: browserDeviceMetadata(),
+				device: (await clientDeviceMetadata()) ?? undefined,
 				authFlow: AUTH_FLOW_VERSION,
 			}),
 			credentials: "include",
@@ -1069,6 +1070,22 @@ export async function validateBrowserSession(
 	} else {
 		await primeArtworkTicket(validated);
 	}
+	// Older servers lack the endpoint. Session restoration succeeds independently.
+	void desktopDeviceMetadata()
+		?.then((device) => {
+			if (!device) return;
+			return authenticatedFetch(
+				session,
+				"/api/auth/device",
+				{
+					method: "PUT",
+					body: JSON.stringify(device),
+					signal: AbortSignal.timeout(5000),
+				},
+				{ notifyOnUnauthorized: false },
+			);
+		})
+		.catch(() => undefined);
 	return validated;
 }
 
@@ -1871,7 +1888,7 @@ export async function getPlaybackInfo(
 			viewerTracking: options.audioStreamingProfile ? undefined : "hls-v1",
 			viewerControl: options.viewerControl,
 			engine: "web",
-			device: browserDeviceMetadata(),
+			device: (await clientDeviceMetadata()) ?? undefined,
 			sourceId: options.sourceId,
 			forceTranscoding: options.forceTranscoding === true,
 			requestedMode: options.requestedMode,

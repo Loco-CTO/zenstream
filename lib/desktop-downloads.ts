@@ -138,11 +138,13 @@ export interface DesktopDownloads {
 	};
 	build?: {
 		desktopVersion: string;
+		platform?: string;
 		desktopSha?: string;
 		webVersion?: string;
 		webSha?: string;
 		channel?: "stable" | "preview";
 	};
+	resolveDeviceId?(rendererId: string): Promise<string>;
 	appScaling?: DesktopAppScaling;
 	preferences?(patch?: Partial<DesktopPreferences>): Promise<DesktopPreferences>;
 	storage?(patch: Partial<StoragePreferences>): Promise<void>;

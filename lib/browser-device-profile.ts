@@ -28,6 +28,15 @@ export type BrowserDeviceMetadata = {
 	clientVersion: string;
 };
 
+type DesktopDeviceMetadata = {
+	deviceId: string;
+	deviceType: "desktop";
+	operatingSystem: string;
+	deviceName: "ZenStream Desktop";
+	clientName: "ZenStream Desktop";
+	clientVersion: string;
+};
+
 const DEVICE_ID_KEY = "zenstream.device-id";
 
 function browserName(userAgent: string) {
@@ -78,6 +87,29 @@ export function browserDeviceMetadata(): BrowserDeviceMetadata {
 		clientName: "ZenStream Web",
 		clientVersion: zenstreamVersion,
 	};
+}
+
+export function desktopDeviceMetadata(): DesktopDeviceMetadata | null {
+	const build =
+		typeof window === "undefined" ? undefined : window.zenstreamDesktop?.build;
+	if (!build?.desktopVersion || !build.platform) return null;
+	const platforms: Readonly<Record<string, string>> = {
+		win32: "Windows",
+		darwin: "macOS",
+		linux: "Linux",
+	};
+	return {
+		deviceId: browserDeviceId(),
+		deviceType: "desktop",
+		operatingSystem: platforms[build.platform] ?? "Unknown OS",
+		deviceName: "ZenStream Desktop",
+		clientName: "ZenStream Desktop",
+		clientVersion: build.desktopVersion,
+	};
+}
+
+export function clientDeviceMetadata() {
+	return desktopDeviceMetadata() ?? browserDeviceMetadata();
 }
 
 type VideoElementLike = Pick<HTMLVideoElement, "canPlayType">;

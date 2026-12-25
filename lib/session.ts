@@ -6,6 +6,7 @@ export interface AuthSession {
 	userId: string;
 	username: string;
 	avatarVersion?: string | null;
+	canAdminister?: boolean;
 	refreshToken?: string | null;
 	accessExpiresAt?: string | null;
 	refreshExpiresAt?: string | null;

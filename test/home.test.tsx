@@ -79,6 +79,29 @@ describe("home screen", () => {
 		expect(fetchHomeData).not.toHaveBeenCalled();
 	});
 
+	it("restores an administrator session without a Web identity hint", async () => {
+		const verified = {
+			token: "",
+			userId: "owner",
+			username: "Owner",
+			canAdminister: true,
+		};
+		vi.spyOn(session, "getAuthSession").mockReturnValue(null);
+		const validate = vi
+			.spyOn(jellyfin, "validateBrowserSession")
+			.mockResolvedValue(verified);
+		const fetchHomeData = vi.spyOn(jellyfin, "fetchHomeData");
+
+		render(
+			<ProgressProvider>
+				<Page />
+			</ProgressProvider>,
+		);
+
+		await waitFor(() => expect(fetchHomeData).toHaveBeenCalled());
+		expect(validate).toHaveBeenCalledWith(null);
+	});
+
 	it("shows a retryable bootstrap error without mounting authenticated services", async () => {
 		vi.spyOn(session, "getAuthSession").mockReturnValue({
 			token: "",

@@ -249,6 +249,7 @@ export const TRANSLATION_KEYS = [
 	"unfollow",
 	"profile",
 	"settings",
+	"adminDashboard",
 	"language",
 	"english",
 	"japanese",

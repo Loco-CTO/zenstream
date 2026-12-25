@@ -155,6 +155,26 @@ describe("browser authentication transport", () => {
 		});
 	});
 
+	it("restores the admin browser identity without a readable identity cookie", async () => {
+		const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			Response.json({
+				user: { id: "admin-user", username: "Owner" },
+				canAdminister: true,
+			}),
+		);
+
+		await expect(validateBrowserSession(null)).resolves.toEqual({
+			token: "",
+			userId: "admin-user",
+			username: "Owner",
+			canAdminister: true,
+		});
+		expect(request).toHaveBeenCalledWith(
+			expect.stringContaining("/api/auth/bootstrap"),
+			expect.objectContaining({ credentials: "include" }),
+		);
+	});
+
 	it("single-flights browser refresh and retries concurrent 401s once", async () => {
 		let protectedRequests = 0;
 		let refreshRequests = 0;

@@ -9,6 +9,7 @@ import {
 	Search,
 	Server,
 	Settings,
+	ShieldCheck,
 	Sparkles,
 	WifiOff,
 	X,
@@ -364,6 +365,16 @@ export function Navbar({
 											<Settings className="h-3.5 w-3.5 icon-muted" />
 											{t("settings")}
 										</Link>
+									)}
+									{!localMode && !desktop && session?.canAdminister === true && (
+										<a
+											href="/admin/"
+											onClick={() => setProfileOpen(false)}
+											className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-xs text-white/70 transition hover:bg-white/[0.06] hover:text-white"
+										>
+											<ShieldCheck className="size-3.5 icon-muted" aria-hidden="true" />
+											{t("adminDashboard")}
+										</a>
 									)}
 									{lumiAvailable && (
 										<Link

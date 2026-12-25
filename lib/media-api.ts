@@ -990,17 +990,18 @@ export async function registerWithInvite(
 }
 
 export async function validateBrowserSession(
-	session: AuthSession,
+	session: AuthSession | null,
 ): Promise<AuthSession | null> {
+	const requestSession = session ?? { token: "", userId: "", username: "" };
 	let response = await authenticatedFetch(
-		session,
+		requestSession,
 		"/api/auth/bootstrap",
 		{ cache: "no-store" },
 		{ notifyOnUnauthorized: false },
 	);
 	if (response.status === 404) {
 		response = await authenticatedFetch(
-			session,
+			requestSession,
 			"/api/auth/me",
 			{ cache: "no-store" },
 			{ notifyOnUnauthorized: false },
@@ -1017,6 +1018,7 @@ export async function validateBrowserSession(
 		resourceTicketExpiresIn?: unknown;
 		artworkTicket?: unknown;
 		artworkTicketExpiresIn?: unknown;
+		canAdminister?: unknown;
 	};
 	if (typeof payload.user?.id !== "string")
 		throw new Error("Server did not return a complete session response.");
@@ -1048,6 +1050,8 @@ export async function validateBrowserSession(
 				? payload.user.username
 				: "ZenStream",
 	};
+	if (typeof payload.canAdminister === "boolean")
+		validated.canAdminister = payload.canAdminister;
 	if ("avatarVersion" in payload.user) {
 		validated.avatarVersion =
 			typeof payload.user.avatarVersion === "string"

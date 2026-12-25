@@ -88,6 +88,7 @@ export interface DownloadSnapshot {
 	reconnectIssue?: "unavailable" | "authentication" | "identity" | null;
 	connected: boolean;
 	authenticated: boolean;
+	authenticationPending?: number;
 	quality: DownloadQuality;
 	entries: DownloadEntry[];
 	followedSeries: Array<{ id: string; title: string }>;
@@ -126,6 +127,15 @@ export interface DesktopUpdatePreferences {
 }
 
 export interface DesktopDownloads {
+	diagnostics?: {
+		state(verbose?: boolean): Promise<DesktopDiagnosticsState>;
+		open(): Promise<void>;
+		export(): Promise<boolean>;
+		report(
+			event: DesktopPlaybackDiagnostic,
+			reason?: "media-ended" | "player-closed" | "media-error",
+		): void;
+	};
 	updatePreferences?: {
 		check?(): Promise<DesktopUpdatePreferences>;
 		download?(): Promise<DesktopUpdatePreferences>;
@@ -166,9 +176,25 @@ export interface DesktopDownloads {
 	): Promise<void>;
 	settings(quality: DownloadQuality): Promise<void>;
 	offline(enabled: boolean): Promise<void>;
+	expireAuthentication?(accountId: string): Promise<void>;
+	onInventoryError?(callback: () => void): () => void;
 	lock(): Promise<void>;
 	onChange(callback: (snapshot: DownloadSnapshot) => void): () => void;
 }
+
+export type DesktopDiagnosticsState = {
+	desktopVersion: string | null;
+	webVersion: string | null;
+	verbose: boolean;
+};
+
+export type DesktopPlaybackDiagnostic =
+	| "local.video-started"
+	| "local.video-stopped"
+	| "local.video-interrupted"
+	| "local.music-started"
+	| "local.music-stopped"
+	| "local.music-interrupted";
 
 declare global {
 	interface Window {

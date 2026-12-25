@@ -136,6 +136,17 @@ function DownloadedVideo({
 	const [source] = useState(entry);
 	const [session] = useState(localSession);
 	const [item] = useState(() => localItem(source));
+	const diagnostics = api?.diagnostics;
+	const playing = useRef(false);
+	const logStop = useCallback(
+		(reason: "media-ended" | "player-closed") => {
+			if (!playing.current) return;
+			playing.current = false;
+			diagnostics?.report("local.video-stopped", reason);
+		},
+		[diagnostics],
+	);
+	useEffect(() => () => logStop("player-closed"), [logStop]);
 	const localPlayback = useMemo(
 		() => ({
 			url: source.url ?? "",
@@ -169,22 +180,36 @@ function DownloadedVideo({
 		if (!minimized) router.replace(back);
 	};
 	return (
-		<SubtitlePreferencesProvider>
-			<PlaybackBehaviorPreferencesProvider userId={session.userId}>
-				<VideoPlayer
-					item={item}
-					session={session}
-					initialStreams={streams}
-					localPlayback={localPlayback}
-					watchHistoryEnabled={false}
-					minimized={minimized}
-					onDesktopPipChange={onDesktopPipChange}
-					onExpand={() => router.push(playPath)}
-					onBack={pictureInPicture ? close : undefined}
-					onClose={close}
-				/>
-			</PlaybackBehaviorPreferencesProvider>
-		</SubtitlePreferencesProvider>
+		<div
+			className="contents"
+			onPlayingCapture={(event) => {
+				if (!(event.target instanceof HTMLVideoElement) || playing.current) return;
+				playing.current = true;
+				diagnostics?.report("local.video-started");
+			}}
+			onEndedCapture={() => logStop("media-ended")}
+			onErrorCapture={(event) => {
+				if (event.target instanceof HTMLVideoElement)
+					diagnostics?.report("local.video-interrupted", "media-error");
+			}}
+		>
+			<SubtitlePreferencesProvider>
+				<PlaybackBehaviorPreferencesProvider userId={session.userId}>
+					<VideoPlayer
+						item={item}
+						session={session}
+						initialStreams={streams}
+						localPlayback={localPlayback}
+						watchHistoryEnabled={false}
+						minimized={minimized}
+						onDesktopPipChange={onDesktopPipChange}
+						onExpand={() => router.push(playPath)}
+						onBack={pictureInPicture ? close : undefined}
+						onClose={close}
+					/>
+				</PlaybackBehaviorPreferencesProvider>
+			</SubtitlePreferencesProvider>
+		</div>
 	);
 }
 
@@ -253,8 +278,26 @@ function StartDownloadedAudio({
 	tracks: MediaItem[];
 	selectedId: string;
 }) {
-	const { playAlbum } = useAudioPlayer();
+	const { playAlbum, isPlaying, error } = useAudioPlayer();
+	const diagnostics = useDesktopDownloads()?.api.diagnostics;
 	const started = useRef(false);
+	const played = useRef(false);
+	useEffect(() => {
+		if (isPlaying && !played.current) {
+			played.current = true;
+			diagnostics?.report("local.music-started");
+		}
+	}, [diagnostics, isPlaying]);
+	useEffect(() => {
+		if (error) diagnostics?.report("local.music-interrupted", "media-error");
+	}, [diagnostics, error]);
+	useEffect(
+		() => () => {
+			if (played.current)
+				diagnostics?.report("local.music-stopped", "player-closed");
+		},
+		[diagnostics],
+	);
 	useEffect(() => {
 		const selected = tracks.find((track) => track.Id === selectedId);
 		if (started.current || !selected) return;

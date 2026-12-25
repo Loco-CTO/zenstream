@@ -162,6 +162,7 @@ import { VideoCardPlaybackProvider } from "@/components/player/video-card-playba
 import { AudioPlayerBar } from "@/components/audio/audio-player-bar";
 import { NativeAppBanner } from "@/components/native-app-banner";
 import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+import { authenticatedFetch } from "@/lib/authenticated-request";
 
 type AppStatus =
 	"checking" | "login" | "loading" | "ready" | "error" | "bootstrap-error";
@@ -1030,6 +1031,24 @@ export function AppShell() {
 		clearLocalSession();
 	}, [clearLocalSession]);
 
+	const downloadAuthPending = desktop?.snapshot?.authenticationPending;
+	const downloadAccount = desktop?.snapshot?.accountId;
+	useEffect(() => {
+		const activeSession = sessionRef.current;
+		if (
+			!downloadAuthPending ||
+			!activeSession ||
+			activeSession.userId !== downloadAccount
+		)
+			return;
+		const controller = new AbortController();
+		void authenticatedFetch(activeSession, "/api/auth/me", {
+			cache: "no-store",
+			signal: controller.signal,
+		}).catch(() => undefined);
+		return () => controller.abort();
+	}, [downloadAuthPending, downloadAccount]);
+
 	useEffect(() => {
 		const handleAuthExpired = (event: Event) => {
 			const expiredSession = (event as CustomEvent<{ session?: AuthSession }>)
@@ -1037,7 +1056,11 @@ export function AppShell() {
 			if (expiredSession && sessionRef.current !== expiredSession) return;
 			if (authExpiryHandled.current === expiredSession) return;
 			authExpiryHandled.current = expiredSession ?? sessionRef.current;
-			clearLocalSession(expiredSession);
+			const active = clearLocalSession(expiredSession);
+			if (active)
+				void window.zenstreamDesktop
+					?.expireAuthentication?.(active.userId)
+					.catch(() => undefined);
 		};
 		window.addEventListener("zenstream:auth-expired", handleAuthExpired);
 		return () =>

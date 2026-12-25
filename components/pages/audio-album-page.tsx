@@ -1,9 +1,10 @@
 "use client";
 
+import { AudioTrackTableHeader } from "@/components/audio/audio-track-table-header";
 import { ErrorContent } from "@/components/status/error-content";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, Clock, Heart, Play } from "lucide-react";
+import { ChevronLeft, Heart, Play } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
 import { SquareAudioCard } from "@/components/home/media-card";
@@ -345,16 +346,7 @@ export function AudioAlbumPage({
 			)}
 
 			<section className="mt-2 px-6 md:px-10">
-				<div className="mb-1 grid items-center px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-white/22 [grid-template-columns:28px_minmax(0,1fr)_48px_64px] sm:[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px]">
-					<span className="text-center">#</span>
-					<span>{t("track")}</span>
-					<span className="hidden sm:inline">{t("artist")}</span>
-					<span className="hidden text-right sm:inline">{t("playCount")}</span>
-					<span className="flex justify-end" aria-label={t("duration")}>
-						<Clock className="h-3.5 w-3.5" />
-					</span>
-					<span aria-hidden="true" />
-				</div>
+				<AudioTrackTableHeader />
 				{tracks.length === 0 ? (
 					<AudioState title={t("audioEmpty")} compact />
 				) : (
@@ -484,6 +476,7 @@ function TrackRow({
 			aria-current={current ? "true" : undefined}
 			onClick={activate}
 			onKeyDown={(event) => {
+				if (event.target !== event.currentTarget) return;
 				if (
 					event.target === event.currentTarget &&
 					(event.key === "Enter" || event.key === " ")
@@ -492,7 +485,7 @@ function TrackRow({
 					activate();
 				}
 			}}
-			className={`group/track grid cursor-pointer items-center rounded-md px-2 py-2.5 transition-colors [grid-template-columns:28px_minmax(0,1fr)_48px_64px] sm:[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px] ${located || current ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
+			className={`group/track audio-track-grid cursor-pointer items-center rounded-md px-2 py-2.5 transition-colors ${located || current ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
 		>
 			<div role="cell" className="flex items-center justify-center">
 				{playing ? (
@@ -511,7 +504,7 @@ function TrackRow({
 					</>
 				)}
 			</div>
-			<div role="cell" className="min-w-0 pr-4">
+			<div role="cell" className="min-w-0">
 				<button
 					type="button"
 					onClick={(event) => {
@@ -519,14 +512,14 @@ function TrackRow({
 						onPlay();
 					}}
 					aria-label={`${playLabel} ${track.Name}`}
-					className={`min-w-0 truncate text-left text-sm font-medium focus:outline-none focus-visible:underline ${current ? "text-white" : "text-white/85"}`}
+					className={`block max-w-full truncate text-left text-sm font-medium focus:outline-none focus-visible:underline ${current ? "text-white" : "text-white/85"}`}
 				>
 					{track.Name}
 				</button>
 			</div>
 			<div
 				role="cell"
-				className="hidden min-w-0 truncate px-2 text-sm text-white/45 sm:block"
+				className="hidden min-w-0 truncate text-sm text-white/45 sm:block"
 				title={artistLabel || undefined}
 			>
 				{artistCredits.length > 0
@@ -551,16 +544,19 @@ function TrackRow({
 			</div>
 			<div
 				role="cell"
-				className="hidden px-2 text-right text-xs tabular-nums text-white/28 sm:block"
+				className="hidden text-right text-xs tabular-nums text-white/28 sm:block"
 			>
 				{track.UserData?.PlayCount ?? 0}
 			</div>
-			<div role="cell" className="text-right text-xs tabular-nums text-white/28">
+			<div
+				role="cell"
+				className="pr-1 text-right text-xs tabular-nums text-white/28"
+			>
 				{formatDuration(durationSeconds(track))}
 			</div>
 			<div
 				role="cell"
-				className="flex items-center justify-end gap-1"
+				className="audio-track-actions"
 				onClick={(event) => event.stopPropagation()}
 			>
 				<button
@@ -571,7 +567,7 @@ function TrackRow({
 						event.stopPropagation();
 						onToggleFavorite();
 					}}
-					className={`group rounded p-1 transition group-hover/track:opacity-100 focus:opacity-100 ${liked ? "text-white opacity-100" : "text-white/55 hover:text-white"}`}
+					className={`group inline-flex size-8 shrink-0 items-center justify-center rounded-md transition hover:bg-white/8 focus-visible:ring-2 focus-visible:ring-violet-300/60 ${liked ? "text-white opacity-100" : "text-white/55 hover:text-white"}`}
 				>
 					<Heart
 						className={`h-3.5 w-3.5 ${liked ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}

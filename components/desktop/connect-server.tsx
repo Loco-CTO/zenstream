@@ -16,7 +16,7 @@ import { useI18n } from "@/lib/i18n";
 type Profile = { address: string; name: string };
 
 const inputClass =
-	"mt-2 h-11 w-full rounded-md border border-white/10 bg-white/[0.06] px-3 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-violet-400/70 read-only:text-white/60";
+	"mt-1.5 h-11 w-full rounded-md border border-white/10 bg-white/[0.06] px-3 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-violet-400/70 read-only:text-white/60";
 const subscribeBridge = () => () => {};
 const browserHasSetup = () => Boolean(window.zenstreamDesktop?.connectServer);
 const serverHasSetup = () => true;
@@ -115,20 +115,20 @@ export function ConnectServer() {
 	}
 
 	return (
-		<AuthCard onSubmit={connect}>
-			<h1 className="text-3xl font-black tracking-normal text-white">
-				{t(showList ? "serverChoose" : "serverConnectTitle")}
-			</h1>
+		<AuthCard
+			onSubmit={connect}
+			title={t(showList ? "serverChoose" : "serverConnectTitle")}
+		>
 			{showList ? (
 				<>
-					<ul className="mt-5 max-h-[45vh] divide-y divide-white/10 overflow-auto">
+					<ul className="mt-5 max-h-[min(45vh,16rem)] divide-y divide-white/10 overflow-auto">
 						{profiles.map((profile) => (
 							<li key={profile.address} className="flex items-center gap-1">
 								<button
 									type="button"
 									disabled={pending}
 									onClick={() => void open(profile.address)}
-									className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 text-left hover:bg-white/10"
+									className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-md px-2.5 py-2 text-start hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-violet-400"
 								>
 									<Server size={18} className="shrink-0 text-white/60" />
 									<span className="min-w-0">
@@ -148,7 +148,7 @@ export function ConnectServer() {
 									disabled={pending}
 									aria-label={t("serverEdit") + " " + profile.name}
 									onClick={() => edit(profile)}
-									className="rounded-full p-2 text-white/60 hover:bg-white/10 hover:text-white"
+									className="flex size-9 shrink-0 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-violet-400"
 								>
 									<Pencil size={15} />
 								</button>
@@ -174,7 +174,7 @@ export function ConnectServer() {
 				<>
 					<label
 						htmlFor="zenstream-server-address"
-						className="mt-6 block text-sm text-white/70"
+						className="mt-5 block text-sm font-medium text-white/70"
 					>
 						{t("serverAddressLabel")}
 					</label>
@@ -200,7 +200,7 @@ export function ConnectServer() {
 						<>
 							<label
 								htmlFor="server-name"
-								className="mt-4 block text-sm text-white/70"
+								className="mt-4 block text-sm font-medium text-white/70"
 							>
 								{t("serverNameLabel")}
 							</label>
@@ -218,7 +218,7 @@ export function ConnectServer() {
 						type="submit"
 						aria-busy={pending}
 						disabled={!api || pending}
-						className="mt-6 w-full"
+						className="mt-5 w-full"
 					>
 						{t(pending ? "serverPending" : "serverOpen")}
 					</PrimaryActionButton>
@@ -247,7 +247,7 @@ export function ConnectServer() {
 				<button
 					type="button"
 					disabled={pending}
-					className="mt-3 min-h-10 w-full text-sm text-white/65 hover:text-white"
+					className="mt-2 min-h-10 w-full text-sm text-white/65 hover:text-white"
 					onClick={() => edit(null)}
 				>
 					{t("cancel")}
@@ -256,7 +256,7 @@ export function ConnectServer() {
 				configured && (
 					<Link
 						href={downloadsAvailable ? "/downloads" : "/"}
-						className="mt-3 flex min-h-10 items-center justify-center rounded-md text-sm text-white/65 hover:text-white"
+						className="mt-2 flex min-h-10 items-center justify-center rounded-md text-sm text-white/65 hover:text-white"
 					>
 						{t("back")}
 					</Link>

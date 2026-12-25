@@ -35,6 +35,7 @@ Reuse an existing component when it fits. Extend the shared component when a reu
 - Start with the page title and task context, then the main content and dominant action. Give supporting actions less visual weight and keep them near what they affect.
 - Match the nearest screen's content width, edge padding, spacing rhythm, card geometry, and alignment. Reuse its list or grid pattern instead of wrapping every item in a new card.
 - In the desktop app, the inset browsing pane owns scrolling. Align fixed media controls and overlays with that pane beneath the title bar. Window and player fullscreen use the full viewport.
+- Desktop server setup and sign-in share the same card header, with the logo beside the heading and full-width form controls. Keep the entire form reachable at larger display scales.
 - Show information needed to decide or act now. Put long descriptions, infrequent settings, and diagnostic detail behind clearly labeled disclosure. Keep critical status and consequences visible.
 - Use one label for one concept across pages. Prefer specific actions such as "Save changes" or "Remove from playlist" over vague labels such as "Apply" when the outcome would be unclear.
 - Avoid repeated headings, decorative badges, duplicate summaries, and explanatory paragraphs that merely restate the controls. Minimal presentation must still explain an unavailable action or a failed operation.

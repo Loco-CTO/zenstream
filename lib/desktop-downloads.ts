@@ -138,6 +138,7 @@ export interface DesktopDownloads {
 	};
 	build?: {
 		desktopVersion: string;
+		platform?: string;
 		desktopSha?: string;
 		webVersion?: string;
 		webSha?: string;

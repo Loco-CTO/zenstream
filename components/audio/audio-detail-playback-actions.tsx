@@ -11,6 +11,7 @@ export function AudioDetailPlaybackActions({
 	disabled = false,
 	busy = false,
 	labelled = false,
+	collapseShuffle = false,
 	className = "",
 }: {
 	playLabel: string;
@@ -20,6 +21,7 @@ export function AudioDetailPlaybackActions({
 	disabled?: boolean;
 	busy?: boolean;
 	labelled?: boolean;
+	collapseShuffle?: boolean;
 	className?: string;
 }) {
 	const shuffle = (
@@ -29,7 +31,7 @@ export function AudioDetailPlaybackActions({
 			onClick={onShuffle}
 			aria-label={shuffleLabel}
 			title={shuffleLabel}
-			className="group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40"
+			className={`group h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40 ${collapseShuffle ? "hidden sm:inline-flex" : "inline-flex"}`}
 		>
 			<Shuffle className="h-5 w-5 icon-muted transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
 		</button>

@@ -550,7 +550,7 @@ button:disabled {
 
 .audio-track-grid {
 	display: grid;
-	grid-template-columns: 1.5rem minmax(0, 1fr) 3rem 4.5rem;
+	grid-template-columns: 1.5rem minmax(0, 1fr) 3rem 2rem;
 	column-gap: 0.5rem;
 }
 

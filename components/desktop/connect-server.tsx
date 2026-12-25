@@ -164,6 +164,11 @@ export function ConnectServer() {
 						<Plus size={17} />
 						{t("serverAdd")}
 					</PrimaryActionButton>
+					{pending && (
+						<p role="status" className="mt-3 text-center text-sm text-white/65">
+							{t("serverPending")}
+						</p>
+					)}
 				</>
 			) : (
 				<>

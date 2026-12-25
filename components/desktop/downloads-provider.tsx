@@ -21,6 +21,8 @@ import type {
 type DesktopContext = {
 	api: DesktopDownloads;
 	snapshot: DownloadSnapshot | null;
+	snapshotFailed: boolean;
+	retrySnapshot: () => void;
 	notify: (message: TranslationKey, error?: boolean) => void;
 };
 
@@ -41,6 +43,8 @@ export function DesktopDownloadsProvider({
 	const api = useSyncExternalStore(subscribeBridge, browserBridge, serverBridge);
 	const [dismissed, setDismissed] = useState(false);
 	const [snapshot, setSnapshot] = useState<DownloadSnapshot | null>(null);
+	const [snapshotFailed, setSnapshotFailed] = useState(false);
+	const [snapshotAttempt, setSnapshotAttempt] = useState(0);
 	const [notice, setNotice] = useState<{
 		message: TranslationKey;
 		error: boolean;
@@ -51,27 +55,34 @@ export function DesktopDownloadsProvider({
 		let received = false;
 		let mounted = true;
 		const unsubscribe = api.onChange((next) => {
+			if (!mounted) return;
 			received = true;
 			if (!next.unavailable || next.offline || !next.profile) setDismissed(false);
+			setSnapshotFailed(false);
 			setSnapshot(next);
+		});
+		const unsubscribeError = api.onInventoryError?.(() => {
+			if (!mounted) return;
+			received = true;
+			setSnapshotFailed(true);
 		});
 		void api
 			.snapshot()
 			.then((next) => {
-				if (mounted && !received) setSnapshot(next);
+				if (mounted && !received) {
+					setSnapshotFailed(false);
+					setSnapshot(next);
+				}
 			})
 			.catch(() => {
-				if (mounted && !received)
-					setNotice({
-						message: "downloadStartFailed",
-						error: true,
-					});
+				if (mounted && !received) setSnapshotFailed(true);
 			});
 		return () => {
 			mounted = false;
 			unsubscribe();
+			unsubscribeError?.();
 		};
-	}, [api]);
+	}, [api, snapshotAttempt]);
 
 	useEffect(() => {
 		if (!notice || notice.error) return;
@@ -106,6 +117,11 @@ export function DesktopDownloadsProvider({
 					? {
 							api,
 							snapshot,
+							snapshotFailed,
+							retrySnapshot: () => {
+								setSnapshotFailed(false);
+								setSnapshotAttempt((value) => value + 1);
+							},
 							notify: (message, error = false) => setNotice({ message, error }),
 						}
 					: null

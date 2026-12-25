@@ -20,6 +20,7 @@ import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import type {
 	DesktopAppScaling,
 	DesktopAppScaleSnapshot,
+	DesktopDiagnosticsState,
 	DesktopPreferences,
 	DesktopUpdatePreferences,
 } from "@/lib/desktop-downloads";
@@ -687,7 +688,12 @@ export function SettingsPage({
 						</SettingsSection>
 					)}
 
-					{section === "desktop" && <DesktopOptions />}
+					{section === "desktop" && (
+						<>
+							<DesktopOptions />
+							<DesktopDiagnostics />
+						</>
+					)}
 					{section === "versions" && (
 						<SettingsSection title={t("versions")}>
 							<SettingsRow
@@ -1022,6 +1028,114 @@ function DesktopOptions() {
 			{error && (
 				<p className="p-4 text-sm text-red-300" role="alert">
 					{t("desktopError")}
+				</p>
+			)}
+		</SettingsSection>
+	);
+}
+
+function DesktopDiagnostics() {
+	const { t } = useI18n();
+	const api = useDesktopDownloads()?.api.diagnostics;
+	const [settings, setSettings] = useState<DesktopDiagnosticsState>();
+	const [message, setMessage] = useState<"saved" | "failed">();
+	const [busy, setBusy] = useState(false);
+	const requestInFlight = useRef(false);
+	useEffect(() => {
+		if (!api) return;
+		let mounted = true;
+		void api.state().then(
+			(value) => {
+				if (mounted) setSettings(value);
+			},
+			() => {
+				if (mounted) setMessage("failed");
+			},
+		);
+		return () => {
+			mounted = false;
+		};
+	}, [api]);
+	if (!api) return null;
+
+	async function run(operation: () => Promise<void>) {
+		if (requestInFlight.current) return;
+		requestInFlight.current = true;
+		setBusy(true);
+		setMessage(undefined);
+		try {
+			await operation();
+		} catch {
+			setMessage("failed");
+		} finally {
+			requestInFlight.current = false;
+			setBusy(false);
+		}
+	}
+	const button =
+		"rounded-md border border-white/10 px-3 py-1.5 text-sm hover:bg-white/10 disabled:opacity-50";
+	return (
+		<SettingsSection title={t("desktopDiagnostics")}>
+			<SettingsRow
+				label={t("desktopDiagnosticsHostVersion")}
+				right={settings?.desktopVersion ?? t("versionUnavailable")}
+			/>
+			<SettingsRow
+				label={t("desktopDiagnosticsWebVersion")}
+				right={settings?.webVersion ?? t("versionUnavailable")}
+			/>
+			<SettingsRow
+				label={t("desktopDiagnosticsVerbose")}
+				sub={t("desktopDiagnosticsVerboseHint")}
+				right={
+					<Toggle
+						label={t("desktopDiagnosticsVerbose")}
+						checked={settings?.verbose ?? false}
+						disabled={busy || !settings}
+						onChange={(enabled) =>
+							void run(async () => setSettings(await api.state(enabled)))
+						}
+					/>
+				}
+			/>
+			<SettingsRow
+				label={t("desktopDiagnosticsLogs")}
+				border={false}
+				right={
+					<div className="flex flex-wrap gap-2">
+						<button
+							type="button"
+							className={button}
+							disabled={busy}
+							onClick={() => void run(api.open)}
+						>
+							{t("desktopDiagnosticsOpen")}
+						</button>
+						<button
+							type="button"
+							className={button}
+							disabled={busy}
+							onClick={() =>
+								void run(async () => {
+									if (await api.export()) setMessage("saved");
+								})
+							}
+						>
+							{t("desktopDiagnosticsExport")}
+						</button>
+					</div>
+				}
+			/>
+			{message && (
+				<p
+					role={message === "failed" ? "alert" : "status"}
+					className="px-4 pb-3 text-sm text-white/65"
+				>
+					{t(
+						message === "failed"
+							? "desktopDiagnosticsFailed"
+							: "desktopDiagnosticsExported",
+					)}
 				</p>
 			)}
 		</SettingsSection>
@@ -1882,8 +1996,18 @@ export function DownloadSettingsPage() {
 	const { t, locale } = useI18n();
 	const [stopping, setStopping] = useState<string | null>(null);
 	const snapshot = desktop?.snapshot;
-	if (!desktop || !snapshot)
-		return <div className="min-h-screen bg-background" />;
+	if (!desktop) return <div className="min-h-screen bg-background" />;
+	if (!snapshot)
+		return (
+			<SettingsFrame
+				title={t("downloads")}
+				goBack={() => router.replace("/downloads")}
+			>
+				<SettingsContent>
+					<DesktopDiagnostics />
+				</SettingsContent>
+			</SettingsFrame>
+		);
 	const { api, notify } = desktop;
 	const { storage, followedSeries = [] } = snapshot;
 	const total =
@@ -1919,6 +2043,9 @@ export function DownloadSettingsPage() {
 			}
 		>
 			<SettingsContent>
+				{(snapshot.offline || !snapshot.connected || !snapshot.profile) && (
+					<DesktopDiagnostics />
+				)}
 				<SettingsSection title={t("downloadSettings")}>
 					<SettingsRow
 						label={t("downloadDefaultQuality")}

@@ -47,7 +47,6 @@ import {
 	useDetailDownload,
 	type DownloadSelection,
 } from "@/components/desktop/detail-download";
-import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import { HorizontalScroller } from "@/components/ui/horizontal-scroller";
 import {
 	MEDIA_CARD_IMAGE_CLASS,
@@ -910,7 +909,6 @@ export function EpisodeCard({
 	session?: AuthSession;
 }) {
 	const [currentEpisode, setCurrentEpisode] = useState(episode);
-	const desktop = useDesktopDownloads();
 	const image = landscapeImage(episode);
 	const progress = progressPercent(episode);
 	const preview = useHoverPreview(episode.Id, episode.RunTimeTicks, session);
@@ -967,7 +965,7 @@ export function EpisodeCard({
 					{episode.Overview}
 				</p>
 			</Link>
-			{session && (!horizontal || desktop) && (
+			{session && !horizontal && (
 				<ItemActionButtons
 					item={currentEpisode}
 					downloadSelection={{

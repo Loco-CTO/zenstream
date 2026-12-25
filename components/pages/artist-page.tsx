@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bookmark, ChevronLeft, Heart } from "lucide-react";
+import { Bookmark, ChevronLeft, Heart, Shuffle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useAudioPlayer } from "@/components/audio/audio-player-provider";
@@ -250,6 +250,7 @@ export function ArtistPage({
 				<div className="mt-8 flex flex-wrap items-center gap-2">
 					<AudioDetailPlaybackActions
 						labelled
+						collapseShuffle
 						playLabel={t("play")}
 						shuffleLabel={t("shuffle")}
 						onPlay={() => void playAll()}
@@ -265,7 +266,7 @@ export function ArtistPage({
 							aria-pressed={following}
 							aria-label={t(following ? "unfollow" : "follow")}
 							title={t(following ? "unfollow" : "follow")}
-							className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-wait disabled:opacity-50 ${following ? "text-violet-200" : "text-white/35 hover:text-white/75"}`}
+							className={`group hidden h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-wait disabled:opacity-50 sm:inline-flex ${following ? "text-violet-200" : "text-white/35 hover:text-white/75"}`}
 						>
 							<Bookmark
 								className={`h-5 w-5 ${following ? "fill-current text-violet-200" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
@@ -277,7 +278,7 @@ export function ArtistPage({
 							aria-pressed={favorite}
 							aria-label={favorite ? t("removeFavorite") : t("addFavorite")}
 							title={favorite ? t("removeFavorite") : t("addFavorite")}
-							className={`group inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${favorite ? "text-white" : "text-white/35 hover:text-white/75"}`}
+							className={`group hidden h-10 w-10 shrink-0 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 sm:inline-flex ${favorite ? "text-white" : "text-white/35 hover:text-white/75"}`}
 						>
 							<Heart
 								className={`h-5 w-5 ${favorite ? "text-white" : "icon-muted group-hover:opacity-100 group-focus-visible:opacity-100"}`}
@@ -286,6 +287,31 @@ export function ArtistPage({
 						</button>
 						<AudioDetailMore
 							artistSource
+							additionalActions={[
+								{
+									id: "shuffle",
+									label: t("shuffle"),
+									icon: <Shuffle />,
+									onSelect: () => void shuffleAll(),
+									disabled: trackCount === 0 || playBusy,
+									narrowOnly: true,
+								},
+								{
+									id: "follow",
+									label: t(following ? "unfollow" : "follow"),
+									icon: <Bookmark fill={following ? "currentColor" : "none"} />,
+									onSelect: () => void toggleFollowing(),
+									disabled: followBusy,
+									narrowOnly: true,
+								},
+								{
+									id: "favorite",
+									label: t(favorite ? "removeFavorite" : "addFavorite"),
+									icon: <Heart fill={favorite ? "currentColor" : "none"} />,
+									onSelect: () => void toggleFavorite(),
+									narrowOnly: true,
+								},
+							]}
 							selection={{
 								label: "downloadArtistAction",
 								load: () =>

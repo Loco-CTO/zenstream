@@ -19,6 +19,7 @@ import {
 	LockKeyhole,
 	Play,
 	Share2,
+	Shuffle,
 	SquarePen,
 	Trash2,
 	X,
@@ -589,6 +590,7 @@ export function PlaylistDetailPage({
 			<div className="mt-7 flex flex-wrap items-center gap-2">
 				<AudioDetailPlaybackActions
 					labelled
+					collapseShuffle
 					playLabel={t("play")}
 					shuffleLabel={t("shuffle")}
 					onPlay={() => void playFullPlaylist()}
@@ -598,6 +600,14 @@ export function PlaylistDetailPage({
 				/>
 				<DetailActionsMenu
 					actions={[
+						{
+							id: "shuffle",
+							label: t("shuffle"),
+							icon: <Shuffle />,
+							onSelect: () => void playFullPlaylist(undefined, true),
+							disabled: playlist.itemCount === 0 || playLoading,
+							narrowOnly: true,
+						},
 						download.action,
 						playlist.isOwner && !playlist.isPrivate && playlist.shareToken
 							? {

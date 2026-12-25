@@ -547,3 +547,30 @@ button:disabled {
 		display: flex;
 	}
 }
+
+.audio-track-grid {
+	display: grid;
+	grid-template-columns: 1.5rem minmax(0, 1fr) 3rem 4.5rem;
+	column-gap: 0.5rem;
+}
+
+@media (width >= 40rem) {
+	.audio-track-grid {
+		grid-template-columns: 2rem minmax(0, 1.5fr) minmax(0, 1fr) 4.5rem 3rem 4.5rem;
+	}
+}
+
+.audio-track-actions {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.5rem;
+}
+
+.audio-track-actions > [role="img"] {
+	position: absolute;
+	inset-inline-end: 0;
+	inset-block-end: -0.25rem;
+	pointer-events: none;
+}

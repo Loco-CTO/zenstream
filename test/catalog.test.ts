@@ -726,18 +726,22 @@ describe("catalog client", () => {
 
 	it("uses the packaged Desktop identity for login and playback with the existing device key", async () => {
 		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(chromeOnWindows);
+		const resolveDeviceId = vi.fn().mockResolvedValue("existing-desktop-id");
 		vi.stubGlobal("zenstreamDesktop", {
 			build: { desktopVersion: "1.13.0-rc.4", platform: "win32" },
+			resolveDeviceId,
 		});
+		let rendererDeviceId = "existing-desktop-id";
 		const readStorage = Storage.prototype.getItem;
 		vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
 			this: Storage,
 			key,
 		) {
 			return key === "zenstream.device-id"
-				? "existing-desktop-id"
+				? rendererDeviceId
 				: readStorage.call(this, key);
 		});
+		const writeStorage = vi.spyOn(Storage.prototype, "setItem");
 		const fetchMock = vi
 			.spyOn(globalThis, "fetch")
 			.mockResolvedValueOnce(
@@ -752,8 +756,15 @@ describe("catalog client", () => {
 			);
 
 		await authenticateByName("alex", "password-123");
+		rendererDeviceId = "new-loopback-origin";
 		await getPlaybackInfo(session, "movie-1");
 
+		expect(resolveDeviceId).toHaveBeenNthCalledWith(1, "existing-desktop-id");
+		expect(resolveDeviceId).toHaveBeenNthCalledWith(2, "new-loopback-origin");
+		expect(writeStorage).toHaveBeenCalledWith(
+			"zenstream.device-id",
+			"existing-desktop-id",
+		);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		for (const [, init] of fetchMock.mock.calls) {
 			const { device } = JSON.parse(String(init?.body));

@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	PosterCard,
 	StackedPosterCard,
@@ -13,6 +13,15 @@ import { toMediaItem } from "@/lib/catalog";
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
+const desktop = vi.hoisted(() => ({
+	enabled: false,
+	api: { enqueue: vi.fn().mockResolvedValue(undefined) },
+	notify: vi.fn(),
+}));
+vi.mock("@/components/desktop/downloads-provider", () => ({
+	useDesktopDownloads: () => (desktop.enabled ? desktop : null),
+}));
+
 vi.mock("@/components/audio/audio-player-provider", () => ({
 	useAudioPlayer: () => ({ playAudioItem: vi.fn() }),
 }));
@@ -22,6 +31,20 @@ const item = {
 	Name: "Test title",
 	Type: "Movie",
 } as MediaItem;
+
+const episode = {
+	...item,
+	Type: "Episode",
+	IndexNumber: 1,
+	Overview: "Episode description",
+	UserData: { Played: true },
+} satisfies MediaItem;
+const session = { token: "token", userId: "user", username: "Alex" };
+
+beforeEach(() => {
+	desktop.enabled = false;
+	desktop.api.enqueue.mockClear();
+});
 
 describe("media card sizing", () => {
 	it("shows ordered co-release credits on album cards", () => {
@@ -291,6 +314,64 @@ describe("media card sizing", () => {
 		expect(
 			container.querySelector('[style="width: 25%;"]')?.parentElement,
 		).toHaveClass("h-0.5");
+	});
+
+	it.each([
+		{ platform: "Web", hasDesktopBridge: false },
+		{ platform: "Desktop", hasDesktopBridge: true },
+	])(
+		"keeps horizontal episode cards uncluttered on $platform",
+		({ hasDesktopBridge }) => {
+			desktop.enabled = hasDesktopBridge;
+			render(
+				<EpisodeCard
+					seriesId="series-1"
+					episode={episode}
+					horizontal
+					active={false}
+					session={session}
+				/>,
+			);
+
+			expect(
+				screen.queryByRole("button", { name: "Add to favorites" }),
+			).not.toBeInTheDocument();
+			expect(
+				screen.queryByRole("button", { name: "More actions for Test title" }),
+			).not.toBeInTheDocument();
+			expect(
+				screen.getByRole("button", { name: "Play Test title" }),
+			).toBeInTheDocument();
+			expect(screen.getByRole("link", { name: /1\. Test title/ })).toHaveAttribute(
+				"href",
+				"/show/series-1/episode/item-1",
+			);
+			expect(screen.getByText("Episode description")).toBeInTheDocument();
+			expect(screen.getByLabelText("All episodes watched")).toBeInTheDocument();
+		},
+	);
+
+	it("keeps the episode download in the Desktop season list menu", async () => {
+		desktop.enabled = true;
+		render(
+			<EpisodeCard
+				seriesId="series-1"
+				episode={episode}
+				horizontal={false}
+				active={false}
+				session={session}
+			/>,
+		);
+
+		fireEvent.click(
+			screen.getByRole("button", { name: "More actions for Test title" }),
+		);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: "Download episode" }),
+		);
+		await waitFor(() =>
+			expect(desktop.api.enqueue).toHaveBeenCalledExactlyOnceWith([episode]),
+		);
 	});
 
 	it("shows watch progress on vertical detail episode thumbnails", () => {

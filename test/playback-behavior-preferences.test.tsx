@@ -10,6 +10,7 @@ import {
 	useHoverPreview,
 } from "@/components/ui/hover-preview";
 import { getPlaybackInfo, playbackUrl } from "@/lib/media-api";
+import { CatalogResponseError } from "@/lib/catalog";
 
 vi.mock("@/lib/media-api", async () => {
 	const actual =
@@ -285,6 +286,29 @@ describe("hover preview autoplay", () => {
 		expect(options?.signal?.aborted).toBe(false);
 		fireEvent.pointerLeave(button);
 		expect(options?.signal?.aborted).toBe(true);
+	});
+
+	it("keeps the thumbnail after an incompatible preview without automatic retries", async () => {
+		vi
+			.mocked(getPlaybackInfo)
+			.mockRejectedValueOnce(new CatalogResponseError(409));
+		const view = render(
+			<PlaybackBehaviorPreferencesProvider userId="user-1">
+				<HoverPreviewHarness />
+			</PlaybackBehaviorPreferencesProvider>,
+		);
+		const video = view.container.querySelector("video")!;
+		vi.spyOn(video, "pause").mockImplementation(() => undefined);
+		vi.spyOn(video, "load").mockImplementation(() => undefined);
+		fireEvent.pointerEnter(view.getByRole("button", { name: "Hover" }));
+		await act(async () => {
+			vi.advanceTimersByTime(100);
+			await Promise.resolve();
+		});
+		act(() => vi.advanceTimersByTime(30_000));
+		expect(getPlaybackInfo).toHaveBeenCalledOnce();
+		expect(video).toHaveClass("opacity-0");
+		expect(video).not.toHaveAttribute("src");
 	});
 
 	it("ignores a rejected old request after a new preview starts", async () => {

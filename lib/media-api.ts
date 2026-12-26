@@ -2116,6 +2116,80 @@ export async function downloadBazarrSubtitle(
 	);
 }
 
+export type SubtitleWriteState =
+	"idle" | "processing" | "uncertain" | "unconfirmed" | "failed" | "busy";
+
+export class SubtitleUploadError extends Error {
+	constructor(
+		readonly status: number,
+		readonly code?: string,
+	) {
+		super(`Subtitle upload failed with ${status}.`);
+	}
+}
+
+export async function getSubtitleUploadPermissions(session: AuthSession) {
+	const result = await catalogRequest<{
+		user?: {
+			subtitlePermissions?: {
+				allowSubtitleUploads?: boolean;
+				allowSubtitleReplacement?: boolean;
+			};
+		};
+	}>(session, "/api/auth/me");
+	return {
+		allowUpload: result.user?.subtitlePermissions?.allowSubtitleUploads === true,
+		allowReplacement:
+			result.user?.subtitlePermissions?.allowSubtitleReplacement === true,
+	};
+}
+
+export async function getSubtitleUploadStatus(
+	session: AuthSession,
+	itemId: string,
+	sourceId: string,
+) {
+	const query = new URLSearchParams({ sourceId });
+	return catalogRequest<{ state: SubtitleWriteState; sourceId: string }>(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload/status?${query}`,
+	);
+}
+
+export async function uploadBazarrSubtitle(
+	session: AuthSession,
+	itemId: string,
+	sourceId: string,
+	file: File,
+	language: string,
+	forced: boolean,
+	hi: boolean,
+	replace: boolean,
+) {
+	const form = new FormData();
+	form.set("sourceId", sourceId);
+	form.set("language", language);
+	form.set("forced", String(forced));
+	form.set("hi", String(hi));
+	form.set("replace", String(replace));
+	form.set("file", file);
+	const response = await authenticatedFetch(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload`,
+		{ method: "POST", body: form },
+	);
+	if (!response.ok) {
+		const body = (await response.json().catch(() => null)) as {
+			detail?: { code?: string };
+		} | null;
+		throw new SubtitleUploadError(response.status, body?.detail?.code);
+	}
+	return response.json() as Promise<{
+		state: SubtitleWriteState;
+		sourceId: string;
+	}>;
+}
+
 function mediaSourceFromPayload(
 	source: Record<string, unknown> & { streams?: Array<Record<string, unknown>> },
 	itemId: string,

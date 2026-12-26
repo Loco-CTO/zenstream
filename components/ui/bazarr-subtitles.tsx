@@ -11,6 +11,7 @@ import {
 } from "@/lib/media-api";
 import type { AuthSession } from "@/lib/session";
 import { useI18n } from "@/lib/i18n";
+import { SubtitleUpload } from "@/components/ui/subtitle-upload";
 
 const BAZARR_MISSING_VALUE = "—";
 
@@ -54,13 +55,20 @@ export function BazarrSubtitles({
 			return;
 		}
 		let active = true;
+		let timer: number | undefined;
+		let attempts = 0;
 		onAvailabilityChange(false);
-		const frame = requestAnimationFrame(() => {
+		const checkStatus = () => {
+			attempts += 1;
 			void getBazarrStatus(session, itemId, sourceId)
 				.then((value) => {
 					if (!active) return;
 					setStatus(value);
 					onAvailabilityChange(isSubtitleDownloaderAvailable(value));
+					// The API reports "checking" only while its bounded background
+					// probe is active. Do not retry definitive unavailable states.
+					if (value.state === "checking" && attempts < 8)
+						timer = window.setTimeout(checkStatus, 3000);
 				})
 				.catch(() => {
 					if (!active) return;
@@ -68,9 +76,11 @@ export function BazarrSubtitles({
 					setError(t("bazarrSearchFailed"));
 					onAvailabilityChange(false);
 				});
-		});
+		};
+		const frame = requestAnimationFrame(checkStatus);
 		return () => {
 			cancelAnimationFrame(frame);
+			if (timer !== undefined) window.clearTimeout(timer);
 			active = false;
 		};
 	}, [itemId, onAvailabilityChange, session, sourceId, t]);
@@ -187,6 +197,11 @@ export function BazarrSubtitles({
 							<p className="text-xs leading-5 text-red-100/80">{error}</p>
 						</div>
 					)}
+					<SubtitleUpload
+						session={session}
+						itemId={itemId}
+						sourceId={selectedSourceId}
+					/>
 					{search && (
 						<div className="mt-4 max-h-[min(42vh,24rem)] overflow-y-auto rounded-xl border border-white/10 bg-white/[.025]">
 							{search.matches.length === 0 ? (

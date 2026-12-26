@@ -435,6 +435,22 @@ bazarrDownload: Download
 bazarrDownloadQueued: Download queued; the library will refresh shortly
 bazarrSearchFailed: Could not search for subtitles
 bazarrDownloadFailed: Could not download that subtitle
+subtitleUploadTitle: Upload subtitles
+subtitleUploadFile: Subtitle file
+subtitleUploadLanguage: Language code (for example, en)
+subtitleUploadForced: Forced subtitles
+subtitleUploadHi: Hearing-impaired subtitles
+subtitleUploadAction: Upload
+subtitleUploadInputError: Choose a subtitle file and enter a two-letter language code.
+subtitleUploadDenied: You do not have permission for this subtitle action.
+subtitleUploadFailed: Could not start the subtitle upload. Check the file and try again.
+subtitleUploadStatusFailed: Could not check the upload status. Try again.
+subtitleUploadConfirm: A subtitle already exists for this file. Replace it?
+subtitleUploadReplace: Replace subtitle
+subtitleUploadProcessing: Upload accepted and processing. This may take a moment.
+subtitleUploadUnconfirmed: Processing ended. Refresh the available tracks to check the subtitle.
+subtitleUploadUncertain: The subtitle operation could not be confirmed. Check its status before trying again.
+subtitleUploadCheck: Check status
 muteTrailer: Mute trailer
 unmuteTrailer: Unmute trailer
 sortBy: Sort by

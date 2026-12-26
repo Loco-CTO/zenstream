@@ -36,6 +36,15 @@ vi.mock("@/lib/media-api", () => ({
 import { SubtitleUploadError } from "@/lib/media-api";
 
 const session = { token: "", userId: "viewer", username: "Viewer" };
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	let reject!: (reason: unknown) => void;
+	const promise = new Promise<T>((yes, no) => {
+		resolve = yes;
+		reject = no;
+	});
+	return { promise, resolve, reject };
+}
 function renderUpload() {
 	return render(
 		<SubtitleUpload session={session} itemId="item" sourceId="source" />,
@@ -45,6 +54,9 @@ function renderUpload() {
 describe("subtitle upload", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		calls.permissions.mockReset();
+		calls.status.mockReset();
+		calls.upload.mockReset();
 		calls.permissions.mockResolvedValue({
 			allowUpload: true,
 			allowReplacement: true,
@@ -103,6 +115,137 @@ describe("subtitle upload", () => {
 		calls.status.mockResolvedValue({ state: "unconfirmed" });
 		renderUpload();
 		expect(await screen.findByText("subtitleUploadUnconfirmed")).toBeTruthy();
+	});
+
+	it("blocks submission until the initial status has resolved", async () => {
+		const initial = deferred<{ state: string }>();
+		calls.status.mockReturnValueOnce(initial.promise);
+		calls.upload.mockResolvedValueOnce({ state: "processing" });
+		renderUpload();
+		const input = await screen.findByLabelText("subtitleUploadFile");
+		expect(input).toHaveProperty("disabled", true);
+		expect(
+			screen.getByRole("button", { name: "subtitleUploadAction" }),
+		).toHaveProperty("disabled", true);
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		expect(calls.upload).not.toHaveBeenCalled();
+		await act(async () => initial.resolve({ state: "idle" }));
+		fireEvent.change(input, {
+			target: { files: [new File(["subtitle"], "file.srt")] },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		expect(await screen.findByText("subtitleUploadProcessing")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "subtitleUploadAction" }),
+		).toHaveProperty("disabled", true);
+	});
+
+	it("lets a user retry a stalled status and ignores the late original response", async () => {
+		const initial = deferred<{ state: string }>();
+		calls.status
+			.mockReturnValueOnce(initial.promise)
+			.mockResolvedValueOnce({ state: "idle" });
+		calls.upload.mockResolvedValueOnce({ state: "processing" });
+		renderUpload();
+		const input = await screen.findByLabelText("subtitleUploadFile");
+		expect(input).toHaveProperty("disabled", true);
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadCheck" }));
+		await waitFor(() => expect(input).toHaveProperty("disabled", false));
+		fireEvent.change(input, {
+			target: { files: [new File(["subtitle"], "file.srt")] },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		expect(await screen.findByText("subtitleUploadProcessing")).toBeTruthy();
+		await act(async () => initial.resolve({ state: "idle" }));
+		expect(screen.getByText("subtitleUploadProcessing")).toBeTruthy();
+	});
+
+	it("does not apply a late upload response to a different source", async () => {
+		const result = deferred<{ state: string }>();
+		calls.upload.mockReturnValueOnce(result.promise);
+		const view = renderUpload();
+		fireEvent.change(await screen.findByLabelText("subtitleUploadFile"), {
+			target: { files: [new File(["subtitle"], "file.srt")] },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		view.rerender(
+			<SubtitleUpload session={session} itemId="other" sourceId="other-source" />,
+		);
+		await waitFor(() =>
+			expect(calls.status).toHaveBeenLastCalledWith(
+				session,
+				"other",
+				"other-source",
+			),
+		);
+		await act(async () => result.resolve({ state: "processing" }));
+		expect(screen.queryByText("subtitleUploadProcessing")).toBeNull();
+		expect(
+			screen.getByRole("button", { name: "subtitleUploadAction" }),
+		).toHaveProperty("disabled", true);
+	});
+
+	it("does not expose a previous account's permissions or late upload result after switching accounts", async () => {
+		const result = deferred<{ state: string }>();
+		const nextPermissions = deferred<{
+			allowUpload: boolean;
+			allowReplacement: boolean;
+		}>();
+		calls.permissions
+			.mockResolvedValueOnce({ allowUpload: true, allowReplacement: true })
+			.mockReturnValueOnce(nextPermissions.promise);
+		calls.upload.mockReturnValueOnce(result.promise);
+		const view = renderUpload();
+		fireEvent.change(await screen.findByLabelText("subtitleUploadFile"), {
+			target: { files: [new File(["subtitle"], "file.srt")] },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		const other = { token: "", userId: "other", username: "Other" };
+		view.rerender(
+			<SubtitleUpload session={other} itemId="item" sourceId="source" />,
+		);
+		expect(screen.queryByText("subtitleUploadTitle")).toBeNull();
+		await act(async () => result.resolve({ state: "processing" }));
+		await act(async () =>
+			nextPermissions.resolve({ allowUpload: false, allowReplacement: false }),
+		);
+		expect(screen.queryByText("subtitleUploadTitle")).toBeNull();
+		expect(screen.queryByText("subtitleUploadProcessing")).toBeNull();
+	});
+
+	it("keeps a failed initial status visible and blocks a potentially conflicting upload", async () => {
+		calls.status.mockRejectedValueOnce(new Error("offline"));
+		renderUpload();
+		expect(await screen.findByText("subtitleUploadStatusFailed")).toBeTruthy();
+		expect(screen.getByText("subtitleUploadUncertain")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "subtitleUploadAction" }),
+		).toHaveProperty("disabled", true);
+	});
+
+	it("ignores a late manual status result after a source change", async () => {
+		const result = deferred<{ state: string }>();
+		calls.status
+			.mockResolvedValueOnce({ state: "uncertain" })
+			.mockReturnValueOnce(result.promise)
+			.mockResolvedValue({ state: "idle" });
+		const view = renderUpload();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "subtitleUploadCheck" }),
+		);
+		view.rerender(
+			<SubtitleUpload session={session} itemId="other" sourceId="other-source" />,
+		);
+		await waitFor(() =>
+			expect(calls.status).toHaveBeenLastCalledWith(
+				session,
+				"other",
+				"other-source",
+			),
+		);
+		await act(async () => result.resolve({ state: "processing" }));
+		expect(screen.queryByText("subtitleUploadProcessing")).toBeNull();
+		expect(screen.queryByText("subtitleUploadUncertain")).toBeNull();
 	});
 });
 

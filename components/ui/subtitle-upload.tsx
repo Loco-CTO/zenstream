@@ -1,7 +1,7 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	getSubtitleUploadPermissions,
 	getSubtitleUploadStatus,
@@ -12,15 +12,44 @@ import {
 import { useI18n } from "@/lib/i18n";
 import type { AuthSession } from "@/lib/session";
 
-export function SubtitleUpload({
-	session,
-	itemId,
-	sourceId,
-}: {
+type SubtitleUploadProps = {
 	session: AuthSession;
 	itemId: string;
 	sourceId: string;
-}) {
+};
+type UploadErrorKey =
+	| "subtitleUploadStatusFailed"
+	| "subtitleUploadInputError"
+	| "subtitleUploadDenied"
+	| "subtitleUploadFailed";
+
+const sessionKeys = new WeakMap<AuthSession, number>();
+let nextSessionKey = 0;
+
+export function SubtitleUpload(props: SubtitleUploadProps) {
+	let sessionKey = sessionKeys.get(props.session);
+	if (sessionKey === undefined) {
+		sessionKey = ++nextSessionKey;
+		sessionKeys.set(props.session, sessionKey);
+	}
+	return (
+		<SubtitleUploadScope
+			key={JSON.stringify([
+				sessionKey,
+				props.session.userId,
+				props.itemId,
+				props.sourceId,
+			])}
+			{...props}
+		/>
+	);
+}
+
+function SubtitleUploadScope({
+	session,
+	itemId,
+	sourceId,
+}: SubtitleUploadProps) {
 	const { t } = useI18n();
 	const [permissions, setPermissions] = useState<{
 		allowUpload: boolean;
@@ -32,42 +61,71 @@ export function SubtitleUpload({
 	const [hi, setHi] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [confirm, setConfirm] = useState(false);
-	const [error, setError] = useState("");
+	const [error, setError] = useState<UploadErrorKey | null>(null);
 	const [state, setState] = useState<SubtitleWriteState>("idle");
+	const [statusReady, setStatusReady] = useState(false);
 	const [checks, setChecks] = useState(0);
+	const scopeGeneration = useRef(0);
+	const statusGeneration = useRef(0);
+	const submitting = useRef(false);
 
 	useEffect(() => {
-		let active = true;
+		const scopeRef = scopeGeneration;
+		const statusRef = statusGeneration;
+		const scope = ++scopeRef.current;
+		const request = ++statusRef.current;
 		void getSubtitleUploadPermissions(session)
 			.then((value) => {
-				if (active) setPermissions(value);
+				if (scopeGeneration.current === scope) setPermissions(value);
 			})
 			.catch(() => {
-				if (active) setPermissions(null);
+				if (scopeGeneration.current === scope) setPermissions(null);
 			});
 		void getSubtitleUploadStatus(session, itemId, sourceId)
 			.then((value) => {
-				if (active) setState(value.state);
+				if (
+					scopeGeneration.current === scope &&
+					statusGeneration.current === request
+				) {
+					setState(value.state);
+					setStatusReady(true);
+				}
 			})
-			.catch(() => {});
+			.catch(() => {
+				if (
+					scopeGeneration.current === scope &&
+					statusGeneration.current === request
+				) {
+					setState("uncertain");
+					setError("subtitleUploadStatusFailed");
+					setStatusReady(true);
+				}
+			});
 		return () => {
-			active = false;
+			if (scopeRef.current === scope) scopeRef.current++;
+			if (statusRef.current === request) statusRef.current++;
 		};
 	}, [session, itemId, sourceId]);
 
 	useEffect(() => {
 		if (state !== "processing" || checks >= 5) return;
 		let active = true;
+		const scope = scopeGeneration.current;
 		const timer = window.setTimeout(() => {
+			const request = ++statusGeneration.current;
+			const current = () =>
+				active &&
+				scopeGeneration.current === scope &&
+				statusGeneration.current === request;
 			void getSubtitleUploadStatus(session, itemId, sourceId)
 				.then((value) => {
-					if (active) setState(value.state);
+					if (current()) setState(value.state);
 				})
 				.catch(() => {
-					if (active) setState("uncertain");
+					if (current()) setState("uncertain");
 				})
 				.finally(() => {
-					if (active) setChecks((count) => count + 1);
+					if (current()) setChecks((count) => count + 1);
 				});
 		}, 3000);
 		return () => {
@@ -78,14 +136,22 @@ export function SubtitleUpload({
 
 	if (!permissions?.allowUpload) return null;
 	const blocked =
-		busy || state === "processing" || state === "uncertain" || state === "busy";
+		!statusReady ||
+		busy ||
+		state === "processing" ||
+		state === "uncertain" ||
+		state === "busy";
 	async function submit(replace: boolean) {
+		if (submitting.current || !statusReady) return;
 		if (!file || !/^[a-z]{2}$/.test(language)) {
-			setError(t("subtitleUploadInputError"));
+			setError("subtitleUploadInputError");
 			return;
 		}
+		const scope = scopeGeneration.current;
+		++statusGeneration.current;
+		submitting.current = true;
 		setBusy(true);
-		setError("");
+		setError(null);
 		setConfirm(false);
 		try {
 			const result = await uploadBazarrSubtitle(
@@ -98,9 +164,11 @@ export function SubtitleUpload({
 				hi,
 				replace,
 			);
+			if (scopeGeneration.current !== scope) return;
 			setState(result.state);
 			setChecks(0);
 		} catch (failure) {
+			if (scopeGeneration.current !== scope) return;
 			if (
 				failure instanceof SubtitleUploadError &&
 				failure.status === 409 &&
@@ -110,22 +178,39 @@ export function SubtitleUpload({
 				setConfirm(true);
 			else if (failure instanceof SubtitleUploadError)
 				setError(
-					failure.status === 403
-						? t("subtitleUploadDenied")
-						: t("subtitleUploadFailed"),
+					failure.status === 403 ? "subtitleUploadDenied" : "subtitleUploadFailed",
 				);
 			else setState("uncertain");
 		} finally {
-			setBusy(false);
+			if (scopeGeneration.current === scope) {
+				submitting.current = false;
+				setBusy(false);
+			}
 		}
 	}
 	async function checkStatus() {
-		setError("");
+		const scope = scopeGeneration.current;
+		const request = ++statusGeneration.current;
+		setError(null);
 		try {
-			setState((await getSubtitleUploadStatus(session, itemId, sourceId)).state);
+			const result = await getSubtitleUploadStatus(session, itemId, sourceId);
+			if (
+				scopeGeneration.current !== scope ||
+				statusGeneration.current !== request
+			)
+				return;
+			setState(result.state);
+			setStatusReady(true);
 			setChecks(0);
 		} catch {
-			setError(t("subtitleUploadStatusFailed"));
+			if (
+				scopeGeneration.current === scope &&
+				statusGeneration.current === request
+			) {
+				setState("uncertain");
+				setStatusReady(true);
+				setError("subtitleUploadStatusFailed");
+			}
 		}
 	}
 	return (
@@ -224,7 +309,19 @@ export function SubtitleUpload({
 						</div>
 					</div>
 				)}
-				{state !== "idle" && (
+				{!statusReady && (
+					<div role="status">
+						<p>{t("loading")}</p>
+						<button
+							type="button"
+							onClick={() => void checkStatus()}
+							className="mt-2 underline"
+						>
+							{t("subtitleUploadCheck")}
+						</button>
+					</div>
+				)}
+				{statusReady && state !== "idle" && (
 					<div role="status" className="rounded-lg border border-white/10 p-3">
 						<p>
 							{state === "processing"
@@ -250,7 +347,7 @@ export function SubtitleUpload({
 				)}
 				{error && (
 					<p role="alert" className="text-red-200">
-						{error}
+						{t(error)}
 					</p>
 				)}
 			</div>

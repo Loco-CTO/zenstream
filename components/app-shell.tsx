@@ -841,12 +841,11 @@ export function AppShell() {
 		let disposed = false;
 		const finishProgress = start();
 		const stored = getAuthSession();
-		const validation = stored
-			? (bootstrapInFlight.current ??
-				(validateBrowserSession(stored).finally(() => {
-					bootstrapInFlight.current = null;
-				}) as Promise<AuthSession | null>))
-			: Promise.resolve<AuthSession | null>(null);
+		const validation =
+			bootstrapInFlight.current ??
+			validateBrowserSession(stored).finally(() => {
+				bootstrapInFlight.current = null;
+			});
 		bootstrapInFlight.current = validation;
 		void validation
 			.then((verified) => {
@@ -869,6 +868,10 @@ export function AppShell() {
 			})
 			.catch((validationError) => {
 				if (disposed) return;
+				if (!stored) {
+					setStatus("login");
+					return;
+				}
 				setError(
 					validationError instanceof Error
 						? validationError.message
@@ -963,7 +966,12 @@ export function AppShell() {
 
 	const handleLogin = async (username: string, password: string) => {
 		const response = await authenticateByName(username, password);
-		const nextSession = sessionFromAuth(response);
+		const signedIn = sessionFromAuth(response);
+		const verified = window.zenstreamDesktop
+			? null
+			: await validateBrowserSession(signedIn).catch(() => null);
+		const nextSession =
+			verified?.userId === signedIn.userId ? verified : signedIn;
 		setAuthCookies(nextSession);
 		sessionRef.current = nextSession;
 		authExpiryHandled.current = null;

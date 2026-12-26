@@ -114,6 +114,53 @@ describe("detail views", () => {
 		).toBe(false);
 	});
 
+	it("retries a failed preference request while keeping stored tracks available", async () => {
+		clearPreferenceCache(session);
+		let requests = 0;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((input: RequestInfo | URL) => {
+				if (!String(input).includes("/api/preferences/playback"))
+					return Promise.resolve(new Response(null, { status: 204 }));
+				requests++;
+				return Promise.resolve(
+					requests === 1
+						? new Response(null, { status: 500 })
+						: Response.json({
+								audioLanguage: null,
+								subtitleLanguage: null,
+								audioLanguages: [],
+								subtitleLanguages: [],
+							}),
+				);
+			}),
+		);
+		renderDetail({
+			item: movie(),
+			seasons: [],
+			episodes: [],
+			similar: [],
+			playbackSource: {
+				Id: "src",
+				MediaStreams: [{ Type: "Subtitle", Index: 4, DisplayTitle: "French" }],
+			},
+		});
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		expect(screen.getByRole("combobox", { name: "Subtitles" })).toHaveTextContent(
+			"French",
+		);
+		fireEvent.click(retry);
+		await waitFor(() => expect(requests).toBe(2));
+		await waitFor(() =>
+			expect(
+				screen.queryByText("Could not load tracks or language preferences."),
+			).not.toBeInTheDocument(),
+		);
+		expect(screen.getByRole("combobox", { name: "Subtitles" })).toHaveTextContent(
+			"French",
+		);
+	});
+
 	it("waits for explicit retry when the server has no stored probe", async () => {
 		stubEpisodePlayback({
 			status: { state: "matched" },

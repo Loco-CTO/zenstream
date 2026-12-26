@@ -1856,6 +1856,7 @@ export async function getPlaybackInfo(
 		audioStreamId?: number;
 		forceTranscoding?: boolean;
 		directPlayOnly?: boolean;
+		signal?: AbortSignal;
 		requestedMode?: "video-transcode";
 		audioStreamingProfile?: typeof MUSIC_DATA_SAVER_PROFILE;
 		videoStreamingProfile?: InitialVideoProfile;
@@ -1887,6 +1888,7 @@ export async function getPlaybackInfo(
 		url: string;
 	}>(session, `/api/playback/items/${encodeURIComponent(itemId)}/negotiate`, {
 		method: "POST",
+		signal: options.signal,
 		body: JSON.stringify({
 			playbackAccessMode: "lease-v1",
 			viewerTracking: options.audioStreamingProfile ? undefined : "hls-v1",

@@ -35,6 +35,7 @@ import { useI18n } from "@/lib/i18n";
 import {
 	cachedPlaybackPreference,
 	getPlaybackPreference,
+	PreferenceInvalidatedError,
 	type PlaybackPreference,
 } from "@/lib/preferences";
 import {
@@ -249,14 +250,21 @@ function ItemDetail({
 		if (!canFetchTrackDetails) return;
 		const controller = new AbortController();
 		const { signal } = controller;
-		void getPlaybackPreference(session).then(
-			(value) => {
-				if (!signal.aborted) setPreference(value);
-			},
-			() => {
-				if (!signal.aborted) setTrackError(true);
-			},
-		);
+		async function loadPreference() {
+			while (!signal.aborted) {
+				try {
+					const value = await getPlaybackPreference(session);
+					if (!signal.aborted) setPreference(value);
+					return;
+				} catch (error) {
+					if (signal.aborted) return;
+					if (error instanceof PreferenceInvalidatedError) continue;
+					setTrackError(true);
+					return;
+				}
+			}
+		}
+		void loadPreference();
 		return () => controller.abort();
 	}, [canFetchTrackDetails, session, attempt]);
 	function goBack() {

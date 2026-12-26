@@ -22,6 +22,12 @@ export type WatchHistoryPreference = {
 const PREFERENCE_TTL_MS = 30_000;
 type CacheEntry = { expiresAt: number; value: unknown };
 type InFlightEntry = { promise: Promise<unknown>; controller: AbortController };
+export class PreferenceInvalidatedError extends Error {
+	constructor() {
+		super("Preference request was invalidated.");
+		this.name = "AbortError";
+	}
+}
 const preferenceCache = new Map<AuthSession, Map<string, CacheEntry>>();
 const preferenceInFlight = new Map<AuthSession, Map<string, InFlightEntry>>();
 
@@ -40,11 +46,18 @@ async function cachedPreference<T>(
 	const pending = inFlight.get(key);
 	if (pending) return pending.promise as Promise<T>;
 	const controller = new AbortController();
-	const request = loader(controller.signal).then((value) => {
-		if (inFlight.get(key)?.controller === controller)
-			cache.set(key, { expiresAt: Date.now() + PREFERENCE_TTL_MS, value });
-		return value;
-	});
+	const request = loader(controller.signal).then(
+		(value) => {
+			if (controller.signal.aborted) throw new PreferenceInvalidatedError();
+			if (inFlight.get(key)?.controller === controller)
+				cache.set(key, { expiresAt: Date.now() + PREFERENCE_TTL_MS, value });
+			return value;
+		},
+		(error: unknown) => {
+			if (controller.signal.aborted) throw new PreferenceInvalidatedError();
+			throw error;
+		},
+	);
 	const tracked = request.finally(() => {
 		if (inFlight.get(key)?.promise === tracked) inFlight.delete(key);
 		if (inFlight.size === 0 && preferenceInFlight.get(session) === inFlight)

@@ -14,6 +14,7 @@ import {
 } from "@/components/pages/detail-page";
 import { ProgressProvider } from "@/components/status/progress-indicator";
 import type { DetailData, MediaItem } from "@/lib/media-api";
+import { clearPreferenceCache } from "@/lib/preferences";
 
 const session = { token: "token", userId: "user", username: "Alex" };
 const router = vi.hoisted(() => ({
@@ -39,6 +40,48 @@ describe("detail views", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+	});
+
+	it("reloads preferences invalidated while the detail page remains open", async () => {
+		clearPreferenceCache(session);
+		let requests = 0;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+				if (!String(input).includes("/api/preferences/playback"))
+					return Promise.resolve(new Response(null, { status: 204 }));
+				requests++;
+				if (requests > 1)
+					return Promise.resolve(
+						Response.json({
+							audioLanguage: null,
+							subtitleLanguage: null,
+							audioLanguages: [],
+							subtitleLanguages: [],
+						}),
+					);
+				return new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener(
+						"abort",
+						() => reject(new DOMException("Aborted", "AbortError")),
+						{ once: true },
+					);
+				});
+			}),
+		);
+		renderDetail({
+			item: movie(),
+			seasons: [],
+			episodes: [],
+			similar: [],
+			playbackSource: { Id: "src", MediaStreams: [] },
+		});
+		await waitFor(() => expect(requests).toBe(1));
+		clearPreferenceCache(session);
+		await waitFor(() => expect(requests).toBe(2));
+		expect(
+			screen.queryByText("Could not load tracks or language preferences."),
+		).not.toBeInTheDocument();
 	});
 
 	it("renders embedded tracks before preferences and keeps them on failure", async () => {

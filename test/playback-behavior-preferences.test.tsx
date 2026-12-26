@@ -74,7 +74,11 @@ function HoverPreviewHarness() {
 	const { autoplayBrowse, setAutoplayBrowse } = usePlaybackBehaviorPreferences();
 	return (
 		<>
-			<button type="button" onPointerEnter={preview.start}>
+			<button
+				type="button"
+				onPointerEnter={preview.start}
+				onPointerLeave={preview.stop}
+			>
 				Hover
 			</button>
 			<button
@@ -260,6 +264,67 @@ describe("hover preview autoplay", () => {
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
+	});
+
+	it("aborts the pending negotiation when the pointer leaves", async () => {
+		vi.mocked(getPlaybackInfo).mockImplementation(() => new Promise(() => {}));
+		const view = render(
+			<PlaybackBehaviorPreferencesProvider userId="user-1">
+				<HoverPreviewHarness />
+			</PlaybackBehaviorPreferencesProvider>,
+		);
+		const video = view.container.querySelector("video")!;
+		vi.spyOn(video, "pause").mockImplementation(() => undefined);
+		vi.spyOn(video, "load").mockImplementation(() => undefined);
+		const button = view.getByRole("button", { name: "Hover" });
+		fireEvent.pointerEnter(button);
+		act(() => vi.advanceTimersByTime(99));
+		expect(getPlaybackInfo).not.toHaveBeenCalled();
+		act(() => vi.advanceTimersByTime(1));
+		const options = vi.mocked(getPlaybackInfo).mock.calls[0][2];
+		expect(options?.signal?.aborted).toBe(false);
+		fireEvent.pointerLeave(button);
+		expect(options?.signal?.aborted).toBe(true);
+	});
+
+	it("ignores a rejected old request after a new preview starts", async () => {
+		let rejectOld!: (reason: unknown) => void;
+		vi
+			.mocked(getPlaybackInfo)
+			.mockImplementationOnce(
+				() =>
+					new Promise((_resolve, reject) => {
+						rejectOld = reject;
+					}),
+			)
+			.mockResolvedValueOnce({
+				source: { Id: "source", mode: "direct", url: "/movie.mp4" },
+			} as never);
+		const view = render(
+			<PlaybackBehaviorPreferencesProvider userId="user-1">
+				<HoverPreviewHarness />
+			</PlaybackBehaviorPreferencesProvider>,
+		);
+		const video = view.container.querySelector("video")!;
+		vi.spyOn(video, "pause").mockImplementation(() => undefined);
+		vi.spyOn(video, "load").mockImplementation(() => undefined);
+		vi.spyOn(video, "play").mockResolvedValue(undefined);
+		const button = view.getByRole("button", { name: "Hover" });
+		fireEvent.pointerEnter(button);
+		act(() => vi.advanceTimersByTime(100));
+		fireEvent.pointerLeave(button);
+		fireEvent.pointerEnter(button);
+		await act(async () => {
+			vi.advanceTimersByTime(100);
+			await Promise.resolve();
+		});
+		expect(video).toHaveClass("opacity-100");
+		await act(async () => {
+			rejectOld(new Error("late failure"));
+			await Promise.resolve();
+		});
+		expect(video).toHaveClass("opacity-100");
+		expect(video).toHaveAttribute("src", "/movie.mp4");
 	});
 
 	it("does not request or play a preview when browsing autoplay is off", async () => {

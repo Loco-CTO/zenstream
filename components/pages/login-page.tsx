@@ -36,10 +36,7 @@ export function LoginPage({
 	};
 
 	return (
-		<AuthCard onSubmit={submit}>
-			<h1 className="text-3xl font-black tracking-normal text-white">
-				{t("welcome")}
-			</h1>
+		<AuthCard onSubmit={submit} title={t("welcome")}>
 			<p className="mt-2 text-sm leading-6 text-white/40">
 				{t("loginDescription")}
 			</p>

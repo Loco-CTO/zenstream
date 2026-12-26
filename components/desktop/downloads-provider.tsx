@@ -61,9 +61,10 @@ export function DesktopDownloadsProvider({
 			setSnapshotFailed(false);
 			setSnapshot(next);
 		});
-		const unsubscribeError = api.onInventoryError?.(() => {
+		const unsubscribeError = api.onInventoryError?.((detail) => {
 			if (!mounted) return;
 			received = true;
+			if (detail?.preserve !== true) setSnapshot(null);
 			setSnapshotFailed(true);
 		});
 		void api

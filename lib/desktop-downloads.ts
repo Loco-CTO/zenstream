@@ -177,7 +177,9 @@ export interface DesktopDownloads {
 	settings(quality: DownloadQuality): Promise<void>;
 	offline(enabled: boolean): Promise<void>;
 	expireAuthentication?(accountId: string): Promise<void>;
-	onInventoryError?(callback: () => void): () => void;
+	onInventoryError?(
+		callback: (detail?: { preserve: boolean }) => void,
+	): () => void;
 	lock(): Promise<void>;
 	onChange(callback: (snapshot: DownloadSnapshot) => void): () => void;
 }

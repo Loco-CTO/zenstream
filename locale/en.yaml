@@ -305,6 +305,9 @@ transferSource: This account is the source. Its data will move to the destinatio
 transferDestination: This account is the destination. Sign in here after the transfer to recover this device’s downloads.
 transferDeviceStaged: This device’s preparation was recorded for your account. Both accounts must prepare the device before reviewing.
 transferStageDevice: Prepare this device
+transferStageReview: Confirm device preparation
+transferStageConsequences: Preparing this device pauses changes to downloads and playback progress for the accounts in this transfer. If both accounts downloaded the same title, the destination's existing copy stays active.
+transferStageConfirm: Confirm device preparation
 transferReview: Review transfer
 transferConsequences: The destination becomes the root administrator, the source is retired, and both accounts sign out. Moved playlists become private. Passwords, avatars and subtitle permissions stay with their original accounts.
 transferHistoryMoves: Watch history can move. On overlapping items, the destination’s playback state takes precedence. Favorites from either account are preserved.

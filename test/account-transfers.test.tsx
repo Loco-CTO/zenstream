@@ -54,6 +54,14 @@ describe("account transfer review", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Prepare this device" }),
 		);
+		expect(stage).not.toHaveBeenCalled();
+		expect(screen.getByText(/pauses changes to downloads/)).toBeVisible();
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(stage).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Prepare this device" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Confirm device preparation" }),
+		);
 		expect(stage).toHaveBeenCalledExactlyOnceWith(preparation.operationId);
 		await screen.findByText(/preparation was recorded/);
 

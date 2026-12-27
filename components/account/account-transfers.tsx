@@ -135,6 +135,7 @@ function TransferOperation({
 	const [busy, setBusy] = useState(false);
 	const [notice, setNotice] = useState<Notice>();
 	const [approved, setApproved] = useState(false);
+	const [confirmStage, setConfirmStage] = useState(false);
 	const [confirm, setConfirm] = useState(false);
 	const [committed, setCommitted] = useState(false);
 	const active = useRef<AbortController | null>(null);
@@ -279,14 +280,8 @@ function TransferOperation({
 						type="button"
 						disabled={busy}
 						className={actionStyle}
-						onClick={() =>
-							void run(async (signal) => {
-								const result = await stage(item.operationId);
-								if (!signal.aborted && result?.state === "staged") {
-									setNotice({ key: "transferDeviceStaged" });
-								}
-							})
-						}
+						aria-expanded={confirmStage}
+						onClick={() => setConfirmStage((open) => !open)}
 					>
 						{t("transferStageDevice")}
 					</button>
@@ -300,6 +295,40 @@ function TransferOperation({
 					{t("transferReview")}
 				</button>
 			</div>
+			{stage && confirmStage && (
+				<div
+					role="group"
+					aria-label={t("transferStageReview")}
+					className="space-y-2 rounded-lg bg-white/5 p-3"
+				>
+					<p className="text-white/75">{t("transferStageConsequences")}</p>
+					<div className="flex flex-wrap gap-2">
+						<button
+							type="button"
+							disabled={busy}
+							className={actionStyle}
+							onClick={() => {
+								setConfirmStage(false);
+								void run(async (signal) => {
+									const result = await stage(item.operationId);
+									if (!signal.aborted && result?.state === "staged") {
+										setNotice({ key: "transferDeviceStaged" });
+									}
+								});
+							}}
+						>
+							{t("transferStageConfirm")}
+						</button>
+						<button
+							type="button"
+							className={actionStyle}
+							onClick={() => setConfirmStage(false)}
+						>
+							{t("cancel")}
+						</button>
+					</div>
+				</div>
+			)}
 			{review && (
 				<>
 					<div className="space-y-2 rounded-lg bg-white/5 p-3">

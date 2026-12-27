@@ -296,6 +296,9 @@ transferSource: このアカウントは移行元です。データを移行先�
 transferDestination: このアカウントは移行先です。移行後にこのアカウントでログインすると、このデバイスのダウンロードを復元できます。
 transferDeviceStaged: このアカウントでデバイスの準備が完了しました。移行内容を確認する前に、両方のアカウントで準備してください。
 transferStageDevice: このデバイスを準備
+transferStageReview: デバイスの準備を確認
+transferStageConsequences: このデバイスを準備すると、移行対象アカウントのダウンロードと再生位置の更新が一時停止します。両方のアカウントに同じ作品のダウンロードがある場合は、移行先の既存ファイルが引き続き使用されます。
+transferStageConfirm: デバイスの準備を確認
 transferReview: 移行内容を確認
 transferConsequences: 移行先がルート管理者になり、移行元は利用できなくなります。両方のアカウントがログアウトされ、移行したプレイリストは非公開になります。パスワード、アバター、字幕の権限は元のアカウントに残ります。
 transferHistoryMoves: 視聴履歴を移行できます。重複する作品は移行先の再生状況が優先され、両方のお気に入りが保持されます。

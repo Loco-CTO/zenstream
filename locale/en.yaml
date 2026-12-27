@@ -438,11 +438,11 @@ bazarrDownloadFailed: Could not download that subtitle
 subtitleUploadTitle: Upload subtitles
 subtitleUploadFile: Subtitle file
 subtitleUploadLanguage: Language
-subtitleUploadVariant: Subtitle type
-subtitleUploadStandard: Standard
+subtitleUploadDrop: Drop a subtitle file here or click to browse
+subtitleUploadFormats: SRT, ASS or SSA
+subtitleUploadFileType: Choose one SRT, ASS or SSA subtitle file.
 subtitleUploadForced: Forced
 subtitleUploadHi: Hearing impaired (SDH)
-subtitleUploadForcedHi: Forced and hearing impaired (SDH)
 subtitleUploadOptionsFailed: Could not load upload languages from Bazarr.
 subtitleUploadNoOptions: Bazarr has no upload languages for this source.
 subtitleUploadAction: Upload

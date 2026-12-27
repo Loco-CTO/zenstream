@@ -100,16 +100,21 @@ describe("subtitle upload", () => {
 		fireEvent.change(screen.getByLabelText("subtitleUploadLanguage"), {
 			target: { value: "ja" },
 		});
-		expect(
-			screen.queryByRole("option", { name: "subtitleUploadStandard" }),
-		).toBeNull();
-		fireEvent.change(screen.getByLabelText("subtitleUploadVariant"), {
-			target: { value: "01" },
-		});
+		const forced = screen.getByLabelText("subtitleUploadForced");
+		const hi = screen.getByLabelText("subtitleUploadHi");
+		expect(forced).toBeChecked();
+		expect(hi).not.toBeChecked();
+		fireEvent.click(hi);
+		expect(forced).not.toBeChecked();
+		expect(hi).toBeChecked();
 		const file = new File(["subtitle"], "fixture.srt");
-		fireEvent.change(screen.getByLabelText("subtitleUploadFile"), {
-			target: { files: [file] },
-		});
+		fireEvent.drop(
+			screen.getByLabelText("subtitleUploadFile").closest("label")!,
+			{
+				dataTransfer: { files: [file] },
+			},
+		);
+		expect(screen.getByText(file.name)).toBeTruthy();
 		calls.upload.mockResolvedValue({ state: "processing" });
 		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
 		expect(calls.upload).toHaveBeenCalledWith(

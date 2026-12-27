@@ -22,13 +22,12 @@ type SubtitleUploadProps = {
 type UploadErrorKey =
 	| "subtitleUploadStatusFailed"
 	| "subtitleUploadInputError"
+	| "subtitleUploadFileType"
 	| "subtitleUploadDenied"
 	| "subtitleUploadFailed";
 
 const sessionKeys = new WeakMap<AuthSession, number>();
 let nextSessionKey = 0;
-const variantKey = ({ forced, hi }: SubtitleUploadOption) =>
-	`${Number(forced)}${Number(hi)}`;
 const selectStyle =
 	"w-fit max-w-full rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-white disabled:opacity-50";
 
@@ -62,6 +61,7 @@ function SubtitleUploadScope({
 		allowReplacement: boolean;
 	} | null>(null);
 	const [file, setFile] = useState<File | null>(null);
+	const [dragging, setDragging] = useState(false);
 	const [options, setOptions] = useState<SubtitleUploadOption[] | null>(null);
 	const [selected, setSelected] = useState<SubtitleUploadOption | null>(null);
 	const [optionsFailed, setOptionsFailed] = useState(false);
@@ -174,6 +174,20 @@ function SubtitleUploadScope({
 		setSelected(option ?? null);
 		setConfirm(false);
 	}
+	function chooseFile(value: File | null) {
+		setFile(value);
+		setConfirm(false);
+	}
+	function toggleVariant(flag: "forced" | "hi") {
+		const other = flag === "forced" ? "hi" : "forced";
+		const alternatives = variants.filter(
+			(option) => option[flag] !== selected?.[flag],
+		);
+		choose(
+			alternatives.find((option) => option[other] === selected?.[other]) ??
+				alternatives[0],
+		);
+	}
 	const blocked =
 		!statusReady ||
 		busy ||
@@ -264,65 +278,80 @@ function SubtitleUploadScope({
 				{t("subtitleUploadTitle")}
 			</h3>
 			<div className="mt-3 flex flex-col gap-3 text-xs text-white/75">
-				<label className="flex flex-col gap-1.5">
-					{t("subtitleUploadFile")}
+				<label
+					className={`relative flex min-h-24 flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-5 text-center focus-within:ring-2 focus-within:ring-violet-300/70 ${dragging ? "border-violet-300 bg-violet-400/15" : "border-white/25 bg-white/5"} ${blocked ? "opacity-60" : "cursor-pointer hover:bg-white/10"}`}
+					onDragOver={(event) => {
+						event.preventDefault();
+						if (!blocked) setDragging(true);
+					}}
+					onDragLeave={() => setDragging(false)}
+					onDrop={(event) => {
+						event.preventDefault();
+						setDragging(false);
+						if (blocked) return;
+						const dropped = event.dataTransfer.files;
+						if (dropped.length === 1 && /\.(srt|ass|ssa)$/i.test(dropped[0].name)) {
+							chooseFile(dropped[0]);
+							setError(null);
+						} else {
+							setError("subtitleUploadFileType");
+						}
+					}}
+				>
 					<input
 						type="file"
+						aria-label={t("subtitleUploadFile")}
 						accept=".srt,.ass,.ssa"
 						disabled={blocked}
 						onChange={(event) => {
-							setFile(event.target.files?.[0] ?? null);
-							setConfirm(false);
+							chooseFile(event.target.files?.[0] ?? null);
+							setError(null);
 						}}
-						className="text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-white"
+						className="sr-only"
 					/>
+					<Upload aria-hidden="true" className="size-5 text-white/70" />
+					<span className="max-w-full break-all font-semibold text-white">
+						{file?.name ?? t("subtitleUploadDrop")}
+					</span>
+					<span>{t("subtitleUploadFormats")}</span>
 				</label>
-				<label className="flex flex-col gap-1.5">
-					{t("subtitleUploadLanguage")}
-					<select
-						value={selected?.language ?? ""}
-						disabled={blocked || !selected}
-						onChange={(event) =>
-							choose(options?.find(({ language }) => language === event.target.value))
-						}
-						className={selectStyle}
-					>
-						{!selected && <option value="">—</option>}
-						{languages.map((language) => (
-							<option key={language} value={language}>
-								{languageNames.of(language) ?? language}
-							</option>
-						))}
-					</select>
-				</label>
-				<label className="flex flex-col gap-1.5">
-					{t("subtitleUploadVariant")}
-					<select
-						value={selected ? variantKey(selected) : ""}
-						disabled={blocked || !selected}
-						onChange={(event) =>
-							choose(
-								variants.find((variant) => variantKey(variant) === event.target.value),
-							)
-						}
-						className={selectStyle}
-					>
-						{!selected && <option value="">—</option>}
-						{variants.map((variant) => (
-							<option key={variantKey(variant)} value={variantKey(variant)}>
-								{t(
-									variant.forced && variant.hi
-										? "subtitleUploadForcedHi"
-										: variant.forced
-											? "subtitleUploadForced"
-											: variant.hi
-												? "subtitleUploadHi"
-												: "subtitleUploadStandard",
-								)}
-							</option>
-						))}
-					</select>
-				</label>
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+					<label className="flex flex-col gap-1.5">
+						{t("subtitleUploadLanguage")}
+						<select
+							value={selected?.language ?? ""}
+							disabled={blocked || !selected}
+							onChange={(event) =>
+								choose(options?.find(({ language }) => language === event.target.value))
+							}
+							className={selectStyle}
+						>
+							{!selected && <option value="">—</option>}
+							{languages.map((language) => (
+								<option key={language} value={language}>
+									{languageNames.of(language) ?? language}
+								</option>
+							))}
+						</select>
+					</label>
+					{(["forced", "hi"] as const).map((flag) => (
+						<label
+							key={flag}
+							className="inline-flex min-h-9 items-center gap-2 has-disabled:opacity-50"
+						>
+							<input
+								type="checkbox"
+								checked={selected?.[flag] ?? false}
+								disabled={
+									blocked ||
+									!variants.some((option) => option[flag] !== selected?.[flag])
+								}
+								onChange={() => toggleVariant(flag)}
+							/>
+							{t(flag === "forced" ? "subtitleUploadForced" : "subtitleUploadHi")}
+						</label>
+					))}
+				</div>
 				{optionsFailed ? (
 					<div role="alert">
 						{t("subtitleUploadOptionsFailed")}{" "}

@@ -413,9 +413,9 @@ bazarrDownloadFailed: 字幕をダウンロードできませんでした
 subtitleUploadTitle: 字幕をアップロード
 subtitleUploadFile: 字幕ファイル
 subtitleUploadLanguage: 言語
-subtitleUploadVariant: 字幕の種類
-subtitleUploadStandard: 標準
-subtitleUploadForcedHi: 強制表示・聴覚障害者向け字幕（SDH）
+subtitleUploadDrop: 字幕ファイルをドロップするか、クリックして選択
+subtitleUploadFormats: SRT、ASS、SSA
+subtitleUploadFileType: SRT、ASS、SSA の字幕ファイルを1つ選択してください。
 subtitleUploadOptionsFailed: Bazarr からアップロード可能な言語を読み込めませんでした。
 subtitleUploadNoOptions: このソースにアップロード可能な言語が Bazarr にありません。
 subtitleUploadForced: 強制字幕

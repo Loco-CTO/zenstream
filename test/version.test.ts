@@ -12,10 +12,13 @@ describe("version metadata", () => {
 
 	it("preserves the release candidate suffix in the frontend version", () => {
 		expect(formatVersion("1.12.0-rc.2", 0)).toBe("v1.12.0-rc.2");
+		expect(formatVersion("1.12.0-rc.2", 81)).toBe("v1.12.0-rc.2-main.81");
 	});
 
 	it("formats the frontend version", () => {
-		expect(zenstreamVersion).toMatch(/^v\d+\.\d+\.\d+(?:-(?:main|rc)\.\d+)?$/);
+		expect(zenstreamVersion).toMatch(
+			/^v\d+\.\d+\.\d+(?:-rc\.\d+)?(?:-main\.\d+)?$/,
+		);
 	});
 
 	it("formats the orchestrator version response", async () => {

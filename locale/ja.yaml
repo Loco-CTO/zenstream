@@ -230,6 +230,7 @@ password: パスワード
 confirmPassword: パスワード（確認）
 passwordsDoNotMatch: パスワードが一致しません。
 login: ログイン
+desktopSignInStorageFailed: Desktopのローカルアカウント状態を更新できませんでした。ストレージへのアクセスを確認して、もう一度お試しください。
 loginFailed: ログインできませんでした。ユーザー名とパスワードを確認してください。
 libraryLoadFailed: ライブラリを読み込めませんでした。
 retry: 再試行

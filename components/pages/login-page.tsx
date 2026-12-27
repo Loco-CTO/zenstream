@@ -5,6 +5,7 @@ import { AuthCard } from "@/components/account/auth-card";
 import { ChangeServerLink } from "@/components/desktop/change-server-link";
 import { useProgress } from "@/components/status/progress-indicator";
 import { useI18n } from "@/lib/i18n";
+import { DesktopScopeClearError } from "@/lib/explicit-sign-in";
 
 export function LoginPage({
 	onLogin,
@@ -27,8 +28,14 @@ export function LoginPage({
 		const finishProgress = start();
 		try {
 			await onLogin(username.trim(), password);
-		} catch {
-			setError(t("loginFailed"));
+		} catch (error) {
+			setError(
+				t(
+					error instanceof DesktopScopeClearError
+						? "desktopSignInStorageFailed"
+						: "loginFailed",
+				),
+			);
 		} finally {
 			finishProgress();
 			setSubmitting(false);

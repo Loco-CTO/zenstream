@@ -67,6 +67,7 @@ export type StoragePreferences = {
 	ahead: number;
 };
 export interface DownloadSnapshot {
+	handoverPending?: boolean;
 	storage?: StoragePreferences & {
 		folder: string;
 		usedBytes: number;
@@ -127,6 +128,9 @@ export interface DesktopUpdatePreferences {
 }
 
 export interface DesktopDownloads {
+	signIn?(username: string, password: string): Promise<boolean>;
+	pendingSignIn?(): Promise<{ accountId: string; username: string; nonce: string } | null>;
+	acknowledgeSignIn?(nonce: string): Promise<void>;
 	diagnostics?: {
 		state(verbose?: boolean): Promise<DesktopDiagnosticsState>;
 		open(): Promise<void>;
@@ -180,6 +184,7 @@ export interface DesktopDownloads {
 	onInventoryError?(
 		callback: (detail?: { preserve: boolean }) => void,
 	): () => void;
+	prepareLogout?(): Promise<void>;
 	lock(): Promise<void>;
 	onChange(callback: (snapshot: DownloadSnapshot) => void): () => void;
 }

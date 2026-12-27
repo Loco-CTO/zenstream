@@ -404,6 +404,7 @@ export const TRANSLATION_KEYS = [
 	"passwordsDoNotMatch",
 	"login",
 	"loginFailed",
+	"desktopSignInStorageFailed",
 	"libraryLoadFailed",
 	"retry",
 	"returnHome",

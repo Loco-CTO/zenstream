@@ -228,6 +228,7 @@ password: Password
 confirmPassword: Confirm password
 passwordsDoNotMatch: Passwords do not match.
 login: Login
+desktopSignInStorageFailed: Desktop could not update its local account state. Check storage access and try again.
 loginFailed: Login failed. Check your username and password.
 libraryLoadFailed: Could not load your library
 retry: Retry

@@ -1,5 +1,7 @@
 "use client";
 
+import { explicitDesktopLogout } from "@/lib/explicit-sign-in";
+
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -318,9 +320,13 @@ export function DownloadsPage({
 				localMode={localMode}
 				onLogout={async () => {
 					try {
-						if (onlineSession)
-							await revokeAuthSession(onlineSession).catch(() => undefined);
-						await desktop.api.lock();
+						await explicitDesktopLogout(
+							desktop.api,
+							() => {},
+							async () => {
+								if (onlineSession) await revokeAuthSession(onlineSession);
+							},
+						);
 						onLogout();
 						router.replace("/");
 					} catch {

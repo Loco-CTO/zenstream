@@ -1,11 +1,14 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Home } from "lucide-react";
 import { ErrorContent } from "./error-content";
 import { Navbar } from "@/components/layout/navbar";
+import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
+import { explicitDesktopLogout } from "@/lib/explicit-sign-in";
+import { revokeAuthSession } from "@/lib/media-api";
 import {
 	I18nProvider,
 	type Locale,
@@ -85,9 +88,26 @@ export function ErrorPage({
 		getServerErrorPageSnapshot,
 	);
 
+	const desktop = useDesktopDownloads();
+	const [logoutFailed, setLogoutFailed] = useState(false);
 	const handleLogout = () => {
-		clearAuthCookies();
-		refreshBrowserErrorPageSnapshot();
+		const clear = () => {
+			clearAuthCookies();
+			refreshBrowserErrorPageSnapshot();
+		};
+		const bridge = window.zenstreamDesktop;
+		if (!bridge) {
+			clear();
+			return;
+		}
+		setLogoutFailed(false);
+		void explicitDesktopLogout(
+			bridge,
+			clear,
+			() => desktop?.snapshot?.offline === false && session
+				? revokeAuthSession(session)
+				: Promise.resolve(),
+		).catch(() => setLogoutFailed(true));
 	};
 
 	return (
@@ -100,6 +120,7 @@ export function ErrorPage({
 				messageKey={messageKey}
 				onRetry={onRetry}
 				onLogout={handleLogout}
+				logoutFailed={logoutFailed}
 			/>
 		</I18nProvider>
 	);
@@ -113,6 +134,7 @@ function ErrorPageFrame({
 	messageKey,
 	onRetry,
 	onLogout,
+	logoutFailed,
 }: {
 	hydrated: boolean;
 	session: AuthSession | null;
@@ -121,6 +143,7 @@ function ErrorPageFrame({
 	messageKey: TranslationKey;
 	onRetry?: () => void;
 	onLogout: () => void;
+	logoutFailed: boolean;
 }) {
 	const { t } = useI18n();
 
@@ -136,6 +159,11 @@ function ErrorPageFrame({
 				<IconOnlyTopbar />
 			)}
 			<main>
+				{logoutFailed && (
+					<p role="alert" className="relative z-40 mx-auto max-w-md px-4 pt-24 text-center text-red-300">
+						{t("downloadSignOutFailed")}
+					</p>
+				)}
 				<ErrorContent
 					kind={statusCode === "404" ? "not-found" : "server-unavailable"}
 					onRetry={onRetry}

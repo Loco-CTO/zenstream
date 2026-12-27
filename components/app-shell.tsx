@@ -4,6 +4,7 @@ import { CatalogResponseError } from "@/lib/catalog";
 import {
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 	useSyncExternalStore,
@@ -12,7 +13,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { sessionFromAuth } from "@/lib/auth";
 import {
-	authenticateByName,
 	fetchDetailData,
 	fetchPlayData,
 	fetchHomeData,
@@ -163,6 +163,11 @@ import { AudioPlayerBar } from "@/components/audio/audio-player-bar";
 import { NativeAppBanner } from "@/components/native-app-banner";
 import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import { authenticatedFetch } from "@/lib/authenticated-request";
+import {
+	desktopLogoutBarrier,
+	explicitDesktopLogout,
+	explicitSignIn,
+} from "@/lib/explicit-sign-in";
 
 type AppStatus =
 	"checking" | "login" | "loading" | "ready" | "error" | "bootstrap-error";
@@ -242,8 +247,17 @@ export function AppShell() {
 	);
 	const desktopServerReady = Boolean(
 		desktop?.snapshot &&
+		!desktop.snapshot.handoverPending &&
 		!desktop.snapshot.offline &&
 		(desktop.snapshot.connected || !desktop.snapshot.profile),
+	);
+	const desktopReadyRef = useRef(desktopServerReady);
+	useLayoutEffect(() => {
+		desktopReadyRef.current = desktopServerReady;
+	}, [desktopServerReady]);
+	const canUseAuthenticatedServer = useCallback(
+		() => typeof window === "undefined" || !window.zenstreamDesktop || desktopReadyRef.current,
+		[],
 	);
 	const { start } = useProgress();
 	const [session, setSession] = useState<AuthSession | null>(null);
@@ -366,6 +380,7 @@ export function AppShell() {
 	const detailLoadController = useRef<AbortController | null>(null);
 	const audioLoadController = useRef<AbortController | null>(null);
 	const loadPreferences = useCallback((nextSession: AuthSession) => {
+		if (!canUseAuthenticatedServer()) return;
 		const generation = ++preferencesGeneration.current;
 		const localeGeneration = localeMutationGeneration.current;
 		const metadataLanguageGeneration = metadataLanguageMutationGeneration.current;
@@ -376,6 +391,7 @@ export function AppShell() {
 		const commit = (callback: () => void) => {
 			if (
 				generation === preferencesGeneration.current &&
+				canUseAuthenticatedServer() &&
 				sessionRef.current === nextSession
 			)
 				callback();
@@ -435,14 +451,16 @@ export function AppShell() {
 				});
 			})
 			.catch(() => undefined);
-	}, []);
+	}, [canUseAuthenticatedServer]);
 
 	const loadHome = useCallback(
 		async (
 			nextSession: AuthSession,
 			requestedGeneration = routeLoadGeneration.current,
 		) => {
+			if (!canUseAuthenticatedServer()) return;
 			const isCurrent = () =>
+				canUseAuthenticatedServer() &&
 				sessionRef.current === nextSession &&
 				requestedGeneration === routeLoadGeneration.current;
 			if (homeLoadInFlight.current !== null) {
@@ -467,6 +485,7 @@ export function AppShell() {
 			if (isCurrent()) setError(null);
 			try {
 				do {
+					if (!canUseAuthenticatedServer()) break;
 					homeTrailingRefresh.current = false;
 					try {
 						void primeArtworkTicket(nextSession);
@@ -507,7 +526,7 @@ export function AppShell() {
 					});
 			}
 		},
-		[start],
+		[start, canUseAuthenticatedServer],
 	);
 	useEffect(() => {
 		loadHomeRef.current = loadHome;
@@ -550,7 +569,7 @@ export function AppShell() {
 
 	const prefetchRoute = useCallback(
 		(url: URL) => {
-			if (!session) return;
+			if (!session || !canUseAuthenticatedServer()) return;
 			if (url.pathname === "/library") {
 				return Promise.all([
 					import("@/components/pages/library-page"),
@@ -584,7 +603,7 @@ export function AppShell() {
 					fetchArtistData(session, targetArtistId),
 				]);
 		},
-		[session],
+		[session, canUseAuthenticatedServer],
 	);
 	useNavigationPrefetch(session ? prefetchRoute : null);
 
@@ -616,7 +635,9 @@ export function AppShell() {
 			requestedGeneration = routeLoadGeneration.current,
 			retryCount = 0,
 		) => {
+			if (!canUseAuthenticatedServer()) return;
 			const isCurrent = () =>
+				canUseAuthenticatedServer() &&
 				sessionRef.current === nextSession &&
 				requestedGeneration === routeLoadGeneration.current;
 			const finishProgress = start();
@@ -668,7 +689,7 @@ export function AppShell() {
 				finishProgress();
 			}
 		},
-		[fetchDetailPayload, pathname, start],
+		[fetchDetailPayload, pathname, start, canUseAuthenticatedServer],
 	);
 	useEffect(() => {
 		loadDetailRef.current = loadDetail;
@@ -681,8 +702,10 @@ export function AppShell() {
 			requestedGeneration = routeLoadGeneration.current,
 			options: AudioRouteLoadOptions = {},
 		) => {
+			if (!canUseAuthenticatedServer()) return;
 			const preserveCurrent = options.preserveCurrent === true;
 			const isCurrent = () =>
+				canUseAuthenticatedServer() &&
 				sessionRef.current === nextSession &&
 				requestedGeneration === routeLoadGeneration.current;
 			const finishProgress = preserveCurrent ? () => undefined : start();
@@ -726,7 +749,7 @@ export function AppShell() {
 				finishProgress();
 			}
 		},
-		[pathname, start],
+		[pathname, start, canUseAuthenticatedServer],
 	);
 
 	const loadArtist = useCallback(
@@ -736,8 +759,10 @@ export function AppShell() {
 			requestedGeneration = routeLoadGeneration.current,
 			options: AudioRouteLoadOptions = {},
 		) => {
+			if (!canUseAuthenticatedServer()) return;
 			const preserveCurrent = options.preserveCurrent === true;
 			const isCurrent = () =>
+				canUseAuthenticatedServer() &&
 				sessionRef.current === nextSession &&
 				requestedGeneration === routeLoadGeneration.current;
 			const finishProgress = preserveCurrent ? () => undefined : start();
@@ -781,11 +806,12 @@ export function AppShell() {
 				finishProgress();
 			}
 		},
-		[pathname, start],
+		[pathname, start, canUseAuthenticatedServer],
 	);
 
 	const refreshDetail = useCallback(
 		async (nextSession: AuthSession, itemId: string) => {
+			if (!canUseAuthenticatedServer()) return;
 			if (detailRefreshInFlight.current) {
 				detailTrailingRefresh.current = true;
 				detailRefreshController.current?.abort();
@@ -795,6 +821,7 @@ export function AppShell() {
 			const finishProgress = start();
 			try {
 				do {
+					if (!canUseAuthenticatedServer()) break;
 					detailTrailingRefresh.current = false;
 					const generation = ++detailRefreshGeneration.current;
 					const controller = new AbortController();
@@ -819,22 +846,37 @@ export function AppShell() {
 				finishProgress();
 			}
 		},
-		[fetchDetailPayload, start],
+		[fetchDetailPayload, start, canUseAuthenticatedServer],
 	);
 
 	useEffect(() => {
-		if (status !== "login" || pathname !== "/") return;
+		if (status !== "login" || pathname !== "/" || !canUseAuthenticatedServer()) return;
 		const controller = new AbortController();
 		void needsServerSetup(controller.signal).then((needed) => {
 			if (needed && !controller.signal.aborted && window.location.pathname === "/")
 				window.location.replace("/admin/setup/");
 		});
 		return () => controller.abort();
-	}, [status, pathname]);
+	}, [status, pathname, desktopServerReady, canUseAuthenticatedServer]);
 
 	useEffect(() => {
 		rememberLastNonPlayerPath(`${pathname}${currentSearch}`);
 	}, [currentSearch, pathname]);
+
+	useEffect(() => {
+		const bridge = window.zenstreamDesktop;
+		if (!bridge?.pendingSignIn || !bridge.acknowledgeSignIn) return;
+		let disposed = false;
+		void bridge.pendingSignIn().then(async (pending) => {
+			if (!pending || disposed) return;
+			await bridge.acknowledgeSignIn!(pending.nonce);
+		}).catch((handoverError) => {
+			if (disposed) return;
+			setError(handoverError instanceof Error ? handoverError.message : "Could not finish sign-in. Restart ZenStream to retry.");
+			setStatus("bootstrap-error");
+		});
+		return () => { disposed = true; };
+	}, []);
 
 	useEffect(() => {
 		if ((window.zenstreamDesktop && !desktopServerReady) || sessionRef.current)
@@ -943,6 +985,7 @@ export function AppShell() {
 	useEffect(() => {
 		if (
 			!session ||
+			!canUseAuthenticatedServer() ||
 			downloadsRoute ||
 			loadedPreferencesSession.current === session
 		)
@@ -950,20 +993,27 @@ export function AppShell() {
 		if (detailId && status !== "ready" && status !== "error") return;
 		loadedPreferencesSession.current = session;
 		loadPreferences(session);
-	}, [session, downloadsRoute, detailId, status, loadPreferences]);
+	}, [session, downloadsRoute, detailId, status, loadPreferences, desktopServerReady, canUseAuthenticatedServer]);
 
 	useEffect(() => {
 		if (
 			!session ||
+			!canUseAuthenticatedServer() ||
 			!["/search", "/settings", "/notifications", "/lumi"].includes(pathname)
 		)
 			return;
 		void primeArtworkTicket(session);
 		void primeResourceTicket(session);
-	}, [pathname, session]);
+	}, [pathname, session, desktopServerReady, canUseAuthenticatedServer]);
 
 	const handleLogin = async (username: string, password: string) => {
-		const response = await authenticateByName(username, password);
+		const response = await explicitSignIn(
+			username,
+			password,
+			window.zenstreamDesktop,
+			desktopLogoutBarrier,
+		);
+		if (!response) return;
 		const nextSession = sessionFromAuth(response);
 		setAuthCookies(nextSession);
 		sessionRef.current = nextSession;
@@ -1019,13 +1069,21 @@ export function AppShell() {
 
 	const handleLogout = useCallback(() => {
 		const currentSession = sessionRef.current;
-		if (!currentSession) return;
-		const activeSession = clearLocalSession(currentSession);
-		if (activeSession)
-			void revokeAuthSession(activeSession)
-				.catch(() => undefined)
-				.finally(() => window.zenstreamDesktop?.lock().catch(() => undefined));
-	}, [clearLocalSession]);
+		const bridge = window.zenstreamDesktop;
+		if (bridge) {
+			void explicitDesktopLogout(
+				bridge,
+				() => clearLocalSession(currentSession ?? undefined),
+				() => desktop?.snapshot?.offline === false && currentSession
+					? revokeAuthSession(currentSession)
+					: Promise.resolve(),
+			).catch(() => desktop?.notify("downloadSignOutFailed", true));
+		} else {
+			if (!currentSession) return;
+			const active = clearLocalSession(currentSession);
+			if (active) void revokeAuthSession(active).catch(() => undefined);
+		}
+	}, [clearLocalSession, desktop]);
 
 	const handlePasswordChanged = useCallback(() => {
 		clearLocalSession();
@@ -1148,7 +1206,7 @@ export function AppShell() {
 	}, [audioAlbumId, artistId, loadArtist, loadAudioAlbum, session]);
 
 	const handleLocaleChange = async (nextLocale: Locale) => {
-		const activeSession = session;
+		const activeSession = canUseAuthenticatedServer() ? session : null;
 		const generation = ++localeMutationGeneration.current;
 		const finishProgress = start();
 		setLocale(nextLocale);
@@ -1159,7 +1217,7 @@ export function AppShell() {
 			return;
 		}
 		const mutation = localeMutationQueue.current.then(async () => {
-			if (sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
 			return setLocalePreference(activeSession, nextLocale);
 		});
 		localeMutationQueue.current = mutation.then(
@@ -1175,6 +1233,7 @@ export function AppShell() {
 			storeLocale(savedLocale);
 			if (metadataLanguageRef.current.mode === "auto") {
 				const metadataGeneration = metadataLanguageMutationGeneration.current;
+				if (!canUseAuthenticatedServer()) return;
 				const updated = await getMetadataLanguagePreference(activeSession);
 				if (
 					generation !== localeMutationGeneration.current ||
@@ -1204,7 +1263,7 @@ export function AppShell() {
 	};
 
 	const handleMetadataLanguageChange = async (language: string | null) => {
-		const activeSession = session;
+		const activeSession = canUseAuthenticatedServer() ? session : null;
 		const generation = ++metadataLanguageMutationGeneration.current;
 		const optimistic = {
 			mode: language ? "explicit" : "auto",
@@ -1214,7 +1273,7 @@ export function AppShell() {
 		setMetadataLanguage(optimistic);
 		if (!activeSession) return;
 		const mutation = metadataLanguageMutationQueue.current.then(async () => {
-			if (sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
 			return setMetadataLanguagePreference(activeSession, language);
 		});
 		metadataLanguageMutationQueue.current = mutation.then(
@@ -1247,7 +1306,7 @@ export function AppShell() {
 		field: "audioLanguage" | "subtitleLanguage",
 		value: string | null,
 	) => {
-		const activeSession = session;
+		const activeSession = canUseAuthenticatedServer() ? session : null;
 		if (!activeSession) return;
 		const generation = ++playbackPreferenceMutationGeneration.current;
 		const optimistic = {
@@ -1257,7 +1316,7 @@ export function AppShell() {
 		playbackPreferenceRef.current = optimistic;
 		setPlaybackPreference(optimistic);
 		const mutation = playbackPreferenceMutationQueue.current.then(async () => {
-			if (sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
 			return savePlaybackPreference(activeSession, {
 				audioLanguage: optimistic.audioLanguage,
 				subtitleLanguage: optimistic.subtitleLanguage,
@@ -1287,13 +1346,13 @@ export function AppShell() {
 	};
 
 	const handleWatchHistoryChange = async (enabled: boolean) => {
-		const activeSession = session;
+		const activeSession = canUseAuthenticatedServer() ? session : null;
 		if (!activeSession) return;
 		const generation = ++watchHistoryMutationGeneration.current;
 		watchHistoryEnabledRef.current = enabled;
 		setWatchHistoryEnabled(enabled);
 		const mutation = watchHistoryMutationQueue.current.then(async () => {
-			if (sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
 			return saveWatchHistoryPreference(activeSession, enabled);
 		});
 		watchHistoryMutationQueue.current = mutation.then(
@@ -1321,10 +1380,11 @@ export function AppShell() {
 	};
 
 	const handleClearWatchHistory = useCallback(async () => {
+		if (!canUseAuthenticatedServer()) return;
 		const activeSession = sessionRef.current ?? session;
 		if (!activeSession) return;
 		await clearWatchHistory(activeSession);
-	}, [session]);
+	}, [session, canUseAuthenticatedServer]);
 
 	const local =
 		desktop?.snapshot?.profile &&
@@ -1536,7 +1596,7 @@ export function AppShell() {
 														onClearWatchHistory={handleClearWatchHistory}
 														onPlaybackPreferenceLoad={() => loadPreferences(displaySession)}
 														onPasswordChanged={handlePasswordChanged}
-														onLogout={local ? clearLocalSession : handleLogout}
+														onLogout={handleLogout}
 													/>
 												</HomeLayoutPreferencesProvider>
 											) : (

@@ -129,7 +129,11 @@ export interface DesktopUpdatePreferences {
 
 export interface DesktopDownloads {
 	signIn?(username: string, password: string): Promise<boolean>;
-	pendingSignIn?(): Promise<{ accountId: string; username: string; nonce: string } | null>;
+	pendingSignIn?(): Promise<{
+		accountId: string;
+		username: string;
+		nonce: string;
+	} | null>;
 	acknowledgeSignIn?(nonce: string): Promise<void>;
 	diagnostics?: {
 		state(verbose?: boolean): Promise<DesktopDiagnosticsState>;

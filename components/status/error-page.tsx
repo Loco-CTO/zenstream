@@ -101,10 +101,8 @@ export function ErrorPage({
 			return;
 		}
 		setLogoutFailed(false);
-		void explicitDesktopLogout(
-			bridge,
-			clear,
-			() => desktop?.snapshot?.offline === false && session
+		void explicitDesktopLogout(bridge, clear, () =>
+			desktop?.snapshot?.offline === false && session
 				? revokeAuthSession(session)
 				: Promise.resolve(),
 		).catch(() => setLogoutFailed(true));
@@ -160,7 +158,10 @@ function ErrorPageFrame({
 			)}
 			<main>
 				{logoutFailed && (
-					<p role="alert" className="relative z-40 mx-auto max-w-md px-4 pt-24 text-center text-red-300">
+					<p
+						role="alert"
+						className="relative z-40 mx-auto max-w-md px-4 pt-24 text-center text-red-300"
+					>
 						{t("downloadSignOutFailed")}
 					</p>
 				)}

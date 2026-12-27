@@ -20,7 +20,9 @@ describe("explicit desktop sign-in", () => {
 		async (reason) => {
 			const prior = { profile: "owner", cookiePresent: true };
 			const signIn = vi.fn().mockRejectedValue(new Error(reason));
-			await expect(explicitSignIn("owner", "password", { signIn })).rejects.toThrow(reason);
+			await expect(
+				explicitSignIn("owner", "password", { signIn }),
+			).rejects.toThrow(reason);
 			expect(authenticateByName).not.toHaveBeenCalled();
 			expect(prior).toEqual({ profile: "owner", cookiePresent: true });
 		},
@@ -33,7 +35,10 @@ describe("explicit desktop sign-in", () => {
 	});
 	it("waits for staged sign-in and never submits credentials from the renderer", async () => {
 		const gate = Promise.withResolvers<void>();
-		const signIn = vi.fn(async () => { await gate.promise; return true; });
+		const signIn = vi.fn(async () => {
+			await gate.promise;
+			return true;
+		});
 		const request = explicitSignIn("new-user", "password", { signIn });
 		expect(authenticateByName).not.toHaveBeenCalled();
 		gate.resolve();
@@ -98,7 +103,10 @@ describe("explicit desktop sign-in", () => {
 			lock: vi.fn(async () => {
 				order.push("lock");
 			}),
-			signIn: vi.fn(async () => { order.push("login"); return true; }),
+			signIn: vi.fn(async () => {
+				order.push("login");
+				return true;
+			}),
 		};
 		const revoke = vi.fn(async () => {
 			order.push("revoke");

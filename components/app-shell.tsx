@@ -256,7 +256,10 @@ export function AppShell() {
 		desktopReadyRef.current = desktopServerReady;
 	}, [desktopServerReady]);
 	const canUseAuthenticatedServer = useCallback(
-		() => typeof window === "undefined" || !window.zenstreamDesktop || desktopReadyRef.current,
+		() =>
+			typeof window === "undefined" ||
+			!window.zenstreamDesktop ||
+			desktopReadyRef.current,
 		[],
 	);
 	const { start } = useProgress();
@@ -379,79 +382,84 @@ export function AppShell() {
 	const detailRefreshController = useRef<AbortController | null>(null);
 	const detailLoadController = useRef<AbortController | null>(null);
 	const audioLoadController = useRef<AbortController | null>(null);
-	const loadPreferences = useCallback((nextSession: AuthSession) => {
-		if (!canUseAuthenticatedServer()) return;
-		const generation = ++preferencesGeneration.current;
-		const localeGeneration = localeMutationGeneration.current;
-		const metadataLanguageGeneration = metadataLanguageMutationGeneration.current;
-		const playbackMutationGeneration =
-			playbackPreferenceMutationGeneration.current;
-		const watchHistoryMutationGenerationAtLoad =
-			watchHistoryMutationGeneration.current;
-		const commit = (callback: () => void) => {
-			if (
-				generation === preferencesGeneration.current &&
-				canUseAuthenticatedServer() &&
-				sessionRef.current === nextSession
-			)
-				callback();
-		};
-		void getLocalePreference(nextSession)
-			.then((remoteLocale) => {
-				if (localeGeneration !== localeMutationGeneration.current) return;
-				commit(() => {
-					confirmedLocale.current = remoteLocale;
-					storeLocale(remoteLocale);
-					setLocale(remoteLocale);
-					setLocalePreferenceLoaded(true);
-				});
-			})
-			.catch(() => undefined);
-		void getMetadataLanguages(nextSession)
-			.then((value) => commit(() => setMetadataLanguages(value)))
-			.catch(() => undefined);
-		void getPlaybackPreference(nextSession)
-			.then((value) => {
+	const loadPreferences = useCallback(
+		(nextSession: AuthSession) => {
+			if (!canUseAuthenticatedServer()) return;
+			const generation = ++preferencesGeneration.current;
+			const localeGeneration = localeMutationGeneration.current;
+			const metadataLanguageGeneration =
+				metadataLanguageMutationGeneration.current;
+			const playbackMutationGeneration =
+				playbackPreferenceMutationGeneration.current;
+			const watchHistoryMutationGenerationAtLoad =
+				watchHistoryMutationGeneration.current;
+			const commit = (callback: () => void) => {
 				if (
-					playbackMutationGeneration !== playbackPreferenceMutationGeneration.current
+					generation === preferencesGeneration.current &&
+					canUseAuthenticatedServer() &&
+					sessionRef.current === nextSession
 				)
-					return;
-				commit(() => {
-					confirmedPlaybackPreference.current = value;
-					playbackPreferenceRef.current = value;
-					setPlaybackPreference(value);
-				});
-			})
-			.catch(() => undefined);
-		void getWatchHistoryPreference(nextSession)
-			.then((value) => {
-				if (
-					watchHistoryMutationGenerationAtLoad !==
-					watchHistoryMutationGeneration.current
-				)
-					return;
-				commit(() => {
-					confirmedWatchHistoryEnabled.current = value.enabled;
-					watchHistoryEnabledRef.current = value.enabled;
-					setWatchHistoryEnabled(value.enabled);
-					setWatchHistoryLoaded(true);
-				});
-			})
-			.catch(() => undefined);
-		void getMetadataLanguagePreference(nextSession)
-			.then((value) => {
-				if (
-					metadataLanguageGeneration !== metadataLanguageMutationGeneration.current
-				)
-					return;
-				commit(() => {
-					confirmedMetadataLanguage.current = value;
-					metadataLanguageRef.current = value;
-					setMetadataLanguage(value);
-				});
-			})
-			.catch(() => undefined);
-	}, [canUseAuthenticatedServer]);
+					callback();
+			};
+			void getLocalePreference(nextSession)
+				.then((remoteLocale) => {
+					if (localeGeneration !== localeMutationGeneration.current) return;
+					commit(() => {
+						confirmedLocale.current = remoteLocale;
+						storeLocale(remoteLocale);
+						setLocale(remoteLocale);
+						setLocalePreferenceLoaded(true);
+					});
+				})
+				.catch(() => undefined);
+			void getMetadataLanguages(nextSession)
+				.then((value) => commit(() => setMetadataLanguages(value)))
+				.catch(() => undefined);
+			void getPlaybackPreference(nextSession)
+				.then((value) => {
+					if (
+						playbackMutationGeneration !==
+						playbackPreferenceMutationGeneration.current
+					)
+						return;
+					commit(() => {
+						confirmedPlaybackPreference.current = value;
+						playbackPreferenceRef.current = value;
+						setPlaybackPreference(value);
+					});
+				})
+				.catch(() => undefined);
+			void getWatchHistoryPreference(nextSession)
+				.then((value) => {
+					if (
+						watchHistoryMutationGenerationAtLoad !==
+						watchHistoryMutationGeneration.current
+					)
+						return;
+					commit(() => {
+						confirmedWatchHistoryEnabled.current = value.enabled;
+						watchHistoryEnabledRef.current = value.enabled;
+						setWatchHistoryEnabled(value.enabled);
+						setWatchHistoryLoaded(true);
+					});
+				})
+				.catch(() => undefined);
+			void getMetadataLanguagePreference(nextSession)
+				.then((value) => {
+					if (
+						metadataLanguageGeneration !== metadataLanguageMutationGeneration.current
+					)
+						return;
+					commit(() => {
+						confirmedMetadataLanguage.current = value;
+						metadataLanguageRef.current = value;
+						setMetadataLanguage(value);
+					});
+				})
+				.catch(() => undefined);
+		},
+		[canUseAuthenticatedServer],
+	);
 
 	const loadHome = useCallback(
 		async (
@@ -850,7 +858,8 @@ export function AppShell() {
 	);
 
 	useEffect(() => {
-		if (status !== "login" || pathname !== "/" || !canUseAuthenticatedServer()) return;
+		if (status !== "login" || pathname !== "/" || !canUseAuthenticatedServer())
+			return;
 		const controller = new AbortController();
 		void needsServerSetup(controller.signal).then((needed) => {
 			if (needed && !controller.signal.aborted && window.location.pathname === "/")
@@ -867,15 +876,24 @@ export function AppShell() {
 		const bridge = window.zenstreamDesktop;
 		if (!bridge?.pendingSignIn || !bridge.acknowledgeSignIn) return;
 		let disposed = false;
-		void bridge.pendingSignIn().then(async (pending) => {
-			if (!pending || disposed) return;
-			await bridge.acknowledgeSignIn!(pending.nonce);
-		}).catch((handoverError) => {
-			if (disposed) return;
-			setError(handoverError instanceof Error ? handoverError.message : "Could not finish sign-in. Restart ZenStream to retry.");
-			setStatus("bootstrap-error");
-		});
-		return () => { disposed = true; };
+		void bridge
+			.pendingSignIn()
+			.then(async (pending) => {
+				if (!pending || disposed) return;
+				await bridge.acknowledgeSignIn!(pending.nonce);
+			})
+			.catch((handoverError) => {
+				if (disposed) return;
+				setError(
+					handoverError instanceof Error
+						? handoverError.message
+						: "Could not finish sign-in. Restart ZenStream to retry.",
+				);
+				setStatus("bootstrap-error");
+			});
+		return () => {
+			disposed = true;
+		};
 	}, []);
 
 	useEffect(() => {
@@ -996,7 +1014,15 @@ export function AppShell() {
 		if (detailId && status !== "ready" && status !== "error") return;
 		loadedPreferencesSession.current = session;
 		loadPreferences(session);
-	}, [session, downloadsRoute, detailId, status, loadPreferences, desktopServerReady, canUseAuthenticatedServer]);
+	}, [
+		session,
+		downloadsRoute,
+		detailId,
+		status,
+		loadPreferences,
+		desktopServerReady,
+		canUseAuthenticatedServer,
+	]);
 
 	useEffect(() => {
 		if (
@@ -1082,9 +1108,10 @@ export function AppShell() {
 			void explicitDesktopLogout(
 				bridge,
 				() => clearLocalSession(currentSession ?? undefined),
-				() => desktop?.snapshot?.offline === false && currentSession
-					? revokeAuthSession(currentSession)
-					: Promise.resolve(),
+				() =>
+					desktop?.snapshot?.offline === false && currentSession
+						? revokeAuthSession(currentSession)
+						: Promise.resolve(),
 			).catch(() => desktop?.notify("downloadSignOutFailed", true));
 		} else {
 			if (!currentSession) return;
@@ -1225,7 +1252,8 @@ export function AppShell() {
 			return;
 		}
 		const mutation = localeMutationQueue.current.then(async () => {
-			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession)
+				return null;
 			return setLocalePreference(activeSession, nextLocale);
 		});
 		localeMutationQueue.current = mutation.then(
@@ -1281,7 +1309,8 @@ export function AppShell() {
 		setMetadataLanguage(optimistic);
 		if (!activeSession) return;
 		const mutation = metadataLanguageMutationQueue.current.then(async () => {
-			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession)
+				return null;
 			return setMetadataLanguagePreference(activeSession, language);
 		});
 		metadataLanguageMutationQueue.current = mutation.then(
@@ -1324,7 +1353,8 @@ export function AppShell() {
 		playbackPreferenceRef.current = optimistic;
 		setPlaybackPreference(optimistic);
 		const mutation = playbackPreferenceMutationQueue.current.then(async () => {
-			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession)
+				return null;
 			return savePlaybackPreference(activeSession, {
 				audioLanguage: optimistic.audioLanguage,
 				subtitleLanguage: optimistic.subtitleLanguage,
@@ -1360,7 +1390,8 @@ export function AppShell() {
 		watchHistoryEnabledRef.current = enabled;
 		setWatchHistoryEnabled(enabled);
 		const mutation = watchHistoryMutationQueue.current.then(async () => {
-			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession) return null;
+			if (!canUseAuthenticatedServer() || sessionRef.current !== activeSession)
+				return null;
 			return saveWatchHistoryPreference(activeSession, enabled);
 		});
 		watchHistoryMutationQueue.current = mutation.then(

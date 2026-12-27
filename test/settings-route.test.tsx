@@ -66,6 +66,13 @@ vi.mock("@/lib/syncplay", async () => {
 describe("settings route", () => {
 	beforeEach(() => {
 		vi.restoreAllMocks();
+		// Unrelated shell requests must not reach a running local Orchestrator
+		// with the synthetic session used by these settings fixtures.
+		vi
+			.spyOn(globalThis, "fetch")
+			.mockRejectedValue(
+				new Error("No network response configured for this settings test"),
+			);
 		vi
 			.spyOn(jellyfin, "validateBrowserSession")
 			.mockImplementation(async (value) => value);
@@ -298,17 +305,13 @@ describe("settings route", () => {
 	});
 
 	it("returns Settings to login when a locale mutation receives 401", async () => {
-		vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+		vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
 			const url = String(input);
 			if (url.includes("/api/auth/refresh"))
 				return new Response(null, { status: 401 });
 			if (url.includes("/api/preferences/locale") && init?.method === "PATCH")
 				return new Response(null, { status: 401 });
-			if (url.includes("/api/auth/socket-ticket"))
-				return new Response(JSON.stringify({ ticket: "socket-ticket" }));
-			if (url.includes("/api/syncplay/groups"))
-				return new Response(JSON.stringify({ groups: [] }));
-			return new Response(JSON.stringify({}));
+			throw new Error("No network response configured for this settings test");
 		});
 		renderSettings();
 

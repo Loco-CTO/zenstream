@@ -1079,7 +1079,7 @@ export async function validateBrowserSession(
 		?.then((device) => {
 			if (!device) return;
 			return authenticatedFetch(
-				session,
+				validated,
 				"/api/auth/device",
 				{
 					method: "PUT",

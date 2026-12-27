@@ -156,7 +156,7 @@ describe("browser authentication transport", () => {
 		});
 	});
 
-	it("restores Desktop without waiting for the optional device update", async () => {
+	it("restores Desktop without a readable identity cookie or waiting for the device update", async () => {
 		vi.stubGlobal("zenstreamDesktop", {
 			build: { desktopVersion: "1.13.0-rc.4", platform: "win32" },
 			resolveDeviceId: vi.fn().mockResolvedValue("persisted-desktop-id"),
@@ -173,7 +173,7 @@ describe("browser authentication transport", () => {
 			.mockReturnValueOnce(deviceUpdate.promise);
 
 		try {
-			await expect(validateBrowserSession(session)).resolves.toEqual(session);
+			await expect(validateBrowserSession(null)).resolves.toEqual(session);
 			await vi.waitFor(() =>
 				expect(fetchMock).toHaveBeenNthCalledWith(
 					2,

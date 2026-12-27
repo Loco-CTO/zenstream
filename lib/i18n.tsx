@@ -77,7 +77,6 @@ export const TRANSLATION_KEYS = [
 	"downloadChangeServer",
 	"serverChoose",
 	"serverConnectTitle",
-	"serverSetupWindowTitle",
 	"serverAdd",
 	"serverAddressLabel",
 	"serverNameLabel",

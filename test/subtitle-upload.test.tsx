@@ -13,14 +13,18 @@ import { authenticatedFetch } from "@/lib/authenticated-request";
 
 const calls = vi.hoisted(() => ({
 	permissions: vi.fn(),
+	options: vi.fn(),
 	status: vi.fn(),
 	upload: vi.fn(),
 	bazarrStatus: vi.fn(),
 }));
 const translate = vi.hoisted(() => (key: string) => key);
-vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ t: translate }) }));
+vi.mock("@/lib/i18n", () => ({
+	useI18n: () => ({ t: translate, locale: "en" }),
+}));
 vi.mock("@/lib/media-api", () => ({
 	getSubtitleUploadPermissions: calls.permissions,
+	getSubtitleUploadOptions: calls.options,
 	getBazarrStatus: calls.bazarrStatus,
 	getSubtitleUploadStatus: calls.status,
 	uploadBazarrSubtitle: calls.upload,
@@ -56,12 +60,16 @@ describe("subtitle upload", () => {
 		vi.clearAllMocks();
 		calls.permissions.mockReset();
 		calls.status.mockReset();
+		calls.options.mockReset();
 		calls.upload.mockReset();
 		calls.permissions.mockResolvedValue({
 			allowUpload: true,
 			allowReplacement: true,
 		});
 		calls.status.mockResolvedValue({ state: "idle" });
+		calls.options.mockResolvedValue({
+			options: [{ language: "en", forced: false, hi: false }],
+		});
 	});
 	afterEach(() => {
 		cleanup();
@@ -76,6 +84,55 @@ describe("subtitle upload", () => {
 		renderUpload();
 		await waitFor(() => expect(calls.permissions).toHaveBeenCalled());
 		expect(screen.queryByText("subtitleUploadTitle")).toBeNull();
+		expect(calls.options).not.toHaveBeenCalled();
+	});
+
+	it("lists profile languages and only the variants offered for the chosen language", async () => {
+		calls.options.mockResolvedValue({
+			options: [
+				{ language: "en", forced: false, hi: false },
+				{ language: "ja", forced: true, hi: false },
+				{ language: "ja", forced: false, hi: true },
+			],
+		});
+		renderUpload();
+		expect(await screen.findByRole("option", { name: "Japanese" })).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("subtitleUploadLanguage"), {
+			target: { value: "ja" },
+		});
+		expect(
+			screen.queryByRole("option", { name: "subtitleUploadStandard" }),
+		).toBeNull();
+		fireEvent.change(screen.getByLabelText("subtitleUploadVariant"), {
+			target: { value: "01" },
+		});
+		const file = new File(["subtitle"], "fixture.srt");
+		fireEvent.change(screen.getByLabelText("subtitleUploadFile"), {
+			target: { files: [file] },
+		});
+		calls.upload.mockResolvedValue({ state: "processing" });
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		expect(calls.upload).toHaveBeenCalledWith(
+			session,
+			"item",
+			"source",
+			file,
+			"ja",
+			false,
+			true,
+			false,
+		);
+	});
+
+	it("blocks upload when the source profile cannot be loaded and offers Retry", async () => {
+		calls.options.mockRejectedValueOnce(new Error("unavailable"));
+		renderUpload();
+		expect(await screen.findByText("subtitleUploadOptionsFailed")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "subtitleUploadAction" }),
+		).toBeDisabled();
+		fireEvent.click(screen.getByRole("button", { name: "retry" }));
+		expect(await screen.findByRole("option", { name: "English" })).toBeTruthy();
 	});
 
 	it("requires explicit confirmation after a collision", async () => {

@@ -2156,6 +2156,26 @@ export async function getSubtitleUploadStatus(
 	);
 }
 
+export type SubtitleUploadOption = {
+	language: string;
+	forced: boolean;
+	hi: boolean;
+};
+
+export async function getSubtitleUploadOptions(
+	session: AuthSession,
+	itemId: string,
+	sourceId: string,
+	signal?: AbortSignal,
+) {
+	const query = new URLSearchParams({ sourceId });
+	return catalogRequest<{ options: SubtitleUploadOption[] }>(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload/options?${query}`,
+		{ signal, cache: "no-store" },
+	);
+}
+
 export async function uploadBazarrSubtitle(
 	session: AuthSession,
 	itemId: string,

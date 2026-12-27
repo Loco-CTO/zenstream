@@ -437,11 +437,16 @@ bazarrSearchFailed: Could not search for subtitles
 bazarrDownloadFailed: Could not download that subtitle
 subtitleUploadTitle: Upload subtitles
 subtitleUploadFile: Subtitle file
-subtitleUploadLanguage: Language code (for example, en)
-subtitleUploadForced: Forced subtitles
-subtitleUploadHi: Hearing-impaired subtitles
+subtitleUploadLanguage: Language
+subtitleUploadVariant: Subtitle type
+subtitleUploadStandard: Standard
+subtitleUploadForced: Forced
+subtitleUploadHi: Hearing impaired (SDH)
+subtitleUploadForcedHi: Forced and hearing impaired (SDH)
+subtitleUploadOptionsFailed: Could not load upload languages from Bazarr.
+subtitleUploadNoOptions: Bazarr has no upload languages for this source.
 subtitleUploadAction: Upload
-subtitleUploadInputError: Choose a subtitle file and enter a two-letter language code.
+subtitleUploadInputError: Choose a subtitle file, language and subtitle type.
 subtitleUploadDenied: You do not have permission for this subtitle action.
 subtitleUploadFailed: Could not start the subtitle upload. Check the file and try again.
 subtitleUploadStatusFailed: Could not check the upload status. Try again.

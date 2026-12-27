@@ -412,11 +412,16 @@ bazarrSearchFailed: 字幕を検索できませんでした
 bazarrDownloadFailed: 字幕をダウンロードできませんでした
 subtitleUploadTitle: 字幕をアップロード
 subtitleUploadFile: 字幕ファイル
-subtitleUploadLanguage: 言語コード（例：en）
+subtitleUploadLanguage: 言語
+subtitleUploadVariant: 字幕の種類
+subtitleUploadStandard: 標準
+subtitleUploadForcedHi: 強制表示・聴覚障害者向け字幕（SDH）
+subtitleUploadOptionsFailed: Bazarr からアップロード可能な言語を読み込めませんでした。
+subtitleUploadNoOptions: このソースにアップロード可能な言語が Bazarr にありません。
 subtitleUploadForced: 強制字幕
 subtitleUploadHi: 聴覚障害者向け字幕
 subtitleUploadAction: アップロード
-subtitleUploadInputError: 字幕ファイルを選択し、2文字の言語コードを入力してください。
+subtitleUploadInputError: 字幕ファイル、言語、字幕の種類を選択してください。
 subtitleUploadDenied: この字幕操作を行う権限がありません。
 subtitleUploadFailed: 字幕のアップロードを開始できませんでした。ファイルを確認して再試行してください。
 subtitleUploadStatusFailed: アップロードの状態を確認できませんでした。再試行してください。

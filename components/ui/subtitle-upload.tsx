@@ -3,11 +3,13 @@
 import { Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+	getSubtitleUploadOptions,
 	getSubtitleUploadPermissions,
 	getSubtitleUploadStatus,
 	SubtitleUploadError,
 	uploadBazarrSubtitle,
 	type SubtitleWriteState,
+	type SubtitleUploadOption,
 } from "@/lib/media-api";
 import { useI18n } from "@/lib/i18n";
 import type { AuthSession } from "@/lib/session";
@@ -25,6 +27,10 @@ type UploadErrorKey =
 
 const sessionKeys = new WeakMap<AuthSession, number>();
 let nextSessionKey = 0;
+const variantKey = ({ forced, hi }: SubtitleUploadOption) =>
+	`${Number(forced)}${Number(hi)}`;
+const selectStyle =
+	"w-fit max-w-full rounded-lg border border-white/15 bg-neutral-900 px-3 py-2 text-white disabled:opacity-50";
 
 export function SubtitleUpload(props: SubtitleUploadProps) {
 	let sessionKey = sessionKeys.get(props.session);
@@ -50,15 +56,16 @@ function SubtitleUploadScope({
 	itemId,
 	sourceId,
 }: SubtitleUploadProps) {
-	const { t } = useI18n();
+	const { t, locale } = useI18n();
 	const [permissions, setPermissions] = useState<{
 		allowUpload: boolean;
 		allowReplacement: boolean;
 	} | null>(null);
 	const [file, setFile] = useState<File | null>(null);
-	const [language, setLanguage] = useState("en");
-	const [forced, setForced] = useState(false);
-	const [hi, setHi] = useState(false);
+	const [options, setOptions] = useState<SubtitleUploadOption[] | null>(null);
+	const [selected, setSelected] = useState<SubtitleUploadOption | null>(null);
+	const [optionsFailed, setOptionsFailed] = useState(false);
+	const [optionsAttempt, setOptionsAttempt] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [confirm, setConfirm] = useState(false);
 	const [error, setError] = useState<UploadErrorKey | null>(null);
@@ -107,6 +114,28 @@ function SubtitleUploadScope({
 		};
 	}, [session, itemId, sourceId]);
 
+	const allowUpload = permissions?.allowUpload === true;
+	useEffect(() => {
+		if (!allowUpload) return;
+		const controller = new AbortController();
+		void getSubtitleUploadOptions(session, itemId, sourceId, controller.signal)
+			.then(({ options: available }) => {
+				if (controller.signal.aborted) return;
+				setOptions(available);
+				setSelected(
+					available.find(
+						({ language, forced, hi }) => language === "en" && !forced && !hi,
+					) ??
+						available[0] ??
+						null,
+				);
+			})
+			.catch(() => {
+				if (!controller.signal.aborted) setOptionsFailed(true);
+			});
+		return () => controller.abort();
+	}, [allowUpload, session, itemId, sourceId, optionsAttempt]);
+
 	useEffect(() => {
 		if (state !== "processing" || checks >= 5) return;
 		let active = true;
@@ -135,6 +164,16 @@ function SubtitleUploadScope({
 	}, [state, checks, session, itemId, sourceId]);
 
 	if (!permissions?.allowUpload) return null;
+	const languages = Array.from(
+		new Set(options?.map(({ language }) => language)),
+	);
+	const languageNames = new Intl.DisplayNames(locale, { type: "language" });
+	const variants =
+		options?.filter(({ language }) => language === selected?.language) ?? [];
+	function choose(option: SubtitleUploadOption | undefined) {
+		setSelected(option ?? null);
+		setConfirm(false);
+	}
 	const blocked =
 		!statusReady ||
 		busy ||
@@ -143,7 +182,7 @@ function SubtitleUploadScope({
 		state === "busy";
 	async function submit(replace: boolean) {
 		if (submitting.current || !statusReady) return;
-		if (!file || !/^[a-z]{2}$/.test(language)) {
+		if (!file || !selected) {
 			setError("subtitleUploadInputError");
 			return;
 		}
@@ -159,9 +198,9 @@ function SubtitleUploadScope({
 				itemId,
 				sourceId,
 				file,
-				language,
-				forced,
-				hi,
+				selected.language,
+				selected.forced,
+				selected.hi,
 				replace,
 			);
 			if (scopeGeneration.current !== scope) return;
@@ -240,45 +279,73 @@ function SubtitleUploadScope({
 				</label>
 				<label className="flex flex-col gap-1.5">
 					{t("subtitleUploadLanguage")}
-					<input
-						value={language}
-						maxLength={2}
-						disabled={blocked}
-						onChange={(event) => {
-							setLanguage(event.target.value.toLowerCase());
-							setConfirm(false);
-						}}
-						className="w-24 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-white"
-					/>
+					<select
+						value={selected?.language ?? ""}
+						disabled={blocked || !selected}
+						onChange={(event) =>
+							choose(options?.find(({ language }) => language === event.target.value))
+						}
+						className={selectStyle}
+					>
+						{!selected && <option value="">—</option>}
+						{languages.map((language) => (
+							<option key={language} value={language}>
+								{languageNames.of(language) ?? language}
+							</option>
+						))}
+					</select>
 				</label>
-				<label className="flex items-center gap-2">
-					<input
-						type="checkbox"
-						checked={forced}
-						disabled={blocked}
-						onChange={(event) => {
-							setForced(event.target.checked);
-							setConfirm(false);
-						}}
-					/>
-					{t("subtitleUploadForced")}
+				<label className="flex flex-col gap-1.5">
+					{t("subtitleUploadVariant")}
+					<select
+						value={selected ? variantKey(selected) : ""}
+						disabled={blocked || !selected}
+						onChange={(event) =>
+							choose(
+								variants.find((variant) => variantKey(variant) === event.target.value),
+							)
+						}
+						className={selectStyle}
+					>
+						{!selected && <option value="">—</option>}
+						{variants.map((variant) => (
+							<option key={variantKey(variant)} value={variantKey(variant)}>
+								{t(
+									variant.forced && variant.hi
+										? "subtitleUploadForcedHi"
+										: variant.forced
+											? "subtitleUploadForced"
+											: variant.hi
+												? "subtitleUploadHi"
+												: "subtitleUploadStandard",
+								)}
+							</option>
+						))}
+					</select>
 				</label>
-				<label className="flex items-center gap-2">
-					<input
-						type="checkbox"
-						checked={hi}
-						disabled={blocked}
-						onChange={(event) => {
-							setHi(event.target.checked);
-							setConfirm(false);
-						}}
-					/>
-					{t("subtitleUploadHi")}
-				</label>
+				{optionsFailed ? (
+					<div role="alert">
+						{t("subtitleUploadOptionsFailed")}{" "}
+						<button
+							type="button"
+							className="underline"
+							onClick={() => {
+								setOptionsFailed(false);
+								setOptionsAttempt((attempt) => attempt + 1);
+							}}
+						>
+							{t("retry")}
+						</button>
+					</div>
+				) : !options ? (
+					<p role="status">{t("loading")}</p>
+				) : options.length === 0 ? (
+					<p role="status">{t("subtitleUploadNoOptions")}</p>
+				) : null}
 				<button
 					type="button"
 					onClick={() => void submit(false)}
-					disabled={blocked || !file}
+					disabled={blocked || !file || !selected}
 					className="inline-flex min-h-9 w-fit items-center gap-2 rounded-lg bg-white px-3.5 font-semibold text-black disabled:opacity-50"
 				>
 					<Upload className="h-4 w-4" />

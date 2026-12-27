@@ -35,6 +35,7 @@ import { useI18n } from "@/lib/i18n";
 import {
 	cachedPlaybackPreference,
 	getPlaybackPreference,
+	PreferenceInvalidatedError,
 	type PlaybackPreference,
 } from "@/lib/preferences";
 import {
@@ -47,7 +48,6 @@ import {
 	useDetailDownload,
 	type DownloadSelection,
 } from "@/components/desktop/detail-download";
-import { useDesktopDownloads } from "@/components/desktop/downloads-provider";
 import { HorizontalScroller } from "@/components/ui/horizontal-scroller";
 import {
 	MEDIA_CARD_IMAGE_CLASS,
@@ -250,14 +250,21 @@ function ItemDetail({
 		if (!canFetchTrackDetails) return;
 		const controller = new AbortController();
 		const { signal } = controller;
-		void getPlaybackPreference(session).then(
-			(value) => {
-				if (!signal.aborted) setPreference(value);
-			},
-			() => {
-				if (!signal.aborted) setTrackError(true);
-			},
-		);
+		async function loadPreference() {
+			while (!signal.aborted) {
+				try {
+					const value = await getPlaybackPreference(session);
+					if (!signal.aborted) setPreference(value);
+					return;
+				} catch (error) {
+					if (signal.aborted) return;
+					if (error instanceof PreferenceInvalidatedError) continue;
+					setTrackError(true);
+					return;
+				}
+			}
+		}
+		void loadPreference();
 		return () => controller.abort();
 	}, [canFetchTrackDetails, session, attempt]);
 	function goBack() {
@@ -476,6 +483,30 @@ function ItemDetail({
 							)}
 							<DetailActionsMenu
 								actions={[
+									{
+										id: "favorite",
+										label: t(
+											item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite",
+										),
+										icon: (
+											<Heart fill={item.UserData?.IsFavorite ? "currentColor" : "none"} />
+										),
+										onSelect: () => void toggleFavorite(),
+										narrowOnly: true,
+									},
+									isFollowable
+										? {
+												id: "follow",
+												label: t(item.UserData?.IsFollowing ? "unfollow" : "follow"),
+												icon: (
+													<Bookmark
+														fill={item.UserData?.IsFollowing ? "currentColor" : "none"}
+													/>
+												),
+												onSelect: () => void toggleFollowing(),
+												narrowOnly: true,
+											}
+										: null,
 									download.action,
 									{
 										id: "watched",
@@ -765,10 +796,12 @@ function ActionButton({
 }) {
 	return (
 		<button
+			type="button"
 			aria-label={label}
+			aria-pressed={active}
 			title={label}
 			onClick={onClick}
-			className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${active ? "border-violet-400/40 bg-violet-500/15 text-violet-300" : "border-white/15 bg-white/5 text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 hover:bg-white/10"}`}
+			className={`hidden h-10 w-10 items-center justify-center rounded-full border transition sm:flex ${active ? "border-violet-400/40 bg-violet-500/15 text-violet-300" : "border-white/15 bg-white/5 text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 hover:bg-white/10"}`}
 		>
 			{icon}
 		</button>
@@ -910,7 +943,6 @@ export function EpisodeCard({
 	session?: AuthSession;
 }) {
 	const [currentEpisode, setCurrentEpisode] = useState(episode);
-	const desktop = useDesktopDownloads();
 	const image = landscapeImage(episode);
 	const progress = progressPercent(episode);
 	const preview = useHoverPreview(episode.Id, episode.RunTimeTicks, session);
@@ -967,7 +999,7 @@ export function EpisodeCard({
 					{episode.Overview}
 				</p>
 			</Link>
-			{session && (!horizontal || desktop) && (
+			{session && !horizontal && (
 				<ItemActionButtons
 					item={currentEpisode}
 					downloadSelection={{
@@ -1002,7 +1034,7 @@ function ItemActionButtons({
 	const { t } = useI18n();
 	const download = useDetailDownload(downloadSelection);
 	const buttonClass =
-		"flex h-8 w-8 items-center justify-center rounded-md transition hover:bg-white/[.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/50";
+		"hidden h-8 w-8 items-center justify-center rounded-md transition hover:bg-white/[.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300/50 sm:flex";
 	const activeButtonClass = "text-violet-300 hover:text-white";
 	const inactiveButtonClass =
 		"text-white [&>svg]:icon-muted hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100";
@@ -1028,6 +1060,15 @@ function ItemActionButtons({
 				compact
 				label={t("detailItemMoreActions", { title: item.Name })}
 				actions={[
+					{
+						id: "favorite",
+						label: t(item.UserData?.IsFavorite ? "removeFavorite" : "addFavorite"),
+						icon: (
+							<Heart fill={item.UserData?.IsFavorite ? "currentColor" : "none"} />
+						),
+						onSelect: () => onToggle("IsFavorite"),
+						narrowOnly: true,
+					},
 					download.action,
 					{
 						id: "watched",

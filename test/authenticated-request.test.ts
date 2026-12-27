@@ -114,6 +114,7 @@ function createSharedIndexedDb(
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 	clearAuthCookies();
 	window.localStorage.removeItem(refreshAttemptIdKey());
 });
@@ -153,6 +154,71 @@ describe("browser authentication transport", () => {
 			userId: "fresh",
 			username: "Fresh",
 		});
+	});
+
+	it("restores Desktop without a readable identity cookie or waiting for the device update", async () => {
+		vi.stubGlobal("zenstreamDesktop", {
+			build: { desktopVersion: "1.13.0-rc.4", platform: "win32" },
+			resolveDeviceId: vi.fn().mockResolvedValue("persisted-desktop-id"),
+		});
+		const deviceUpdate = Promise.withResolvers<Response>();
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(
+				Response.json({
+					user: { id: "user-1", username: "Alex" },
+					artworkTicket: "art",
+				}),
+			)
+			.mockReturnValueOnce(deviceUpdate.promise);
+
+		try {
+			await expect(validateBrowserSession(null)).resolves.toEqual(session);
+			await vi.waitFor(() =>
+				expect(fetchMock).toHaveBeenNthCalledWith(
+					2,
+					expect.stringContaining("/api/auth/device"),
+					expect.objectContaining({
+						method: "PUT",
+						credentials: "include",
+						headers: expect.objectContaining({
+							"Content-Type": "application/json",
+							"X-ZenStream-Auth-Flow": "refresh-v1",
+						}),
+					}),
+				),
+			);
+			expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+				deviceId: "persisted-desktop-id",
+				deviceType: "desktop",
+				deviceName: "ZenStream Desktop",
+				clientName: "ZenStream Desktop",
+				clientVersion: "1.13.0-rc.4",
+				operatingSystem: "Windows",
+			});
+		} finally {
+			deviceUpdate.resolve(new Response(null, { status: 404 }));
+		}
+	});
+
+	it("restores the admin browser identity without a readable identity cookie", async () => {
+		const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			Response.json({
+				user: { id: "admin-user", username: "Owner" },
+				canAdminister: true,
+			}),
+		);
+
+		await expect(validateBrowserSession(null)).resolves.toEqual({
+			token: "",
+			userId: "admin-user",
+			username: "Owner",
+			canAdminister: true,
+		});
+		expect(request).toHaveBeenCalledWith(
+			expect.stringContaining("/api/auth/bootstrap"),
+			expect.objectContaining({ credentials: "include" }),
+		);
 	});
 
 	it("single-flights browser refresh and retries concurrent 401s once", async () => {

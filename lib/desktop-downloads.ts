@@ -67,6 +67,7 @@ export type StoragePreferences = {
 	ahead: number;
 };
 export interface DownloadSnapshot {
+	handoverPending?: boolean;
 	storage?: StoragePreferences & {
 		folder: string;
 		usedBytes: number;
@@ -88,6 +89,7 @@ export interface DownloadSnapshot {
 	reconnectIssue?: "unavailable" | "authentication" | "identity" | null;
 	connected: boolean;
 	authenticated: boolean;
+	authenticationPending?: number;
 	quality: DownloadQuality;
 	entries: DownloadEntry[];
 	followedSeries: Array<{ id: string; title: string }>;
@@ -126,6 +128,25 @@ export interface DesktopUpdatePreferences {
 }
 
 export interface DesktopDownloads {
+	signIn?(username: string, password: string): Promise<boolean>;
+	stageAccountTransfer?(
+		operationId: string,
+	): Promise<{ state: "staged" | "cancelled" }>;
+	pendingSignIn?(): Promise<{
+		accountId: string;
+		username: string;
+		nonce: string;
+	} | null>;
+	acknowledgeSignIn?(nonce: string): Promise<void>;
+	diagnostics?: {
+		state(verbose?: boolean): Promise<DesktopDiagnosticsState>;
+		open(): Promise<void>;
+		export(): Promise<boolean>;
+		report(
+			event: DesktopPlaybackDiagnostic,
+			reason?: "media-ended" | "player-closed" | "media-error",
+		): void;
+	};
 	updatePreferences?: {
 		check?(): Promise<DesktopUpdatePreferences>;
 		download?(): Promise<DesktopUpdatePreferences>;
@@ -138,11 +159,13 @@ export interface DesktopDownloads {
 	};
 	build?: {
 		desktopVersion: string;
+		platform?: string;
 		desktopSha?: string;
 		webVersion?: string;
 		webSha?: string;
 		channel?: "stable" | "preview";
 	};
+	resolveDeviceId?(rendererId: string): Promise<string>;
 	appScaling?: DesktopAppScaling;
 	preferences?(patch?: Partial<DesktopPreferences>): Promise<DesktopPreferences>;
 	storage?(patch: Partial<StoragePreferences>): Promise<void>;
@@ -166,9 +189,28 @@ export interface DesktopDownloads {
 	): Promise<void>;
 	settings(quality: DownloadQuality): Promise<void>;
 	offline(enabled: boolean): Promise<void>;
+	expireAuthentication?(accountId: string): Promise<void>;
+	onInventoryError?(
+		callback: (detail?: { preserve: boolean }) => void,
+	): () => void;
+	prepareLogout?(): Promise<void>;
 	lock(): Promise<void>;
 	onChange(callback: (snapshot: DownloadSnapshot) => void): () => void;
 }
+
+export type DesktopDiagnosticsState = {
+	desktopVersion: string | null;
+	webVersion: string | null;
+	verbose: boolean;
+};
+
+export type DesktopPlaybackDiagnostic =
+	| "local.video-started"
+	| "local.video-stopped"
+	| "local.video-interrupted"
+	| "local.music-started"
+	| "local.music-stopped"
+	| "local.music-interrupted";
 
 declare global {
 	interface Window {

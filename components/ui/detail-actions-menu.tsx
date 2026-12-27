@@ -7,6 +7,7 @@ import {
 	useId,
 	useRef,
 	useState,
+	useSyncExternalStore,
 	type CSSProperties,
 	type KeyboardEvent,
 	type ReactNode,
@@ -23,7 +24,20 @@ export type DetailAction = {
 	onSelect: () => void;
 	disabled?: boolean;
 	divider?: boolean;
+	narrowOnly?: boolean;
 };
+
+const narrowActionsQuery = "(width < 40rem)";
+
+function subscribeToNarrowActions(onChange: () => void) {
+	const query = window.matchMedia?.(narrowActionsQuery);
+	query?.addEventListener("change", onChange);
+	return () => query?.removeEventListener("change", onChange);
+}
+
+function hasNarrowActions() {
+	return window.matchMedia?.(narrowActionsQuery)?.matches ?? false;
+}
 
 export function DetailActionsMenu({
 	actions,
@@ -44,7 +58,14 @@ export function DetailActionsMenu({
 	const panel = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 	const [position, setPosition] = useState<CSSProperties>();
-	const activeActions = actions.filter((action) => action !== null);
+	const narrow = useSyncExternalStore(
+		subscribeToNarrowActions,
+		hasNarrowActions,
+		() => false,
+	);
+	const activeActions = actions
+		.filter((action) => action !== null)
+		.filter((action) => !action.narrowOnly || narrow);
 	const name = label ?? t("detailMoreActions");
 
 	const close = useCallback(
@@ -95,13 +116,13 @@ export function DetailActionsMenu({
 			window.removeEventListener("scroll", place, true);
 			window.removeEventListener("resize", place);
 		};
-	}, [close, open, portal, trigger]);
+	}, [close, narrow, open, portal, trigger]);
 
 	const positioned = Boolean(position);
 	useEffect(() => {
 		if (open && positioned)
 			panel.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
-	}, [open, positioned]);
+	}, [open, positioned, narrow]);
 
 	function navigate(event: KeyboardEvent) {
 		event.stopPropagation();
@@ -178,7 +199,7 @@ export function DetailActionsMenu({
 										close(true);
 										action.onSelect();
 									}}
-									className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs text-white/80 outline-none transition hover:bg-white/[.07] hover:text-white focus:bg-white/10 focus:text-white disabled:opacity-40 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:opacity-75"
+									className="flex min-h-10 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-xs text-white/80 outline-none transition hover:bg-white/[.07] hover:text-white focus:bg-white/10 focus:text-white disabled:opacity-40 sm:min-h-8 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:opacity-75"
 								>
 									{action.icon}
 									{action.label}

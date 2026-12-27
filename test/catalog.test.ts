@@ -23,8 +23,13 @@ import {
 } from "@/lib/media-api";
 
 const session = { token: "opaque-token", userId: "user-1", username: "Alex" };
+const chromeOnWindows =
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/134.0.0.0 Safari/537.36";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
 
 describe("catalog client", () => {
 	it("refreshes pending track metadata through the stored header only", async () => {
@@ -672,6 +677,7 @@ describe("catalog client", () => {
 	});
 
 	it("sends JSON credentials to the account login endpoint", async () => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(chromeOnWindows);
 		const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
 			new Response(
 				JSON.stringify({
@@ -692,6 +698,9 @@ describe("catalog client", () => {
 		expect(body.device).toMatchObject({
 			deviceType: "browser",
 			clientName: "ZenStream Web",
+			browser: "Chrome",
+			operatingSystem: "Windows",
+			deviceName: "Chrome on Windows",
 		});
 	});
 
@@ -713,6 +722,61 @@ describe("catalog client", () => {
 			expect.stringContaining("/api/playback/items/movie-1/negotiate"),
 			expect.objectContaining({ method: "POST" }),
 		);
+	});
+
+	it("uses the packaged Desktop identity for login and playback with the existing device key", async () => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(chromeOnWindows);
+		const resolveDeviceId = vi.fn().mockResolvedValue("existing-desktop-id");
+		vi.stubGlobal("zenstreamDesktop", {
+			build: { desktopVersion: "1.13.0-rc.4", platform: "win32" },
+			resolveDeviceId,
+		});
+		let rendererDeviceId = "existing-desktop-id";
+		const readStorage = Storage.prototype.getItem;
+		vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+			this: Storage,
+			key,
+		) {
+			return key === "zenstream.device-id"
+				? rendererDeviceId
+				: readStorage.call(this, key);
+		});
+		const writeStorage = vi.spyOn(Storage.prototype, "setItem");
+		const fetchMock = vi
+			.spyOn(globalThis, "fetch")
+			.mockResolvedValueOnce(
+				Response.json({ user: { id: "u", username: "alex" } }),
+			)
+			.mockResolvedValueOnce(
+				Response.json({
+					mode: "direct",
+					url: "/api/playback/items/movie-1/stream",
+					source: { id: "source-1", container: "mp4", streams: [] },
+				}),
+			);
+
+		await authenticateByName("alex", "password-123");
+		rendererDeviceId = "new-loopback-origin";
+		await getPlaybackInfo(session, "movie-1");
+
+		expect(resolveDeviceId).toHaveBeenNthCalledWith(1, "existing-desktop-id");
+		expect(resolveDeviceId).toHaveBeenNthCalledWith(2, "new-loopback-origin");
+		expect(writeStorage).toHaveBeenCalledWith(
+			"zenstream.device-id",
+			"existing-desktop-id",
+		);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		for (const [, init] of fetchMock.mock.calls) {
+			const { device } = JSON.parse(String(init?.body));
+			expect(device).toEqual({
+				deviceId: "existing-desktop-id",
+				deviceType: "desktop",
+				deviceName: "ZenStream Desktop",
+				clientName: "ZenStream Desktop",
+				clientVersion: "1.13.0-rc.4",
+				operatingSystem: "Windows",
+			});
+		}
 	});
 
 	it("loads playback source metadata without negotiating playback", async () => {

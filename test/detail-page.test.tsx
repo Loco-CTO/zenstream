@@ -1,4 +1,5 @@
 import {
+	act,
 	fireEvent,
 	render,
 	screen,
@@ -13,6 +14,7 @@ import {
 } from "@/components/pages/detail-page";
 import { ProgressProvider } from "@/components/status/progress-indicator";
 import type { DetailData, MediaItem } from "@/lib/media-api";
+import { clearPreferenceCache } from "@/lib/preferences";
 
 const session = { token: "token", userId: "user", username: "Alex" };
 const router = vi.hoisted(() => ({
@@ -38,6 +40,48 @@ describe("detail views", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+	});
+
+	it("reloads preferences invalidated while the detail page remains open", async () => {
+		clearPreferenceCache(session);
+		let requests = 0;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+				if (!String(input).includes("/api/preferences/playback"))
+					return Promise.resolve(new Response(null, { status: 204 }));
+				requests++;
+				if (requests > 1)
+					return Promise.resolve(
+						Response.json({
+							audioLanguage: null,
+							subtitleLanguage: null,
+							audioLanguages: [],
+							subtitleLanguages: [],
+						}),
+					);
+				return new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener(
+						"abort",
+						() => reject(new DOMException("Aborted", "AbortError")),
+						{ once: true },
+					);
+				});
+			}),
+		);
+		renderDetail({
+			item: movie(),
+			seasons: [],
+			episodes: [],
+			similar: [],
+			playbackSource: { Id: "src", MediaStreams: [] },
+		});
+		await waitFor(() => expect(requests).toBe(1));
+		clearPreferenceCache(session);
+		await waitFor(() => expect(requests).toBe(2));
+		expect(
+			screen.queryByText("Could not load tracks or language preferences."),
+		).not.toBeInTheDocument();
 	});
 
 	it("renders embedded tracks before preferences and keeps them on failure", async () => {
@@ -68,6 +112,53 @@ describe("detail views", () => {
 		expect(
 			vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith("/source")),
 		).toBe(false);
+	});
+
+	it("retries a failed preference request while keeping stored tracks available", async () => {
+		clearPreferenceCache(session);
+		let requests = 0;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((input: RequestInfo | URL) => {
+				if (!String(input).includes("/api/preferences/playback"))
+					return Promise.resolve(new Response(null, { status: 204 }));
+				requests++;
+				return Promise.resolve(
+					requests === 1
+						? new Response(null, { status: 500 })
+						: Response.json({
+								audioLanguage: null,
+								subtitleLanguage: null,
+								audioLanguages: [],
+								subtitleLanguages: [],
+							}),
+				);
+			}),
+		);
+		renderDetail({
+			item: movie(),
+			seasons: [],
+			episodes: [],
+			similar: [],
+			playbackSource: {
+				Id: "src",
+				MediaStreams: [{ Type: "Subtitle", Index: 4, DisplayTitle: "French" }],
+			},
+		});
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		expect(screen.getByRole("combobox", { name: "Subtitles" })).toHaveTextContent(
+			"French",
+		);
+		fireEvent.click(retry);
+		await waitFor(() => expect(requests).toBe(2));
+		await waitFor(() =>
+			expect(
+				screen.queryByText("Could not load tracks or language preferences."),
+			).not.toBeInTheDocument(),
+		);
+		expect(screen.getByRole("combobox", { name: "Subtitles" })).toHaveTextContent(
+			"French",
+		);
 	});
 
 	it("waits for explicit retry when the server has no stored probe", async () => {
@@ -142,6 +233,51 @@ describe("detail views", () => {
 		expect(screen.queryByRole("menu")).toBeNull();
 		expect(more).toHaveFocus();
 	});
+
+	it.each(["Movie", "Series"])(
+		"moves %s favorite and follow into More actions at narrow widths",
+		async (type) => {
+			const query = Object.assign(new EventTarget(), { matches: false });
+			vi.stubGlobal("matchMedia", () => query);
+			renderDetail({
+				item: { ...movie(), Type: type },
+				seasons: [],
+				episodes: [],
+				similar: [],
+			});
+
+			const more = screen.getByRole("button", { name: "More actions" });
+			fireEvent.click(more);
+			const menu = screen.getByRole("menu", { name: "More actions" });
+			expect(
+				within(menu).queryByRole("menuitem", { name: "Add to favorites" }),
+			).toBeNull();
+
+			act(() => {
+				query.matches = true;
+				query.dispatchEvent(new Event("change"));
+			});
+			expect(screen.getByRole("button", { name: "Play" })).toBeVisible();
+			expect(within(menu).getByRole("menuitem", { name: "Follow" })).toBeVisible();
+			fireEvent.click(
+				within(menu).getByRole("menuitem", { name: "Add to favorites" }),
+			);
+			expect(more).toHaveFocus();
+			await waitFor(() =>
+				expect(
+					screen.getByRole("button", { name: "Remove from favorites" }),
+				).toHaveAttribute("aria-pressed", "true"),
+			);
+
+			fireEvent.click(more);
+			expect(
+				within(screen.getByRole("menu", { name: "More actions" })).getByRole(
+					"menuitem",
+					{ name: "Remove from favorites" },
+				),
+			).toBeVisible();
+		},
+	);
 
 	it("shows the downloader after off without changing the selected track", async () => {
 		const playback = stubEpisodePlayback({

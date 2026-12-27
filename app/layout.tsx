@@ -6,6 +6,7 @@ import { ProgressProvider } from "@/components/status/progress-indicator";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { AppRouteShell } from "@/components/app-route-shell";
 import { DesktopDownloadsProvider } from "@/components/desktop/downloads-provider";
+import { DesktopWindowTitlebar } from "@/components/desktop/window-titlebar";
 import { indexingDirectives } from "@/lib/indexing-policy.mjs";
 import "./globals.css";
 
@@ -51,11 +52,7 @@ export default function RootLayout({
 			<body>
 				<Script src="/runtime-config.js" strategy="beforeInteractive" />
 				<ServiceWorkerRegistration />
-				<div className="zenstream-window-titlebar" aria-hidden="true">
-					<div className="zenstream-window-drag">
-						<span>ZenStream</span>
-					</div>
-				</div>
+				<DesktopWindowTitlebar />
 				<div className="zenstream-window-content contents">
 					<div className="zenstream-window-page contents">
 						<ProgressProvider>

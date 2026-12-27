@@ -1,5 +1,6 @@
 "use client";
 
+import { AudioTrackTableHeader } from "@/components/audio/audio-track-table-header";
 import { InlineRetry } from "@/components/status/inline-retry";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,10 +16,10 @@ import {
 } from "react";
 import {
 	ArrowLeft,
-	Clock,
 	LockKeyhole,
 	Play,
 	Share2,
+	Shuffle,
 	SquarePen,
 	Trash2,
 	X,
@@ -589,6 +590,7 @@ export function PlaylistDetailPage({
 			<div className="mt-7 flex flex-wrap items-center gap-2">
 				<AudioDetailPlaybackActions
 					labelled
+					collapseShuffle
 					playLabel={t("play")}
 					shuffleLabel={t("shuffle")}
 					onPlay={() => void playFullPlaylist()}
@@ -598,6 +600,14 @@ export function PlaylistDetailPage({
 				/>
 				<DetailActionsMenu
 					actions={[
+						{
+							id: "shuffle",
+							label: t("shuffle"),
+							icon: <Shuffle />,
+							onSelect: () => void playFullPlaylist(undefined, true),
+							disabled: playlist.itemCount === 0 || playLoading,
+							narrowOnly: true,
+						},
 						download.action,
 						playlist.isOwner && !playlist.isPrivate && playlist.shareToken
 							? {
@@ -741,7 +751,6 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 	removeLabel,
 	nowPlayingLabel,
 }: PlaylistTrackListProps) {
-	const { t } = useI18n();
 	const baseIndexByEntryId = new Map(
 		items.map((entry, index) => [entry.entryId, index]),
 	);
@@ -752,16 +761,7 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 			onClickCapture={onClickCapture}
 			className="mt-8"
 		>
-			<div className="mb-1 grid items-center px-2 pb-2 text-[11px] font-semibold uppercase tracking-widest text-white/22 [grid-template-columns:28px_minmax(0,1fr)_48px_64px] sm:[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px]">
-				<span className="text-center">#</span>
-				<span>{t("track")}</span>
-				<span className="hidden sm:inline">{t("artist")}</span>
-				<span className="hidden text-right sm:inline">{t("playCount")}</span>
-				<span className="flex justify-end" aria-label={t("duration")}>
-					<Clock className="h-3.5 w-3.5" />
-				</span>
-				<span aria-hidden="true" />
-			</div>
+			<AudioTrackTableHeader />
 			<div className="overflow-hidden">
 				{displayItems.map((entry, index) => {
 					const baseIndex = baseIndexByEntryId.get(entry.entryId) ?? index;
@@ -784,7 +784,7 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 							}}
 							data-audio-reorder-scope={isOwner ? "playlist" : undefined}
 							data-audio-reorder-index={baseIndex}
-							className={`group/track grid items-center rounded-md px-2 py-2.5 transition-colors [grid-template-columns:28px_minmax(0,1fr)_48px_64px] sm:[grid-template-columns:36px_minmax(0,1.5fr)_minmax(0,1fr)_72px_56px_64px] ${isOwner ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
+							className={`group/track audio-track-grid items-center rounded-md px-2 py-2.5 transition-colors ${isOwner ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}
 						>
 							<div role="cell" className="flex items-center justify-center">
 								{active && isPlaying ? (
@@ -803,7 +803,7 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 									</>
 								)}
 							</div>
-							<div role="cell" className="min-w-0 pr-4">
+							<div role="cell" className="min-w-0">
 								<button
 									type="button"
 									onClick={(event) => {
@@ -811,14 +811,14 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 										onPlayTrack(entry.item.Id);
 									}}
 									aria-label={`${playLabel} ${entry.item.Name}`}
-									className={`min-w-0 truncate text-left text-sm font-medium focus:outline-none focus-visible:underline ${active ? "text-white" : "text-white/85"}`}
+									className={`block max-w-full truncate text-left text-sm font-medium focus:outline-none focus-visible:underline ${active ? "text-white" : "text-white/85"}`}
 								>
 									{entry.item.Name}
 								</button>
 							</div>
 							<div
 								role="cell"
-								className="hidden min-w-0 truncate px-2 text-sm text-white/45 sm:block"
+								className="hidden min-w-0 truncate text-sm text-white/45 sm:block"
 								title={artistLabel || undefined}
 							>
 								{artistCredits.length > 0
@@ -843,19 +843,19 @@ const PlaylistTrackList = memo(function PlaylistTrackList({
 							</div>
 							<div
 								role="cell"
-								className="hidden px-2 text-right text-xs tabular-nums text-white/28 sm:block"
+								className="hidden text-right text-xs tabular-nums text-white/28 sm:block"
 							>
 								{entry.item.UserData?.PlayCount ?? 0}
 							</div>
 							<div
 								role="cell"
-								className="text-right text-xs tabular-nums text-white/28"
+								className="pr-1 text-right text-xs tabular-nums text-white/28"
 							>
 								{formatPlaylistTrackDuration(playlistTrackDurationSeconds(entry.item))}
 							</div>
 							<div
 								role="cell"
-								className="flex items-center justify-end gap-1"
+								className="audio-track-actions"
 								onClick={(event) => event.stopPropagation()}
 							>
 								<PlaylistRowActions

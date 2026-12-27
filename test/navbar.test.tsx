@@ -85,6 +85,24 @@ describe("Navbar", () => {
 		);
 	});
 
+	it.each([false, true])(
+		"shows the Admin Dashboard entry when canAdminister is %s",
+		(canAdminister) => {
+			render(
+				<Navbar
+					displayName="Test User"
+					userId="user-123"
+					session={{ ...session, canAdminister }}
+					onLogout={() => undefined}
+				/>,
+			);
+			fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+			const link = screen.queryByRole("link", { name: "Admin Dashboard" });
+			if (canAdminister) expect(link).toHaveAttribute("href", "/admin/");
+			else expect(link).toBeNull();
+		},
+	);
+
 	it("keeps Search in header actions and retains server controls while offline", () => {
 		const summary = vi.spyOn(notifications, "getNotificationSummary");
 		render(

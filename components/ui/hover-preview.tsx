@@ -59,6 +59,7 @@ export function useHoverPreview(
 			try {
 				const info = await getPlaybackInfo(session, itemId, {
 					directPlayOnly: true,
+					signal: controller.signal,
 				});
 				if (controller.signal.aborted) return;
 				const source = info.source;
@@ -91,14 +92,14 @@ export function useHoverPreview(
 							if (Number.isFinite(startTimeTicks))
 								video.currentTime = startTimeTicks / 10_000_000;
 						},
-						{ once: true },
+						{ once: true, signal: controller.signal },
 					);
 					await video.play();
 				};
 				await startPlayback();
 				if (!controller.signal.aborted) setActive(true);
 			} catch {
-				stop();
+				if (!controller.signal.aborted) stop();
 			}
 		}, HOVER_DELAY);
 	}, [autoplayBrowse, getVideo, itemId, runtimeTicks, session, stop]);

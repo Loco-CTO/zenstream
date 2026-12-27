@@ -1,7 +1,8 @@
 import { getAuthSession, type AuthSession } from "@/lib/session";
 import {
-	browserDeviceMetadata,
 	browserDeviceProfile,
+	clientDeviceMetadata,
+	desktopDeviceMetadata,
 } from "@/lib/browser-device-profile";
 import {
 	AUTH_FLOW_HEADER,
@@ -943,7 +944,7 @@ export async function authenticateByName(
 			body: JSON.stringify({
 				username: username.trim(),
 				password,
-				device: browserDeviceMetadata(),
+				device: (await clientDeviceMetadata()) ?? undefined,
 				authFlow: AUTH_FLOW_VERSION,
 			}),
 			credentials: "include",
@@ -990,17 +991,18 @@ export async function registerWithInvite(
 }
 
 export async function validateBrowserSession(
-	session: AuthSession,
+	session: AuthSession | null,
 ): Promise<AuthSession | null> {
+	const requestSession = session ?? { token: "", userId: "", username: "" };
 	let response = await authenticatedFetch(
-		session,
+		requestSession,
 		"/api/auth/bootstrap",
 		{ cache: "no-store" },
 		{ notifyOnUnauthorized: false },
 	);
 	if (response.status === 404) {
 		response = await authenticatedFetch(
-			session,
+			requestSession,
 			"/api/auth/me",
 			{ cache: "no-store" },
 			{ notifyOnUnauthorized: false },
@@ -1017,6 +1019,7 @@ export async function validateBrowserSession(
 		resourceTicketExpiresIn?: unknown;
 		artworkTicket?: unknown;
 		artworkTicketExpiresIn?: unknown;
+		canAdminister?: unknown;
 	};
 	if (typeof payload.user?.id !== "string")
 		throw new Error("Server did not return a complete session response.");
@@ -1048,6 +1051,8 @@ export async function validateBrowserSession(
 				? payload.user.username
 				: "ZenStream",
 	};
+	if (typeof payload.canAdminister === "boolean")
+		validated.canAdminister = payload.canAdminister;
 	if ("avatarVersion" in payload.user) {
 		validated.avatarVersion =
 			typeof payload.user.avatarVersion === "string"
@@ -1069,6 +1074,22 @@ export async function validateBrowserSession(
 	} else {
 		await primeArtworkTicket(validated);
 	}
+	// Older servers lack the endpoint. Session restoration succeeds independently.
+	void desktopDeviceMetadata()
+		?.then((device) => {
+			if (!device) return;
+			return authenticatedFetch(
+				validated,
+				"/api/auth/device",
+				{
+					method: "PUT",
+					body: JSON.stringify(device),
+					signal: AbortSignal.timeout(5000),
+				},
+				{ notifyOnUnauthorized: false },
+			);
+		})
+		.catch(() => undefined);
 	return validated;
 }
 
@@ -1835,6 +1856,7 @@ export async function getPlaybackInfo(
 		audioStreamId?: number;
 		forceTranscoding?: boolean;
 		directPlayOnly?: boolean;
+		signal?: AbortSignal;
 		requestedMode?: "video-transcode";
 		audioStreamingProfile?: typeof MUSIC_DATA_SAVER_PROFILE;
 		videoStreamingProfile?: InitialVideoProfile;
@@ -1866,12 +1888,13 @@ export async function getPlaybackInfo(
 		url: string;
 	}>(session, `/api/playback/items/${encodeURIComponent(itemId)}/negotiate`, {
 		method: "POST",
+		signal: options.signal,
 		body: JSON.stringify({
 			playbackAccessMode: "lease-v1",
 			viewerTracking: options.audioStreamingProfile ? undefined : "hls-v1",
 			viewerControl: options.viewerControl,
 			engine: "web",
-			device: browserDeviceMetadata(),
+			device: (await clientDeviceMetadata()) ?? undefined,
 			sourceId: options.sourceId,
 			forceTranscoding: options.forceTranscoding === true,
 			requestedMode: options.requestedMode,
@@ -2091,6 +2114,100 @@ export async function downloadBazarrSubtitle(
 			body: JSON.stringify({ sourceId, matchId }),
 		},
 	);
+}
+
+export type SubtitleWriteState =
+	"idle" | "processing" | "uncertain" | "unconfirmed" | "failed" | "busy";
+
+export class SubtitleUploadError extends Error {
+	constructor(
+		readonly status: number,
+		readonly code?: string,
+	) {
+		super(`Subtitle upload failed with ${status}.`);
+	}
+}
+
+export async function getSubtitleUploadPermissions(session: AuthSession) {
+	const result = await catalogRequest<{
+		user?: {
+			subtitlePermissions?: {
+				allowSubtitleUploads?: boolean;
+				allowSubtitleReplacement?: boolean;
+			};
+		};
+	}>(session, "/api/auth/me");
+	return {
+		allowUpload: result.user?.subtitlePermissions?.allowSubtitleUploads === true,
+		allowReplacement:
+			result.user?.subtitlePermissions?.allowSubtitleReplacement === true,
+	};
+}
+
+export async function getSubtitleUploadStatus(
+	session: AuthSession,
+	itemId: string,
+	sourceId: string,
+) {
+	const query = new URLSearchParams({ sourceId });
+	return catalogRequest<{ state: SubtitleWriteState; sourceId: string }>(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload/status?${query}`,
+	);
+}
+
+export type SubtitleUploadOption = {
+	language: string;
+	forced: boolean;
+	hi: boolean;
+};
+
+export async function getSubtitleUploadOptions(
+	session: AuthSession,
+	itemId: string,
+	sourceId: string,
+	signal?: AbortSignal,
+) {
+	const query = new URLSearchParams({ sourceId });
+	return catalogRequest<{ options: SubtitleUploadOption[] }>(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload/options?${query}`,
+		{ signal, cache: "no-store" },
+	);
+}
+
+export async function uploadBazarrSubtitle(
+	session: AuthSession,
+	itemId: string,
+	sourceId: string,
+	file: File,
+	language: string,
+	forced: boolean,
+	hi: boolean,
+	replace: boolean,
+) {
+	const form = new FormData();
+	form.set("sourceId", sourceId);
+	form.set("language", language);
+	form.set("forced", String(forced));
+	form.set("hi", String(hi));
+	form.set("replace", String(replace));
+	form.set("file", file);
+	const response = await authenticatedFetch(
+		session,
+		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload`,
+		{ method: "POST", body: form },
+	);
+	if (!response.ok) {
+		const body = (await response.json().catch(() => null)) as {
+			detail?: { code?: string };
+		} | null;
+		throw new SubtitleUploadError(response.status, body?.detail?.code);
+	}
+	return response.json() as Promise<{
+		state: SubtitleWriteState;
+		sourceId: string;
+	}>;
 }
 
 function mediaSourceFromPayload(

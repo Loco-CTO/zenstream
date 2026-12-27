@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AuthCard } from "@/components/account/auth-card";
 import { ChangeServerLink } from "@/components/desktop/change-server-link";
 import { useProgress } from "@/components/status/progress-indicator";
 import { useI18n } from "@/lib/i18n";
+import { DesktopScopeClearError } from "@/lib/explicit-sign-in";
 
 export function LoginPage({
 	onLogin,
+	showDownloads = false,
 }: {
 	onLogin: (username: string, password: string) => Promise<void>;
+	showDownloads?: boolean;
 }) {
 	const { start } = useProgress();
 	const { t } = useI18n();
@@ -27,8 +31,14 @@ export function LoginPage({
 		const finishProgress = start();
 		try {
 			await onLogin(username.trim(), password);
-		} catch {
-			setError(t("loginFailed"));
+		} catch (error) {
+			setError(
+				t(
+					error instanceof DesktopScopeClearError
+						? "desktopSignInStorageFailed"
+						: "loginFailed",
+				),
+			);
 		} finally {
 			finishProgress();
 			setSubmitting(false);
@@ -36,10 +46,7 @@ export function LoginPage({
 	};
 
 	return (
-		<AuthCard onSubmit={submit}>
-			<h1 className="text-3xl font-black tracking-normal text-white">
-				{t("welcome")}
-			</h1>
+		<AuthCard onSubmit={submit} title={t("welcome")}>
 			<p className="mt-2 text-sm leading-6 text-white/40">
 				{t("loginDescription")}
 			</p>
@@ -76,6 +83,14 @@ export function LoginPage({
 			>
 				{t("login")}
 			</button>
+			{showDownloads && (
+				<Link
+					href="/downloads"
+					className="mt-3 flex min-h-10 items-center justify-center rounded-md text-sm text-white/65 hover:text-white"
+				>
+					{t("downloads")}
+				</Link>
+			)}
 			<ChangeServerLink className="mt-3 flex min-h-10 items-center justify-center rounded-md text-sm text-white/65 hover:text-white" />
 		</AuthCard>
 	);

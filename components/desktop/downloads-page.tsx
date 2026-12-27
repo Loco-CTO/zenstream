@@ -1,5 +1,7 @@
 "use client";
 
+import { explicitDesktopLogout } from "@/lib/explicit-sign-in";
+
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
@@ -166,7 +168,28 @@ export function DownloadsPage({
 			</main>
 		);
 	}
-	if (!desktop || !snapshot) return <Loading />;
+	if (!desktop) return <Loading />;
+	if (!snapshot)
+		return desktop.snapshotFailed ? (
+			<ErrorContent
+				title={t("downloadInventoryFailed")}
+				onRetry={desktop.retrySnapshot}
+			/>
+		) : (
+			<Loading />
+		);
+	if (snapshot.profile === null)
+		return (
+			<ErrorContent
+				title={t("downloadInventoryUnavailable")}
+				message={t("downloadInventorySignIn")}
+				action={
+					<Link className={action} href="/">
+						{t("home")}
+					</Link>
+				}
+			/>
+		);
 
 	const saved = snapshot.entries.filter((entry) => entry.status === "saved");
 	const transfers = snapshot.entries
@@ -297,9 +320,13 @@ export function DownloadsPage({
 				localMode={localMode}
 				onLogout={async () => {
 					try {
-						if (onlineSession)
-							await revokeAuthSession(onlineSession).catch(() => undefined);
-						await desktop.api.lock();
+						await explicitDesktopLogout(
+							desktop.api,
+							() => {},
+							async () => {
+								if (onlineSession) await revokeAuthSession(onlineSession);
+							},
+						);
 						onLogout();
 						router.replace("/");
 					} catch {
@@ -309,6 +336,14 @@ export function DownloadsPage({
 			/>
 			{!localMode && <MobileNav />}
 			<main className="min-h-screen bg-background px-4 pt-24 pb-24 text-foreground sm:px-6 md:px-10">
+				{desktop.snapshotFailed && (
+					<div role="alert" className="mb-4 flex items-center gap-3 text-sm">
+						<span>{t("downloadInventoryFailed")}</span>
+						<button type="button" className={action} onClick={desktop.retrySnapshot}>
+							{t("retry")}
+						</button>
+					</div>
+				)}
 				{(snapshot.offline || !snapshot.connected) && (
 					<div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3">
 						<div className="flex items-center gap-3 text-sm">

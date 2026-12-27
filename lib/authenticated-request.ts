@@ -319,7 +319,10 @@ function requestHeaders(session: AuthSession, init: RequestInit) {
 		Accept: "application/json",
 		[AUTH_FLOW_HEADER]: AUTH_FLOW_VERSION,
 		...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
-		...(init.body ? { "Content-Type": "application/json" } : {}),
+		...(init.body &&
+		!(typeof FormData !== "undefined" && init.body instanceof FormData)
+			? { "Content-Type": "application/json" }
+			: {}),
 		...init.headers,
 	};
 }

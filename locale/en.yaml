@@ -87,6 +87,7 @@ follow: Follow
 unfollow: Unfollow
 profile: Profile
 settings: Settings
+adminDashboard: Admin Dashboard
 language: Language
 english: English
 japanese: Japanese
@@ -228,6 +229,7 @@ password: Password
 confirmPassword: Confirm password
 passwordsDoNotMatch: Passwords do not match.
 login: Login
+desktopSignInStorageFailed: Desktop could not update its local account state. Check storage access and try again.
 loginFailed: Login failed. Check your username and password.
 libraryLoadFailed: Could not load your library
 retry: Retry
@@ -291,6 +293,42 @@ avatarChooseAnother: Choose another
 avatarProcessing: Processing…
 avatarUploadFailed: Could not save your avatar.
 avatarRemoveFailed: Could not remove your avatar.
+accountTransfer: Account transfer
+transferLoadFailed: Account transfers could not be loaded.
+transferActionFailed: This transfer step could not be completed. Check the connection and retry.
+transferReviewUnavailable: The review is unavailable. Prepare the downloads on each participating device with both accounts, then retry from the source account.
+transferApprovalDenied: The approval could not be recorded. Check your current password and session.
+transferApproved: Your approval was recorded. Both accounts must approve this review.
+transferApprovalsRequired: Both approvals must be current. Ask the other account to approve this review, then try again.
+transferCommitted: The server completed the transfer. Sign in to the destination account on each prepared device to recover its downloads.
+transferSource: This account is the source. Its data will move to the destination, and this account will be retired.
+transferDestination: This account is the destination. Sign in here after the transfer to recover this device’s downloads.
+transferDeviceStaged: This device’s preparation was recorded for your account. Both accounts must prepare the device before reviewing.
+transferStageDevice: Prepare this device
+transferStageReview: Confirm device preparation
+transferStageConsequences: Preparing this device pauses changes to downloads and playback progress for the accounts in this transfer. If both accounts downloaded the same title, the destination's existing copy stays active.
+transferStageConfirm: Confirm device preparation
+transferReview: Review transfer
+transferConsequences: The destination becomes the root administrator, the source is retired, and both accounts sign out. Moved playlists become private. Passwords, avatars and subtitle permissions stay with their original accounts.
+transferHistoryMoves: Watch history can move. On overlapping items, the destination’s playback state takes precedence. Favorites from either account are preserved.
+transferHistorySeparate: Watch history stays separate because of an account’s history or privacy settings. Favorites from either account are preserved.
+transferDeviceReview: Accounts, devices and overlapping downloads
+transferSourceAccount: Source account ID
+transferDestinationAccount: Destination account ID
+transferStagedDeviceCount: Prepared devices
+transferKeepSource: Use the source copy
+transferKeepDestination: Use the destination copy
+transferApprove: Approve this review
+transferConfirm: I understand that the source account will be retired and both accounts will sign out.
+transferCommit: Commit account transfer
+transferLibraries: Library grants
+transferFollows: Followed items
+transferPreferences: Account preferences
+transferItemState: Media state records
+transferPlayEvents: Playback events
+transferPlaylists: Playlists
+transferSelections: Download selections
+transferReservations: Download reservations
 changePassword: Change Password
 currentPassword: Current password
 newPassword: New password
@@ -433,6 +471,27 @@ bazarrDownload: Download
 bazarrDownloadQueued: Download queued; the library will refresh shortly
 bazarrSearchFailed: Could not search for subtitles
 bazarrDownloadFailed: Could not download that subtitle
+subtitleUploadTitle: Upload subtitles
+subtitleUploadFile: Subtitle file
+subtitleUploadLanguage: Language
+subtitleUploadDrop: Drop a subtitle file here or click to browse
+subtitleUploadFormats: SRT, ASS or SSA
+subtitleUploadFileType: Choose one SRT, ASS or SSA subtitle file.
+subtitleUploadForced: Forced
+subtitleUploadHi: Hearing impaired (SDH)
+subtitleUploadOptionsFailed: Could not load upload languages from Bazarr.
+subtitleUploadNoOptions: Bazarr has no upload languages for this source.
+subtitleUploadAction: Upload
+subtitleUploadInputError: Choose a subtitle file, language and subtitle type.
+subtitleUploadDenied: You do not have permission for this subtitle action.
+subtitleUploadFailed: Could not start the subtitle upload. Check the file and try again.
+subtitleUploadStatusFailed: Could not check the upload status. Try again.
+subtitleUploadConfirm: A subtitle already exists for this file. Replace it?
+subtitleUploadReplace: Replace subtitle
+subtitleUploadProcessing: Upload accepted and processing. This may take a moment.
+subtitleUploadUnconfirmed: Processing ended. Refresh the available tracks to check the subtitle.
+subtitleUploadUncertain: The subtitle operation could not be confirmed. Check its status before trying again.
+subtitleUploadCheck: Check status
 muteTrailer: Mute trailer
 unmuteTrailer: Unmute trailer
 sortBy: Sort by
@@ -643,13 +702,16 @@ downloadResumeAll: "Resume paused"
 downloadMusic: "Music"
 downloadOffline: "Offline mode"
 downloadServerUnavailable: "Server unavailable"
+downloadInventoryFailed: "Couldn’t refresh downloaded items."
+downloadInventoryUnavailable: "Downloads are unavailable"
+downloadInventorySignIn: "Sign in to your server to open this account’s downloads."
 downloadSessionRequired: "Sign in again to reconnect."
 downloadIdentityChanged: "Server identity could not be verified."
 downloadReachable: "Server available."
 downloadGoOnline: "Go online"
 downloadGoOffline: "Go offline"
 serverChoose: "Choose a server"
-serverConnectTitle: "Connect to your server"
+serverConnectTitle: "Connect to a server"
 serverAdd: "Add server"
 serverAddressLabel: "Server address"
 serverNameLabel: "Name (optional)"
@@ -706,6 +768,16 @@ downloadProgressAmount: "{received} of {total}"
 downloadProgressTitle: "Download progress for {title}"
 downloadStorage: "Storage used"
 desktopOptions: "Desktop"
+desktopDiagnostics: "Diagnostics"
+desktopDiagnosticsHostVersion: "Desktop version"
+desktopDiagnosticsWebVersion: "Embedded Web version"
+desktopDiagnosticsVerbose: "Verbose logging"
+desktopDiagnosticsVerboseHint: "Record more detail about local activity while troubleshooting."
+desktopDiagnosticsLogs: "Runtime logs"
+desktopDiagnosticsOpen: "Open logs folder"
+desktopDiagnosticsExport: "Export sanitized logs"
+desktopDiagnosticsFailed: "Couldn’t complete the diagnostics action. Please try again."
+desktopDiagnosticsExported: "Diagnostics exported."
 desktopBackground: "Keep running in the system tray"
 desktopBackgroundHint: "Downloads and playback continue when you close the window. Choose Quit in the tray to stop."
 desktopPresenceHint: "Share the current track or video title on Discord for all servers on this device. Sharing stops when paused."

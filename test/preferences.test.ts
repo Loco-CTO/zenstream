@@ -203,6 +203,20 @@ describe("playback language preferences", () => {
 		await expect(getPlaybackPreference(session)).resolves.toEqual(preference);
 	});
 
+	it("does not return a response that completed after invalidation", async () => {
+		let finish!: (response: Response) => void;
+		vi.spyOn(globalThis, "fetch").mockImplementation(
+			() =>
+				new Promise<Response>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const pending = getPlaybackPreference(session);
+		clearPreferenceCache(session);
+		finish(Response.json(preference));
+		await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+	});
+
 	it("limits stale playback defaults to the current session and refreshes expired reads", async () => {
 		const user = { ...session };
 		const now = vi.spyOn(Date, "now").mockReturnValue(1000);

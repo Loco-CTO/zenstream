@@ -89,6 +89,7 @@ follow: フォロー
 unfollow: フォローを解除
 profile: プロフィール
 settings: 設定
+adminDashboard: 管理ダッシュボード
 language: 言語
 english: 英語
 japanese: 日本語
@@ -230,6 +231,7 @@ password: パスワード
 confirmPassword: パスワード（確認）
 passwordsDoNotMatch: パスワードが一致しません。
 login: ログイン
+desktopSignInStorageFailed: Desktopのローカルアカウント状態を更新できませんでした。ストレージへのアクセスを確認して、もう一度お試しください。
 loginFailed: ログインできませんでした。ユーザー名とパスワードを確認してください。
 libraryLoadFailed: ライブラリを読み込めませんでした。
 retry: 再試行
@@ -282,6 +284,42 @@ avatarChooseAnother: 別の画像を選択
 avatarProcessing: 処理中…
 avatarUploadFailed: アバターを保存できませんでした。
 avatarRemoveFailed: アバターを削除できませんでした。
+accountTransfer: アカウントの移行
+transferLoadFailed: アカウント移行を読み込めませんでした。
+transferActionFailed: 移行の処理を完了できませんでした。接続を確認して再試行してください。
+transferReviewUnavailable: 移行内容を確認できません。両方のアカウントで対象の各デバイスを準備し、移行元から再試行してください。
+transferApprovalDenied: 承認を記録できませんでした。現在のパスワードとログイン状態を確認してください。
+transferApproved: 承認を記録しました。両方のアカウントが同じ移行内容を承認する必要があります。
+transferApprovalsRequired: 両方の承認が有効である必要があります。もう一方のアカウントで移行内容を承認してから、再試行してください。
+transferCommitted: サーバーの移行が完了しました。準備済みの各デバイスで移行先のアカウントにログインすると、ダウンロードを復元できます。
+transferSource: このアカウントは移行元です。データを移行先に移動し、このアカウントは利用できなくなります。
+transferDestination: このアカウントは移行先です。移行後にこのアカウントでログインすると、このデバイスのダウンロードを復元できます。
+transferDeviceStaged: このアカウントでデバイスの準備が完了しました。移行内容を確認する前に、両方のアカウントで準備してください。
+transferStageDevice: このデバイスを準備
+transferStageReview: デバイスの準備を確認
+transferStageConsequences: このデバイスを準備すると、移行対象アカウントのダウンロードと再生位置の更新が一時停止します。両方のアカウントに同じ作品のダウンロードがある場合は、移行先の既存ファイルが引き続き使用されます。
+transferStageConfirm: デバイスの準備を確認
+transferReview: 移行内容を確認
+transferConsequences: 移行先がルート管理者になり、移行元は利用できなくなります。両方のアカウントがログアウトされ、移行したプレイリストは非公開になります。パスワード、アバター、字幕の権限は元のアカウントに残ります。
+transferHistoryMoves: 視聴履歴を移行できます。重複する作品は移行先の再生状況が優先され、両方のお気に入りが保持されます。
+transferHistorySeparate: アカウントの履歴またはプライバシー設定により、視聴履歴は移行されません。両方のお気に入りは保持されます。
+transferDeviceReview: アカウント、デバイス、重複するダウンロード
+transferSourceAccount: 移行元のアカウントID
+transferDestinationAccount: 移行先のアカウントID
+transferStagedDeviceCount: 準備済みのデバイス
+transferKeepSource: 移行元のファイルを使用
+transferKeepDestination: 移行先のファイルを使用
+transferApprove: この移行内容を承認
+transferConfirm: 移行元が利用できなくなり、両方のアカウントがログアウトされることを確認しました。
+transferCommit: アカウント移行を実行
+transferLibraries: ライブラリの権限
+transferFollows: フォロー中の作品
+transferPreferences: アカウント設定
+transferItemState: 作品の状態
+transferPlayEvents: 再生イベント
+transferPlaylists: プレイリスト
+transferSelections: ダウンロードの選択
+transferReservations: ダウンロードの予約
 changePassword: パスワードを変更
 currentPassword: 現在のパスワード
 newPassword: 新しいパスワード
@@ -408,6 +446,27 @@ bazarrDownload: ダウンロード
 bazarrDownloadQueued: ダウンロードをキューに追加しました。まもなくライブラリを更新します
 bazarrSearchFailed: 字幕を検索できませんでした
 bazarrDownloadFailed: 字幕をダウンロードできませんでした
+subtitleUploadTitle: 字幕をアップロード
+subtitleUploadFile: 字幕ファイル
+subtitleUploadLanguage: 言語
+subtitleUploadDrop: 字幕ファイルをドロップするか、クリックして選択
+subtitleUploadFormats: SRT、ASS、SSA
+subtitleUploadFileType: SRT、ASS、SSA の字幕ファイルを1つ選択してください。
+subtitleUploadOptionsFailed: Bazarr からアップロード可能な言語を読み込めませんでした。
+subtitleUploadNoOptions: このソースにアップロード可能な言語が Bazarr にありません。
+subtitleUploadForced: 強制字幕
+subtitleUploadHi: 聴覚障害者向け字幕
+subtitleUploadAction: アップロード
+subtitleUploadInputError: 字幕ファイル、言語、字幕の種類を選択してください。
+subtitleUploadDenied: この字幕操作を行う権限がありません。
+subtitleUploadFailed: 字幕のアップロードを開始できませんでした。ファイルを確認して再試行してください。
+subtitleUploadStatusFailed: アップロードの状態を確認できませんでした。再試行してください。
+subtitleUploadConfirm: このファイルには字幕が存在します。置き換えますか？
+subtitleUploadReplace: 字幕を置き換える
+subtitleUploadProcessing: アップロードを受け付け、処理しています。しばらくお待ちください。
+subtitleUploadUnconfirmed: 処理が終了しました。利用可能なトラックを更新して字幕を確認してください。
+subtitleUploadUncertain: 字幕操作を確認できませんでした。再試行する前に状態を確認してください。
+subtitleUploadCheck: 状態を確認
 muteTrailer: 予告編をミュート
 unmuteTrailer: 予告編のミュートを解除
 sortBy: 並び順
@@ -627,6 +686,9 @@ downloadResumeAll: "停止中の転送を再開"
 downloadMusic: "音楽"
 downloadOffline: "オフラインモード"
 downloadServerUnavailable: "サーバーに接続できません"
+downloadInventoryFailed: "ダウンロード済みの項目を更新できませんでした。"
+downloadInventoryUnavailable: "ダウンロードを利用できません"
+downloadInventorySignIn: "サーバーにサインインして、このアカウントのダウンロードを開いてください。"
 downloadSessionRequired: "再接続には再ログインが必要です。"
 downloadIdentityChanged: "サーバーの識別情報を確認できませんでした。"
 downloadReachable: "サーバーに接続できます。"
@@ -690,6 +752,16 @@ downloadProgressAmount: "{received} / {total}"
 downloadProgressTitle: "「{title}」のダウンロード進捗"
 downloadStorage: "使用中のストレージ"
 desktopOptions: "デスクトップ"
+desktopDiagnostics: "診断"
+desktopDiagnosticsHostVersion: "デスクトップ版のバージョン"
+desktopDiagnosticsWebVersion: "組み込み Web 版のバージョン"
+desktopDiagnosticsVerbose: "詳細ログ"
+desktopDiagnosticsVerboseHint: "問題を調査するために、ローカルの動作をより詳しく記録します。"
+desktopDiagnosticsLogs: "動作ログ"
+desktopDiagnosticsOpen: "ログフォルダーを開く"
+desktopDiagnosticsExport: "機密情報を除いたログを保存"
+desktopDiagnosticsFailed: "診断操作を完了できませんでした。もう一度お試しください。"
+desktopDiagnosticsExported: "診断ログを保存しました。"
 desktopBackground: "閉じてもシステムトレイで実行"
 desktopBackgroundHint: "ウィンドウを閉じてもダウンロードと再生を続けます。終了するにはトレイから「終了」を選択してください。"
 desktopPresenceHint: "この端末のすべてのサーバーで、再生中の曲名や動画タイトルを Discord に表示します。一時停止中は非表示になります。"

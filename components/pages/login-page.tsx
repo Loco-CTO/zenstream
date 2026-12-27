@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AuthCard } from "@/components/account/auth-card";
 import { ChangeServerLink } from "@/components/desktop/change-server-link";
 import { useProgress } from "@/components/status/progress-indicator";
@@ -9,8 +10,10 @@ import { DesktopScopeClearError } from "@/lib/explicit-sign-in";
 
 export function LoginPage({
 	onLogin,
+	showDownloads = false,
 }: {
 	onLogin: (username: string, password: string) => Promise<void>;
+	showDownloads?: boolean;
 }) {
 	const { start } = useProgress();
 	const { t } = useI18n();
@@ -80,6 +83,14 @@ export function LoginPage({
 			>
 				{t("login")}
 			</button>
+			{showDownloads && (
+				<Link
+					href="/downloads"
+					className="mt-3 flex min-h-10 items-center justify-center rounded-md text-sm text-white/65 hover:text-white"
+				>
+					{t("downloads")}
+				</Link>
+			)}
 			<ChangeServerLink className="mt-3 flex min-h-10 items-center justify-center rounded-md text-sm text-white/65 hover:text-white" />
 		</AuthCard>
 	);

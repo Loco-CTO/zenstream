@@ -1594,7 +1594,13 @@ export function AppShell() {
 							}}
 						/>
 					) : displayStatus === "login" || !displaySession ? (
-						<LoginPage onLogin={handleLogin} />
+						<LoginPage
+							onLogin={handleLogin}
+							showDownloads={Boolean(
+								downloadSnapshot?.profile &&
+								downloadSnapshot.entries.some((entry) => entry.status === "saved"),
+							)}
+						/>
 					) : (
 						<PlaybackBehaviorPreferencesProvider
 							key={displaySession.userId}

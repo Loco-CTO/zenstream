@@ -142,3 +142,14 @@ jobs:
           ZENSTREAM_ORCHESTRATOR_URL: http://127.0.0.1:9088
           ZENSTREAM_PORT: "19086"
         run: bash ./scripts/smoke-docker.sh --prebuilt
+
+  dependency-compatibility:
+    name: Dependency compatibility
+    needs: [build]
+    if: ${{ !cancelled() && !inputs.coverage_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful validation
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: test "$RESULT" = success

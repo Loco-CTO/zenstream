@@ -8,6 +8,26 @@ import {
 import type { MediaItem } from "@/lib/media-api";
 
 describe("random hero selection", () => {
+	it("recognizes locally saved backdrops without treating portraits as backdrops", () => {
+		const items: MediaItem[] = [
+			{
+				Id: "portrait",
+				Name: "Portrait",
+				LocalArtwork: "zenstream-local://downloads/portrait",
+			},
+			{
+				Id: "saved",
+				Name: "Saved",
+				LocalBackdrop: "zenstream-local://downloads/backdrop",
+			},
+			heroItem("online"),
+		];
+		expect(selectRandomHeroItems(items, () => 0).map((item) => item.Id)).toEqual([
+			"saved",
+			"online",
+		]);
+	});
+
 	it("selects five unique visual items without always taking the prefix", () => {
 		const items = Array.from({ length: 10 }, (_, index) =>
 			heroItem(`hero-${index}`),

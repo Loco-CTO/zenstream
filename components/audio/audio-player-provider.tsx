@@ -291,6 +291,15 @@ export function AudioPlayerProvider({
 	// The selected queue entry owns its local source until playback ends, even if the catalogue reconnects.
 	const localPlayback = currentEntry?.download?.source ?? availableDownloads;
 	const playbackSession = currentEntry?.download?.session ?? session;
+	const isLocalPlayback = Boolean(localPlayback);
+	const localSourceUrl = currentEntry
+		? localPlayback?.source(currentEntry.track.Id)?.url
+		: undefined;
+	const remotePlaybackSession = isLocalPlayback ? undefined : playbackSession;
+	const localPlaybackRef = useRef(localPlayback);
+	useLayoutEffect(() => {
+		localPlaybackRef.current = localPlayback;
+	}, [localPlayback]);
 	const playTrigger = useRef<Element | null>(null);
 	useEffect(() => {
 		if (!currentEntryId) return;
@@ -306,7 +315,7 @@ export function AudioPlayerProvider({
 	const sendPlayStart = useCallback(
 		(entry: AudioQueueEntry) => {
 			if (
-				localPlayback ||
+				!remotePlaybackSession ||
 				!watchHistoryEnabled.current ||
 				playStartCompleted.current.has(entry.id)
 			)
@@ -315,7 +324,7 @@ export function AudioPlayerProvider({
 			if (pending) return;
 			const generation = playStartGeneration.current;
 			const request = recordAudioPlayStart(
-				session,
+				remotePlaybackSession,
 				entry.track.Id,
 				entry.playbackInstanceId,
 			)
@@ -337,7 +346,7 @@ export function AudioPlayerProvider({
 					);
 			});
 		},
-		[currentEntryId, localPlayback, session, watchHistoryEnabled],
+		[currentEntryId, remotePlaybackSession, watchHistoryEnabled],
 	);
 
 	const reportPosition = useCallback(
@@ -553,6 +562,9 @@ export function AudioPlayerProvider({
 		failedSourceRef.current = null;
 		let active = true;
 		let accessRefreshTimer: number | undefined;
+		// Keep the checkpoint owner for this load while allowing snapshots to
+		// replace their callbacks without restarting the media element.
+		const localCheckpoint = localPlaybackRef.current?.checkpoint;
 		const ownsHls = (instance: Hls) =>
 			active &&
 			generation === loadGeneration.current &&
@@ -581,8 +593,12 @@ export function AudioPlayerProvider({
 				? pendingStart.positionSeconds
 				: savedPlaybackPositionSeconds(entry.track);
 		const applyStartPosition = () => {
-			if (!active || generation !== loadGeneration.current || !audioRef.current)
-				return;
+			if (
+				!active ||
+				generation !== loadGeneration.current ||
+				audioRef.current !== audio
+			)
+				return false;
 			const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
 			const target = Math.max(
 				0,
@@ -594,18 +610,24 @@ export function AudioPlayerProvider({
 			} catch {
 				// The browser may reject a seek until metadata is available; the next
 				// metadata event will retry it.
+				return false;
 			}
 			if (pendingStartPositionRef.current?.entryId === entry.id)
 				pendingStartPositionRef.current = null;
+			return true;
 		};
-		audio.addEventListener("loadedmetadata", applyStartPosition);
+		const onStartMetadata = () => {
+			if (applyStartPosition())
+				audio.removeEventListener("loadedmetadata", onStartMetadata);
+		};
+		audio.addEventListener("loadedmetadata", onStartMetadata);
 		const renewAccess = async (
 			playback: PlaybackInfo,
 			expiresInSeconds: number,
 		) => {
 			const source = playback.source;
 			const sourceId = source?.Id;
-			if (!source || !sourceId) return;
+			if (!source || !sourceId || !remotePlaybackSession) return;
 			if (
 				!active ||
 				generation !== loadGeneration.current ||
@@ -614,7 +636,7 @@ export function AudioPlayerProvider({
 				return;
 			try {
 				const refreshed = await refreshPlaybackAccess(
-					playbackSession,
+					remotePlaybackSession,
 					entry.track.Id,
 					sourceId,
 					playback.sessionId,
@@ -703,31 +725,33 @@ export function AudioPlayerProvider({
 		};
 		// Snapshot this preference at source start. Toggling it must not reload
 		// media that already belongs to the current queue entry.
-		const dataSaver = !localPlayback && musicDataSaverRef.current;
+		const dataSaver = !isLocalPlayback && musicDataSaverRef.current;
 		const capabilityCheck = dataSaver ? new AbortController() : undefined;
 		let dataSaverViewerId: string | undefined;
 		const retireDataSaverViewer = () => {
 			const viewerId = dataSaverViewerId;
 			dataSaverViewerId = undefined;
-			if (viewerId)
-				void endPlaybackViewer(playbackSession, viewerId).catch(() => undefined);
+			if (viewerId && remotePlaybackSession)
+				void endPlaybackViewer(remotePlaybackSession, viewerId).catch(
+					() => undefined,
+				);
 		};
 		const negotiate = async () => {
-			if (localPlayback) {
-				const source = localPlayback.source(entry.track.Id);
-				if (!source)
+			if (isLocalPlayback) {
+				if (!localSourceUrl)
 					throw new Error("This track is no longer available on this device.");
-				return { source: { url: source.url } } satisfies PlaybackInfo;
+				return { source: { url: localSourceUrl } } satisfies PlaybackInfo;
 			}
+			if (!remotePlaybackSession) return;
 			if (capabilityCheck) {
 				const supported = await supportsMusicDataSaver(
-					playbackSession,
+					remotePlaybackSession,
 					capabilityCheck.signal,
 				);
 				if (!isCurrentLoad()) return;
 				if (!supported) throw new MusicDataSaverError("musicDataSaverUnsupported");
 			}
-			return getPlaybackInfo(playbackSession, entry.track.Id, {
+			return getPlaybackInfo(remotePlaybackSession, entry.track.Id, {
 				startPositionSeconds: startPosition,
 				...(dataSaver && { audioStreamingProfile: MUSIC_DATA_SAVER_PROFILE }),
 			});
@@ -742,7 +766,7 @@ export function AudioPlayerProvider({
 					retireDataSaverViewer();
 					return;
 				}
-				const url = localPlayback
+				const url = isLocalPlayback
 					? playback.source?.url
 					: playbackUrl(playback.source);
 				if (!url)
@@ -800,18 +824,9 @@ export function AudioPlayerProvider({
 			if (accessRefreshTimer !== undefined)
 				window.clearTimeout(accessRefreshTimer);
 			invalidatePlayAttempt();
-			audio.removeEventListener("loadedmetadata", applyStartPosition);
-			if (
-				localPlayback &&
-				!audio.ended &&
-				audio.src === localPlayback.source(entry.track.Id)?.url
-			) {
-				localPlayback.checkpoint(
-					entry.track.Id,
-					audio.currentTime,
-					audio.duration,
-					false,
-				);
+			audio.removeEventListener("loadedmetadata", onStartMetadata);
+			if (isLocalPlayback && !audio.ended && audio.src === localSourceUrl) {
+				localCheckpoint?.(entry.track.Id, audio.currentTime, audio.duration, false);
 			}
 			audio.pause();
 			audio.removeAttribute("src");
@@ -822,8 +837,9 @@ export function AudioPlayerProvider({
 		currentEntryId,
 		invalidatePlayAttempt,
 		releaseHls,
-		localPlayback,
-		playbackSession,
+		isLocalPlayback,
+		localSourceUrl,
+		remotePlaybackSession,
 		sourceRetry,
 	]);
 

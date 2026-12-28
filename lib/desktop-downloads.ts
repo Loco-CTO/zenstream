@@ -181,6 +181,7 @@ export interface DesktopDownloads {
 	): Promise<void>;
 	followSeries(id: string, enabled: boolean): Promise<void>;
 	action(id: string, action: "pause" | "retry" | "remove"): Promise<void>;
+	removeAll?(accountId: string): Promise<void>;
 	checkpoint(
 		id: string,
 		position: number,

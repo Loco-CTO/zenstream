@@ -144,6 +144,8 @@ export const TRANSLATION_KEYS = [
 	"downloadEmptyOfflineHint",
 	"downloadEmptyHint",
 	"downloadBrowseLibrary",
+	"downloadRemoveAll",
+	"downloadRemoveAllHint",
 	"downloadRemoveTitle",
 	"downloadCancelTitle",
 	"downloadRemoveHint",

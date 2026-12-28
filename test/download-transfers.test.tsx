@@ -4,7 +4,7 @@ import { DownloadsPage } from "@/components/desktop/downloads-page";
 import type { DownloadEntry, DownloadSnapshot } from "@/lib/desktop-downloads";
 
 const desktop = vi.hoisted(() => ({
-	api: { action: vi.fn() },
+	api: { action: vi.fn(), removeAll: vi.fn() },
 	search: "tab=transfers",
 	notify: vi.fn(),
 	snapshot: null as DownloadSnapshot | null,
@@ -143,4 +143,38 @@ it("limits bulk actions to active transfers and prevents offline retries", async
 	fireEvent.click(screen.getByRole("button", { name: /Pause active/ }));
 	expect(desktop.api.action).toHaveBeenCalledWith("one", "pause");
 	expect(desktop.api.action).toHaveBeenCalledTimes(1);
+});
+
+it("requires confirmation before deleting the entire active account inventory", () => {
+	desktop.search = "";
+	show([transfer("one", "Saved", "saved"), transfer("two", "Queued", "queued")]);
+	desktop.snapshot!.accountId = "viewer";
+	const showModal = vi.fn();
+	Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+		configurable: true,
+		value: showModal,
+	});
+	// Render again with the account identity available from the native snapshot.
+	cleanup();
+	render(
+		<DownloadsPage
+			session={undefined}
+			metadataLanguage="en"
+			avatarVersion={null}
+			onLogout={() => {}}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Delete all downloads" }));
+	expect(showModal).toHaveBeenCalledOnce();
+	expect(desktop.api.removeAll).not.toHaveBeenCalled();
+	const dialog = document
+		.getElementById("delete-all-downloads-title")!
+		.closest("dialog")!;
+	dialog.returnValue = "keep";
+	fireEvent(dialog, new Event("close"));
+	expect(desktop.api.removeAll).not.toHaveBeenCalled();
+	dialog.returnValue = "delete";
+	fireEvent(dialog, new Event("close"));
+	expect(desktop.api.removeAll).toHaveBeenCalledWith("viewer");
+	Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
 });

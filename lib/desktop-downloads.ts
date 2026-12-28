@@ -129,9 +129,6 @@ export interface DesktopUpdatePreferences {
 
 export interface DesktopDownloads {
 	signIn?(username: string, password: string): Promise<boolean>;
-	stageAccountTransfer?(
-		operationId: string,
-	): Promise<{ state: "staged" | "cancelled" }>;
 	pendingSignIn?(): Promise<{
 		accountId: string;
 		username: string;

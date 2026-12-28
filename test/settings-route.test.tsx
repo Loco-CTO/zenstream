@@ -42,7 +42,24 @@ function renderSettings(
 
 async function openAppearance() {
 	fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
+	await waitFor(() =>
+		screen
+			.getAllByRole("combobox")
+			.forEach((select) => expect(select).toBeEnabled()),
+	);
 	return screen.getAllByRole("combobox");
+}
+
+function accountProbeResponse(input: RequestInfo | URL) {
+	return String(input).endsWith("/api/auth/me")
+		? new Response(JSON.stringify({ user: { id: "user" } }), {
+				headers: { "Content-Type": "application/json" },
+			})
+		: null;
+}
+
+async function waitUntilEnabled(element: HTMLElement) {
+	await waitFor(() => expect(element).toBeEnabled());
 }
 
 vi.mock("next/navigation", () => ({
@@ -66,13 +83,13 @@ vi.mock("@/lib/syncplay", async () => {
 describe("settings route", () => {
 	beforeEach(() => {
 		vi.restoreAllMocks();
-		// Unrelated shell requests must not reach a running local Orchestrator
-		// with the synthetic session used by these settings fixtures.
-		vi
-			.spyOn(globalThis, "fetch")
-			.mockRejectedValue(
-				new Error("No network response configured for this settings test"),
-			);
+		// The settings controls require a matching authenticated reachability probe.
+		// Other shell requests must not reach a running local Orchestrator.
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+			const response = accountProbeResponse(input);
+			if (response) return response;
+			throw new Error("No network response configured for this settings test");
+		});
 		vi
 			.spyOn(jellyfin, "validateBrowserSession")
 			.mockImplementation(async (value) => value);
@@ -182,6 +199,9 @@ describe("settings route", () => {
 				screen.getByRole("combobox", { name: "Audio Language" }),
 			).toHaveTextContent("English"),
 		);
+		await waitUntilEnabled(
+			screen.getByRole("combobox", { name: "Audio Language" }),
+		);
 	});
 
 	it("keeps rapid audio and subtitle changes ordered", async () => {
@@ -239,6 +259,7 @@ describe("settings route", () => {
 			await screen.findByRole("button", { name: "Privacy & Data" }),
 		);
 		const toggle = await screen.findByRole("switch", { name: "Watch History" });
+		await waitUntilEnabled(toggle);
 		fireEvent.click(toggle);
 		fireEvent.click(toggle);
 
@@ -262,6 +283,7 @@ describe("settings route", () => {
 			await screen.findByRole("button", { name: "Privacy & Data" }),
 		);
 		const toggle = await screen.findByRole("switch", { name: "Watch History" });
+		await waitUntilEnabled(toggle);
 		fireEvent.click(toggle);
 
 		await waitFor(() =>
@@ -306,6 +328,8 @@ describe("settings route", () => {
 
 	it("returns Settings to login when a locale mutation receives 401", async () => {
 		vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+			const response = accountProbeResponse(input);
+			if (response) return response;
 			const url = String(input);
 			if (url.includes("/api/auth/refresh"))
 				return new Response(null, { status: 401 });

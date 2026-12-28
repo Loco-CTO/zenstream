@@ -1,3 +1,8 @@
+import {
+	activateOwnAvatarCache,
+	clearOwnAvatarCache,
+} from "@/lib/own-avatar-cache";
+
 export interface AuthSession {
 	readonly downloads?: ReturnType<
 		typeof import("./download-catalogue").downloadCatalogue
@@ -16,6 +21,12 @@ const COOKIE_TOKEN = "token";
 const COOKIE_USER_ID = "userId";
 const COOKIE_USERNAME = "username";
 const IDENTITY_COOKIE_MAX_AGE = 90 * 24 * 60 * 60;
+export const AUTH_IDENTITY_CHANGED = "zenstream:auth-identity-changed";
+
+function notifyIdentityChanged() {
+	if (typeof window !== "undefined")
+		window.dispatchEvent(new Event(AUTH_IDENTITY_CHANGED));
+}
 
 export function getAuthSession(): AuthSession | null {
 	// Legacy token cookies are intentionally ignored; browser auth now uses the
@@ -39,15 +50,19 @@ export function getAuthSession(): AuthSession | null {
 export function setAuthCookies(session: AuthSession) {
 	// The browser bearer is issued by the Orchestrator as an HttpOnly cookie.
 	// Keep only non-sensitive identity metadata client-readable for hydration.
+	activateOwnAvatarCache(session.userId, readCookie(COOKIE_USER_ID));
 	deleteCookie(COOKIE_TOKEN);
 	writeCookie(COOKIE_USER_ID, session.userId);
 	writeCookie(COOKIE_USERNAME, session.username);
+	notifyIdentityChanged();
 }
 
 export function clearAuthCookies() {
+	clearOwnAvatarCache();
 	deleteCookie(COOKIE_TOKEN);
 	deleteCookie(COOKIE_USER_ID);
 	deleteCookie(COOKIE_USERNAME);
+	notifyIdentityChanged();
 }
 
 function readCookie(name: string) {

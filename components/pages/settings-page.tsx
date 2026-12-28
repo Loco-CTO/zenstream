@@ -45,6 +45,7 @@ import type {
 } from "@/lib/preferences";
 import { fetchHomeData, type HomeData } from "@/lib/media-api";
 import { getHomeCarouselSections, orderHomeSections } from "@/lib/home-layout";
+import { useAccountServerAvailability } from "@/lib/use-account-server-availability";
 
 type SettingsPageProps = {
 	displayName: string;
@@ -108,7 +109,19 @@ export function SettingsPage({
 }: SettingsPageProps) {
 	const router = useRouter();
 	const { t } = useI18n();
-	const desktopApi = useDesktopDownloads()?.api;
+	const desktop = useDesktopDownloads();
+	const desktopApi = desktop?.api;
+	const { available: accountAvailable, isAvailable } =
+		useAccountServerAvailability(
+			session,
+			!desktop ||
+				Boolean(
+					desktop.snapshot?.connected &&
+					!desktop.snapshot.offline &&
+					!desktop.snapshot.unavailable &&
+					desktop.snapshot.serverAvailable !== false,
+				),
+		);
 	const desktopScaling = desktopApi?.appScaling;
 	const build = desktopApi?.build;
 	const appearanceTitle = t(desktopScaling ? "settingsDisplay" : "appearance");
@@ -153,6 +166,7 @@ export function SettingsPage({
 	}, []);
 
 	const changeLocale = async (nextLocale: Locale) => {
+		if (!isAvailable()) return;
 		setLocaleError(false);
 		try {
 			await onLocaleChange(nextLocale);
@@ -162,6 +176,7 @@ export function SettingsPage({
 	};
 
 	const changeMetadataLanguage = async (value: string) => {
+		if (!isAvailable()) return;
 		setMetadataLanguageError(false);
 		try {
 			await onMetadataLanguageChange(value === "auto" ? null : value);
@@ -174,6 +189,7 @@ export function SettingsPage({
 		field: "audioLanguage" | "subtitleLanguage",
 		value: string,
 	) => {
+		if (!isAvailable()) return;
 		const nextValue =
 			value === "auto"
 				? null
@@ -192,6 +208,7 @@ export function SettingsPage({
 	};
 
 	const changeWatchHistory = async (enabled: boolean) => {
+		if (!isAvailable()) return;
 		setWatchHistoryError(false);
 		try {
 			await onWatchHistoryChange(enabled);
@@ -246,6 +263,12 @@ export function SettingsPage({
 				}
 			>
 				<SettingsContent>
+					{!accountAvailable &&
+						["account", "appearance", "playback", "privacy"].includes(section) && (
+							<p role="status" className="px-4 py-3 text-sm text-white/65">
+								{t("accountServerUnavailable")}
+							</p>
+						)}
 					{section === "root" && (
 						<SettingsIndex
 							displayName={displayName}
@@ -270,16 +293,18 @@ export function SettingsPage({
 								</p>
 								<button
 									type="button"
-									onClick={() => setAvatarModalOpen(true)}
-									className="text-xs font-medium text-violet-400 transition hover:text-violet-300"
+									disabled={!accountAvailable}
+									onClick={() => isAvailable() && setAvatarModalOpen(true)}
+									className="text-xs font-medium text-violet-400 transition hover:text-violet-300 disabled:cursor-not-allowed disabled:opacity-40"
 								>
 									{t("edit")}
 								</button>
 							</div>
 							<SettingsRow
 								label={t("changePassword")}
+								disabled={!accountAvailable}
 								border={false}
-								onClick={() => setPasswordModalOpen(true)}
+								onClick={() => isAvailable() && setPasswordModalOpen(true)}
 								right={<ChevronRight className="h-4 w-4 icon-muted" />}
 							/>
 						</SettingsSection>
@@ -312,6 +337,7 @@ export function SettingsPage({
 								right={
 									<Dropdown
 										aria-label={t("language")}
+										disabled={!accountAvailable}
 										value={locale}
 										onChange={(value) => void changeLocale(value as Locale)}
 										options={[
@@ -336,6 +362,7 @@ export function SettingsPage({
 								right={
 									<Dropdown
 										aria-label={t("preferredMetadataLanguage")}
+										disabled={!accountAvailable}
 										value={
 											metadataLanguage.mode === "auto" ? "auto" : metadataLanguage.language
 										}
@@ -371,6 +398,7 @@ export function SettingsPage({
 								right={
 									<SettingsSelect
 										label={t("audioLanguage")}
+										disabled={!accountAvailable}
 										value={playbackPreference.audioLanguage ?? "auto"}
 										options={[
 											["auto", t("languageAutomatic")],
@@ -389,6 +417,7 @@ export function SettingsPage({
 								right={
 									<SettingsSelect
 										label={t("subtitleLanguage")}
+										disabled={!accountAvailable}
 										value={playbackPreference.subtitleLanguage ?? "auto"}
 										options={[
 											["auto", t("languageAutomatic")],
@@ -659,6 +688,7 @@ export function SettingsPage({
 								right={
 									<Toggle
 										label={t("watchHistory")}
+										disabled={!accountAvailable}
 										checked={watchHistoryEnabled}
 										onChange={(value) => void changeWatchHistory(value)}
 									/>
@@ -678,8 +708,9 @@ export function SettingsPage({
 								right={
 									<button
 										type="button"
-										onClick={() => setClearHistoryModalOpen(true)}
-										className="text-xs font-medium text-red-400/70 transition hover:text-red-400"
+										disabled={!accountAvailable}
+										onClick={() => isAvailable() && setClearHistoryModalOpen(true)}
+										className="text-xs font-medium text-red-400/70 transition hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
 									>
 										{t("clear")}
 									</button>
@@ -732,6 +763,8 @@ export function SettingsPage({
 			</SettingsFrame>
 			{avatarModalOpen && (
 				<AvatarEditModal
+					canSubmit={isAvailable}
+					serverAvailable={accountAvailable}
 					session={avatarSession}
 					displayName={displayName}
 					userId={userId}
@@ -745,6 +778,8 @@ export function SettingsPage({
 			)}
 			{passwordModalOpen && (
 				<ChangePasswordModal
+					canSubmit={isAvailable}
+					serverAvailable={accountAvailable}
 					session={avatarSession}
 					onClose={() => setPasswordModalOpen(false)}
 					onContinueToLogin={onPasswordChanged}
@@ -752,6 +787,8 @@ export function SettingsPage({
 			)}
 			{clearHistoryModalOpen && (
 				<ClearWatchHistoryModal
+					canSubmit={isAvailable}
+					serverAvailable={accountAvailable}
 					onClose={() => setClearHistoryModalOpen(false)}
 					onConfirm={onClearWatchHistory}
 				/>
@@ -1409,12 +1446,14 @@ function SettingsRow({
 	sub,
 	right,
 	border = true,
+	disabled = false,
 	onClick,
 }: {
 	label: string;
 	sub?: string;
 	right: React.ReactNode;
 	border?: boolean;
+	disabled?: boolean;
 	onClick?: () => void;
 }) {
 	const content = (
@@ -1431,8 +1470,9 @@ function SettingsRow({
 	return onClick ? (
 		<button
 			type="button"
+			disabled={disabled}
 			onClick={onClick}
-			className={`${className} transition hover:bg-white/[0.04]`}
+			className={`${className} transition hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-40`}
 		>
 			{content}
 		</button>
@@ -1512,14 +1552,17 @@ function SettingsSelect({
 	value,
 	options,
 	onChange,
+	disabled = false,
 }: {
 	label: string;
 	value: string;
 	options: Array<[string, string]>;
 	onChange: (value: string) => void;
+	disabled?: boolean;
 }) {
 	return (
 		<Dropdown
+			disabled={disabled}
 			aria-label={label}
 			value={value}
 			onChange={onChange}

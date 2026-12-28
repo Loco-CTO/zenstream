@@ -44,6 +44,13 @@ vi.mock("next/navigation", () => ({
 	useRouter: () => router,
 }));
 
+vi.mock("@/lib/use-account-server-availability", () => ({
+	useAccountServerAvailability: () => ({
+		available: true,
+		isAvailable: () => true,
+	}),
+}));
+
 function openSection(name: string) {
 	fireEvent.click(screen.getByRole("button", { name }));
 }

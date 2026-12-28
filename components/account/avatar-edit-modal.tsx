@@ -31,6 +31,8 @@ import {
 import type { AuthSession } from "@/lib/session";
 
 type AvatarEditModalProps = {
+	canSubmit?: () => boolean;
+	serverAvailable?: boolean;
 	session: AuthSession;
 	displayName: string;
 	userId: string;
@@ -58,6 +60,8 @@ function formatFileSize(bytes: number) {
 }
 
 export function AvatarEditModal({
+	canSubmit = () => true,
+	serverAvailable = true,
 	session,
 	displayName,
 	userId,
@@ -250,7 +254,15 @@ export function AvatarEditModal({
 	};
 
 	const saveCrop = async () => {
-		if (!file || !imageSrc || !imageDimensions.w || !cropSize) return;
+		if (
+			!serverAvailable ||
+			!canSubmit() ||
+			!file ||
+			!imageSrc ||
+			!imageDimensions.w ||
+			!cropSize
+		)
+			return;
 		const currentOffset = clampOffset(offset, scale);
 		const centerX = effectiveWidth / 2 - currentOffset.x / scale;
 		const centerY = effectiveHeight / 2 - currentOffset.y / scale;
@@ -276,7 +288,7 @@ export function AvatarEditModal({
 	};
 
 	const handleRemove = async () => {
-		if (!avatarVersion) return;
+		if (!serverAvailable || !canSubmit() || !avatarVersion) return;
 		setSaving(true);
 		setError(null);
 		try {
@@ -326,6 +338,11 @@ export function AvatarEditModal({
 						</h2>
 						<p className="mt-1 text-xs leading-relaxed text-white/45">
 							{t("avatarEditDescription")}
+							{!serverAvailable && (
+								<span className="block" role="status">
+									{t("accountServerUnavailable")}
+								</span>
+							)}
 						</p>
 					</div>
 					<button
@@ -403,7 +420,7 @@ export function AvatarEditModal({
 								<button
 									type="button"
 									onClick={() => void handleRemove()}
-									disabled={saving}
+									disabled={saving || !serverAvailable}
 									className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium text-red-200/75 transition hover:bg-red-400/10 hover:text-red-200 disabled:opacity-40"
 								>
 									<Trash2 className="h-3.5 w-3.5" />
@@ -605,7 +622,7 @@ export function AvatarEditModal({
 								<button
 									type="button"
 									onClick={() => void saveCrop()}
-									disabled={saving || !imageDimensions.w}
+									disabled={saving || !imageDimensions.w || !serverAvailable}
 									className="inline-flex min-w-24 items-center justify-center gap-2 rounded-lg bg-violet-300 px-4 py-2 text-xs font-semibold text-black transition hover:bg-violet-200 disabled:cursor-not-allowed disabled:opacity-45"
 								>
 									{saving && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}

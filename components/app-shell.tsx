@@ -12,6 +12,12 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { sessionFromAuth } from "@/lib/auth";
+import { OwnAvatarProvider } from "@/components/account/own-avatar-provider";
+import { UserAvatar } from "@/components/account/user-avatar";
+import {
+	clearOwnAvatarCache,
+	isOwnAvatarInvalidation,
+} from "@/lib/own-avatar-cache";
 import {
 	fetchDetailData,
 	fetchPlayData,
@@ -34,6 +40,7 @@ import {
 	type ArtistData,
 } from "@/lib/media-api";
 import {
+	AUTH_IDENTITY_CHANGED,
 	clearAuthCookies,
 	getAuthSession,
 	setAuthCookies,
@@ -219,8 +226,20 @@ const serverBrowserAuthSnapshot: BrowserAuthSnapshot = {
 };
 let browserAuthSnapshot: BrowserAuthSnapshot | null = null;
 
-function subscribeToBrowserAuth() {
-	return () => undefined;
+function subscribeToBrowserAuth(listener: () => void) {
+	const changed = () => {
+		browserAuthSnapshot = null;
+		listener();
+	};
+	const storage = (event: StorageEvent) => {
+		if (isOwnAvatarInvalidation(event)) changed();
+	};
+	window.addEventListener(AUTH_IDENTITY_CHANGED, changed);
+	window.addEventListener("storage", storage);
+	return () => {
+		window.removeEventListener(AUTH_IDENTITY_CHANGED, changed);
+		window.removeEventListener("storage", storage);
+	};
 }
 
 function getBrowserAuthSnapshot(): BrowserAuthSnapshot {
@@ -319,6 +338,7 @@ export function AppShell() {
 	const sessionRef = useRef<AuthSession | null>(null);
 	const handleAvatarVersionChange = useCallback(
 		(nextAvatarVersion: string | null) => {
+			if (nextAvatarVersion === null) clearOwnAvatarCache();
 			setAvatarVersion(nextAvatarVersion);
 			setSession((current) => {
 				if (!current) return current;
@@ -1572,7 +1592,7 @@ export function AppShell() {
 			renderStatus === "bootstrap-error" ||
 			Boolean(desktop && !desktopServerReady));
 
-	return (
+	const shell = (
 		<I18nProvider locale={effectiveLocale}>
 			<NativeAppBanner />
 			<Tooltip />
@@ -1586,7 +1606,23 @@ export function AppShell() {
 						<ErrorPanel
 							titleKey="connectionServerTitle"
 							messageKey="connectionServerHint"
-							action={<ChangeServerLink />}
+							action={
+								<>
+									{browserAuth.session && (
+										<div className="flex w-full items-center justify-center gap-3">
+											<UserAvatar
+												displayName={browserAuth.session.username}
+												userId={browserAuth.session.userId}
+												avatarVersion={null}
+											/>
+											<span className="text-sm text-white/70">
+												{browserAuth.session.username}
+											</span>
+										</div>
+									)}
+									<ChangeServerLink />
+								</>
+							}
 							onRetry={() => {
 								setStatus("checking");
 								setError(null);
@@ -1809,6 +1845,20 @@ export function AppShell() {
 				</SubtitlePreferencesProvider>
 			</ToastProvider>
 		</I18nProvider>
+	);
+	return (
+		<OwnAvatarProvider
+			userId={
+				displaySession?.userId ??
+				(renderStatus === "bootstrap-error"
+					? browserAuth.session?.userId
+					: undefined)
+			}
+			session={session}
+			serverAvailable={!desktop || desktopServerReady}
+		>
+			{shell}
+		</OwnAvatarProvider>
 	);
 }
 

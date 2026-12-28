@@ -794,3 +794,4 @@ downloadStopSeriesFor: "Stop auto-downloading {title}"
 downloadSeriesFollowing: "Auto-download is on for this series"
 downloadSeriesStopped: "Auto-download is off for this series"
 downloadFollowedSeries: "Series auto-downloads"
+accountServerUnavailable: Connect to your ZenStream server to change account settings.

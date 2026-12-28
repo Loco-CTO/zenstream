@@ -163,11 +163,16 @@ describe("subtitle upload", () => {
 	it("shows an uncertain state after a network failure", async () => {
 		calls.upload.mockRejectedValueOnce(new TypeError("connection lost"));
 		renderUpload();
-		fireEvent.change(await screen.findByLabelText("subtitleUploadFile"), {
+		const input = await screen.findByLabelText("subtitleUploadFile");
+		await waitFor(() => expect(input).not.toBeDisabled());
+		fireEvent.change(input, {
 			target: { files: [new File(["subtitle"], "file.srt")] },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		const submit = screen.getByRole("button", { name: "subtitleUploadAction" });
+		await waitFor(() => expect(submit).not.toBeDisabled());
+		fireEvent.click(submit);
 		expect(await screen.findByText("subtitleUploadUncertain")).toBeTruthy();
+		expect(calls.upload).toHaveBeenCalledTimes(1);
 		expect(
 			screen.getByRole("button", { name: "subtitleUploadAction" }),
 		).toHaveProperty("disabled", true);

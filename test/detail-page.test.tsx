@@ -308,7 +308,7 @@ describe("detail views", () => {
 
 		fireEvent.click(screen.getByRole("option", { name: "Find subtitles" }));
 		expect(
-			screen.getByRole("dialog", { name: "Subtitle downloader" }),
+			screen.getByRole("dialog", { name: "Manage subtitles" }),
 		).toBeInTheDocument();
 		expect(selector).toHaveTextContent("Japanese");
 	});
@@ -350,18 +350,18 @@ describe("detail views", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Find subtitles" }));
 
 		await screen.findByText("[SubsPlease] Show - 01 [1080p].srt");
-		expect(
-			screen.getByText("86% · ja · opensubtitles · excaliburrr"),
-		).toBeInTheDocument();
+		const dialog = screen.getByRole("dialog", { name: "Manage subtitles" });
+		expect(within(dialog).getByText("Japanese")).toBeInTheDocument();
+		expect(within(dialog).getByText("opensubtitles")).toBeInTheDocument();
+		expect(within(dialog).getByText("86")).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: "Download" }));
 
-		await waitFor(() =>
-			expect(
-				screen.getByText("Download queued; the library will refresh shortly"),
-			).toBeInTheDocument(),
+		await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Download queued; the library will refresh shortly",
 		);
 		expect(
-			screen.getByRole("dialog", { name: "Subtitle downloader" }),
+			screen.getByRole("dialog", { name: "Manage subtitles" }),
 		).toBeInTheDocument();
 		expect(playback.downloadRequested()).toBe(true);
 	});
@@ -466,13 +466,13 @@ describe("detail views", () => {
 		fireEvent.click(screen.getByRole("combobox", { name: "Subtitles" }));
 		fireEvent.click(screen.getByRole("option", { name: "Find subtitles" }));
 		fireEvent.click(screen.getByRole("button", { name: "Find subtitles" }));
-		await screen.findByText("— · — · — · —");
+		await screen.findByText("English subtitle");
 		fireEvent.click(screen.getByRole("button", { name: "Download" }));
 
 		await waitFor(() => expect(playback.downloadRequested()).toBe(true));
-		expect(
-			screen.getByText("Download queued; the library will refresh shortly"),
-		).toBeInTheDocument();
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Download queued; the library will refresh shortly",
+		);
 	});
 
 	it("hides the movie downloader when its mapping is unmatched", async () => {
@@ -1039,6 +1039,14 @@ function stubEpisodePlayback({
 				audioLanguages: [],
 				subtitleLanguages: [],
 			});
+		}
+		if (url.pathname === "/api/auth/me") {
+			return jsonResponse({
+				user: { subtitlePermissions: { allowSubtitleUploads: false } },
+			});
+		}
+		if (url.pathname.endsWith("/bazarr/upload/status")) {
+			return jsonResponse({ state: "idle", sourceId: "source-1" });
 		}
 		if (url.pathname.endsWith("/bazarr/status")) {
 			statusRequested = true;

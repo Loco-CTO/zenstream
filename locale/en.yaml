@@ -424,7 +424,7 @@ addFavorite: Add to favorites
 removeFavorite: Remove from favorites
 detailLoadFailed: Could not load this title
 itemNotFound: Title not found
-bazarrSubtitles: Subtitle downloader
+bazarrSubtitles: Manage subtitles
 bazarrFindSubtitles: Find subtitles
 bazarrSearching: Searching…
 bazarrNoMatches: No subtitle matches were found
@@ -435,27 +435,48 @@ bazarrDownload: Download
 bazarrDownloadQueued: Download queued; the library will refresh shortly
 bazarrSearchFailed: Could not search for subtitles
 bazarrDownloadFailed: Could not download that subtitle
-subtitleUploadTitle: Upload subtitles
+subtitleUploadTitle: Upload file
 subtitleUploadFile: Subtitle file
 subtitleUploadLanguage: Language
-subtitleUploadDrop: Drop a subtitle file here or click to browse
-subtitleUploadFormats: SRT, ASS or SSA
+subtitleUploadDrop: Choose a subtitle file
+subtitleUploadFormats: SRT · ASS · SSA
 subtitleUploadFileType: Choose one SRT, ASS or SSA subtitle file.
 subtitleUploadForced: Forced
-subtitleUploadHi: Hearing impaired (SDH)
-subtitleUploadOptionsFailed: Could not load upload languages from Bazarr.
-subtitleUploadNoOptions: Bazarr has no upload languages for this source.
-subtitleUploadAction: Upload
+subtitleUploadHi: SDH
+subtitleUploadOptionsFailed: Could not load available subtitle languages.
+subtitleUploadNoOptions: No upload languages are available for this source.
+subtitleUploadAction: Upload subtitle
 subtitleUploadInputError: Choose a subtitle file, language and subtitle type.
 subtitleUploadDenied: You do not have permission for this subtitle action.
 subtitleUploadFailed: Could not start the subtitle upload. Check the file and try again.
 subtitleUploadStatusFailed: Could not check the upload status. Try again.
 subtitleUploadConfirm: A subtitle already exists for this file. Replace it?
 subtitleUploadReplace: Replace subtitle
-subtitleUploadProcessing: Upload accepted and processing. This may take a moment.
+subtitleUploadProcessing: Upload accepted and processing. Synchronization may take several minutes.
 subtitleUploadUnconfirmed: Processing ended. Refresh the available tracks to check the subtitle.
 subtitleUploadUncertain: The subtitle operation could not be confirmed. Check its status before trying again.
 subtitleUploadCheck: Check status
+subtitleManageDescription: Search online or import your own subtitle file.
+subtitleSearchTab: Search online
+subtitleSearchDescription: Search for available subtitles online.
+subtitleDropHint: or drag and drop it here
+subtitleType: Subtitle type
+subtitleStandard: Standard
+subtitleStandardDescription: Regular dialogue subtitles.
+subtitleForcedDescription: Essential translations only.
+subtitleSdhDescription: Includes sound and speaker cues.
+subtitleForcedSdh: Forced and SDH
+subtitleForcedSdhDescription: Essential translations with sound and speaker cues.
+subtitleUploadLoadingLanguages: Loading available languages…
+subtitleUploadReplaceFile: Replace file
+subtitleUploadRemoveFile: Remove file
+subtitleUploadSending: Uploading subtitle…
+subtitleUploadSizeError: The subtitle file must be 10 MB or smaller.
+subtitleUploadEmptyFile: The subtitle file is empty.
+subtitleUploadPostprocessingUnsafe: Custom subtitle post-processing can change files outside the checked destination. Upload is unavailable while it is enabled.
+subtitleUploadSyncDebugUnsafe: Synchronization debug mode can create extra files. Turn it off in the subtitle service to upload.
+subtitleUploadSyncDestinationExists: A temporary synchronization file already exists. Check it before retrying.
+subtitleUploadSettingsChanged: Subtitle destination settings changed. Try the upload again.
 muteTrailer: Mute trailer
 unmuteTrailer: Unmute trailer
 sortBy: Sort by

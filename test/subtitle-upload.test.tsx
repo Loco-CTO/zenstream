@@ -17,6 +17,8 @@ const calls = vi.hoisted(() => ({
 	status: vi.fn(),
 	upload: vi.fn(),
 	bazarrStatus: vi.fn(),
+	search: vi.fn(),
+	download: vi.fn(),
 }));
 const translate = vi.hoisted(() => (key: string) => key);
 vi.mock("@/lib/i18n", () => ({
@@ -26,6 +28,8 @@ vi.mock("@/lib/media-api", () => ({
 	getSubtitleUploadPermissions: calls.permissions,
 	getSubtitleUploadOptions: calls.options,
 	getBazarrStatus: calls.bazarrStatus,
+	searchBazarrSubtitles: calls.search,
+	downloadBazarrSubtitle: calls.download,
 	getSubtitleUploadStatus: calls.status,
 	uploadBazarrSubtitle: calls.upload,
 	SubtitleUploadError: class extends Error {
@@ -96,24 +100,21 @@ describe("subtitle upload", () => {
 			],
 		});
 		renderUpload();
-		expect(await screen.findByRole("option", { name: "Japanese" })).toBeTruthy();
-		fireEvent.change(screen.getByLabelText("subtitleUploadLanguage"), {
-			target: { value: "ja" },
-		});
-		const forced = screen.getByLabelText("subtitleUploadForced");
-		const hi = screen.getByLabelText("subtitleUploadHi");
+		fireEvent.click(
+			await screen.findByRole("combobox", { name: "subtitleUploadLanguage" }),
+		);
+		fireEvent.click(await screen.findByRole("option", { name: /Japanese/ }));
+		const forced = screen.getByRole("radio", { name: /subtitleUploadForced/ });
+		const hi = screen.getByRole("radio", { name: /subtitleUploadHi/ });
 		expect(forced).toBeChecked();
 		expect(hi).not.toBeChecked();
 		fireEvent.click(hi);
 		expect(forced).not.toBeChecked();
 		expect(hi).toBeChecked();
 		const file = new File(["subtitle"], "fixture.srt");
-		fireEvent.drop(
-			screen.getByLabelText("subtitleUploadFile").closest("label")!,
-			{
-				dataTransfer: { files: [file] },
-			},
-		);
+		fireEvent.drop(screen.getByRole("button", { name: /subtitleUploadDrop/ }), {
+			dataTransfer: { files: [file] },
+		});
 		expect(screen.getByText(file.name)).toBeTruthy();
 		calls.upload.mockResolvedValue({ state: "processing" });
 		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
@@ -129,6 +130,43 @@ describe("subtitle upload", () => {
 		);
 	});
 
+	it("displays Bazarr regional language names while submitting its original code", async () => {
+		calls.options.mockResolvedValue({
+			options: [
+				{
+					language: "zt",
+					languageTag: "zh-TW",
+					languageName: "Chinese Traditional",
+					forced: false,
+					hi: false,
+				},
+				{
+					language: "fr",
+					languageTag: "fr",
+					languageName: "French",
+					forced: false,
+					hi: false,
+				},
+			],
+		});
+		renderUpload();
+		fireEvent.click(
+			await screen.findByRole("combobox", { name: "subtitleUploadLanguage" }),
+		);
+		const regional = await screen.findByRole("option", {
+			name: /Chinese.*\(.*\)/,
+		});
+		expect(regional).toHaveAttribute("aria-selected", "true");
+		expect(screen.getByRole("option", { name: /French/ })).toBeTruthy();
+		fireEvent.click(regional);
+		fireEvent.change(await screen.findByLabelText("subtitleUploadFile"), {
+			target: { files: [new File(["subtitle"], "file.srt")] },
+		});
+		calls.upload.mockResolvedValue({ state: "processing" });
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		expect(calls.upload.mock.calls[0][4]).toBe("zt");
+	});
+
 	it("blocks upload when the source profile cannot be loaded and offers Retry", async () => {
 		calls.options.mockRejectedValueOnce(new Error("unavailable"));
 		renderUpload();
@@ -137,7 +175,135 @@ describe("subtitle upload", () => {
 			screen.getByRole("button", { name: "subtitleUploadAction" }),
 		).toBeDisabled();
 		fireEvent.click(screen.getByRole("button", { name: "retry" }));
-		expect(await screen.findByRole("option", { name: "English" })).toBeTruthy();
+		expect(
+			await screen.findByRole("combobox", { name: "subtitleUploadLanguage" }),
+		).toHaveTextContent("English");
+	});
+
+	it("infers a supported language and type from the filename and allows an override", async () => {
+		calls.options.mockResolvedValue({
+			options: [
+				{ language: "en", forced: false, hi: false },
+				{ language: "ja", forced: false, hi: false },
+				{ language: "ja", forced: true, hi: true },
+			],
+		});
+		renderUpload();
+		const language = await screen.findByRole("combobox", {
+			name: "subtitleUploadLanguage",
+		});
+		fireEvent.change(screen.getByLabelText("subtitleUploadFile"), {
+			target: { files: [new File(["subtitle"], "Episode.ja.forced.sdh.ass")] },
+		});
+		expect(language).toHaveTextContent("Japanese");
+		expect(
+			screen.getByRole("radio", { name: /subtitleForcedSdh/ }),
+		).toBeChecked();
+		fireEvent.click(language);
+		fireEvent.click(await screen.findByRole("option", { name: /English/ }));
+		expect(language).toHaveTextContent("English");
+		fireEvent.change(screen.getByLabelText("subtitleUploadFile"), {
+			target: { files: [new File(["subtitle"], "Episode.ja.srt")] },
+		});
+		expect(language).toHaveTextContent("English");
+	});
+
+	it("rejects invalid files and prevents uploading a previously selected file", async () => {
+		renderUpload();
+		const input = await screen.findByLabelText("subtitleUploadFile");
+		await screen.findByRole("combobox", { name: "subtitleUploadLanguage" });
+		fireEvent.change(input, {
+			target: { files: [new File(["subtitle"], "valid.srt")] },
+		});
+		expect(
+			screen.getByRole("button", { name: "subtitleUploadAction" }),
+		).toBeEnabled();
+		fireEvent.change(input, {
+			target: { files: [new File(["bad"], "invalid.txt")] },
+		});
+		expect(screen.getByText("subtitleUploadFileType")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "subtitleUploadAction" }),
+		).toBeDisabled();
+		fireEvent.change(input, { target: { files: [new File([], "empty.srt")] } });
+		expect(screen.getByText("subtitleUploadEmptyFile")).toBeTruthy();
+		fireEvent.change(input, {
+			target: {
+				files: [new File([new Uint8Array(10 * 1024 * 1024 + 1)], "large.srt")],
+			},
+		});
+		expect(screen.getByText("subtitleUploadSizeError")).toBeTruthy();
+		expect(calls.upload).not.toHaveBeenCalled();
+	});
+
+	it("shows language loading and recovers when options arrive", async () => {
+		const options = deferred<{
+			options: Array<{ language: string; forced: boolean; hi: boolean }>;
+		}>();
+		calls.options.mockReturnValueOnce(options.promise);
+		renderUpload();
+		expect(
+			await screen.findByText("subtitleUploadLoadingLanguages"),
+		).toBeTruthy();
+		await act(async () =>
+			options.resolve({ options: [{ language: "fr", forced: false, hi: false }] }),
+		);
+		expect(
+			await screen.findByRole("combobox", { name: "subtitleUploadLanguage" }),
+		).toHaveTextContent("French");
+	});
+
+	it("continues checking a long-running sync with a slower interval", async () => {
+		vi.useFakeTimers();
+		try {
+			calls.status
+				.mockResolvedValueOnce({ state: "idle" })
+				.mockResolvedValue({ state: "processing" });
+			calls.upload.mockResolvedValue({ state: "processing" });
+			const view = renderUpload();
+			await act(async () => {});
+			fireEvent.change(screen.getByLabelText("subtitleUploadFile"), {
+				target: { files: [new File(["subtitle"], "file.srt")] },
+			});
+			fireEvent.click(
+				screen.getByRole("button", { name: "subtitleUploadAction" }),
+			);
+			await act(async () => {});
+			for (let i = 0; i < 5; i++) {
+				await act(async () => {
+					await vi.advanceTimersByTimeAsync(3000);
+				});
+			}
+			expect(calls.status).toHaveBeenCalledTimes(6);
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(15000);
+			});
+			expect(calls.status).toHaveBeenCalledTimes(7);
+			view.unmount();
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(60000);
+			});
+			expect(calls.status).toHaveBeenCalledTimes(7);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("removes a selected file and restores the drop zone", async () => {
+		renderUpload();
+		const input = await screen.findByLabelText("subtitleUploadFile");
+		await screen.findByRole("combobox", { name: "subtitleUploadLanguage" });
+		fireEvent.change(input, {
+			target: { files: [new File(["subtitle"], "first.srt")] },
+		});
+		expect(screen.getByText("first.srt")).toBeTruthy();
+		fireEvent.click(
+			screen.getByRole("button", { name: "subtitleUploadRemoveFile" }),
+		);
+		expect(screen.queryByText("first.srt")).toBeNull();
+		expect(
+			screen.getByRole("button", { name: /subtitleUploadDrop/ }),
+		).toBeTruthy();
 	});
 
 	it("requires explicit confirmation after a collision", async () => {
@@ -176,6 +342,21 @@ describe("subtitle upload", () => {
 		expect(
 			screen.getByRole("button", { name: "subtitleUploadAction" }),
 		).toHaveProperty("disabled", true);
+	});
+
+	it("explains a blocked synchronization destination and preserves the selected file", async () => {
+		calls.upload.mockRejectedValueOnce(
+			new SubtitleUploadError(409, "SUBTITLE_SYNC_DESTINATION_EXISTS"),
+		);
+		renderUpload();
+		fireEvent.change(await screen.findByLabelText("subtitleUploadFile"), {
+			target: { files: [new File(["subtitle"], "file.srt")] },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "subtitleUploadAction" }));
+		expect(
+			await screen.findByText("subtitleUploadSyncDestinationExists"),
+		).toBeTruthy();
+		expect(screen.getByText("file.srt")).toBeTruthy();
 	});
 
 	it("does not label an unconfirmed worker result as success", async () => {
@@ -313,6 +494,126 @@ describe("subtitle upload", () => {
 		await act(async () => result.resolve({ state: "processing" }));
 		expect(screen.queryByText("subtitleUploadProcessing")).toBeNull();
 		expect(screen.queryByText("subtitleUploadUncertain")).toBeNull();
+	});
+});
+
+describe("subtitle management modal", () => {
+	const onOpenChange = vi.fn();
+	function renderModal() {
+		return render(
+			<BazarrSubtitles
+				session={session}
+				itemId="item"
+				sourceId="source"
+				open
+				onOpenChange={onOpenChange}
+				onAvailabilityChange={vi.fn()}
+			/>,
+		);
+	}
+	beforeEach(() => {
+		vi.clearAllMocks();
+		calls.bazarrStatus.mockReset().mockResolvedValue({ state: "matched" });
+		calls.permissions
+			.mockReset()
+			.mockResolvedValue({ allowUpload: true, allowReplacement: false });
+		calls.options.mockReset().mockResolvedValue({
+			options: [{ language: "en", forced: false, hi: false }],
+		});
+		calls.status.mockReset().mockResolvedValue({ state: "idle" });
+		calls.search.mockReset();
+		calls.download.mockReset();
+	});
+	afterEach(cleanup);
+
+	it("defaults to search, supports keyboard tabs and preserves the upload selection", async () => {
+		renderModal();
+		const searchTab = await screen.findByRole("tab", {
+			name: "subtitleSearchTab",
+		});
+		const uploadTab = await screen.findByRole("tab", {
+			name: "subtitleUploadTitle",
+		});
+		expect(searchTab).toHaveAttribute("aria-selected", "true");
+		fireEvent.keyDown(searchTab, { key: "ArrowRight" });
+		expect(uploadTab).toHaveAttribute("aria-selected", "true");
+		const input = await screen.findByLabelText("subtitleUploadFile");
+		await screen.findByRole("combobox", { name: "subtitleUploadLanguage" });
+		fireEvent.change(input, {
+			target: { files: [new File(["subtitle"], "episode.en.srt")] },
+		});
+		fireEvent.keyDown(uploadTab, { key: "Home" });
+		expect(searchTab).toHaveAttribute("aria-selected", "true");
+		fireEvent.click(uploadTab);
+		expect(screen.getByText("episode.en.srt")).toBeTruthy();
+		fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+	});
+
+	it("does not offer the upload tab without permission", async () => {
+		calls.permissions.mockResolvedValue({
+			allowUpload: false,
+			allowReplacement: false,
+		});
+		renderModal();
+		await screen.findByRole("tab", { name: "subtitleSearchTab" });
+		await waitFor(() => expect(calls.permissions).toHaveBeenCalled());
+		expect(screen.queryByRole("tab", { name: "subtitleUploadTitle" })).toBeNull();
+	});
+
+	it("keeps a selected file when the backdrop is clicked", async () => {
+		renderModal();
+		fireEvent.click(
+			await screen.findByRole("tab", { name: "subtitleUploadTitle" }),
+		);
+		fireEvent.change(await screen.findByLabelText("subtitleUploadFile"), {
+			target: { files: [new File(["subtitle"], "file.srt")] },
+		});
+		fireEvent.pointerDown(screen.getByRole("dialog").parentElement!);
+		expect(onOpenChange).not.toHaveBeenCalled();
+		expect(screen.getByText("file.srt")).toBeTruthy();
+		fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+	});
+
+	it("shows returned results, handles download and recovers from search errors", async () => {
+		calls.search
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValueOnce({
+				state: "matched",
+				sourceId: "source",
+				matches: [
+					{
+						matchId: "match",
+						name: "Subtitle",
+						language: "fr",
+						releaseName: "Release",
+						provider: "Provider",
+						score: 95,
+						forced: true,
+					},
+				],
+			});
+		calls.download.mockResolvedValue({});
+		renderModal();
+		const search = await screen.findByRole("button", {
+			name: "bazarrFindSubtitles",
+		});
+		fireEvent.click(search);
+		expect(await screen.findByText("bazarrSearchFailed")).toBeTruthy();
+		fireEvent.click(search);
+		expect(await screen.findByText("French")).toBeTruthy();
+		expect(screen.getByText("Release")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "bazarrDownload" }));
+		expect(
+			(await screen.findAllByText("bazarrDownloadQueued")).length,
+		).toBeGreaterThan(0);
+		expect(calls.download).toHaveBeenCalledWith(
+			session,
+			"item",
+			"source",
+			"match",
+		);
 	});
 });
 

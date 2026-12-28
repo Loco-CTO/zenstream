@@ -72,7 +72,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Set up pnpm
@@ -82,10 +82,18 @@ jobs:
           cache: true
 
       - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --strict-peer-dependencies
+
+      - name: Verify strict dependency resolution
+        run: |
+          pnpm install --resolution-only --strict-peer-dependencies --no-frozen-lockfile
+          git diff --exit-code -- pnpm-lock.yaml
 
       - name: Check formatting
         run: pnpm format:check
+
+      - name: Type-check
+        run: pnpm typecheck
 
       - name: Run lint
         run: pnpm lint
@@ -134,3 +142,14 @@ jobs:
           ZENSTREAM_ORCHESTRATOR_URL: http://127.0.0.1:9088
           ZENSTREAM_PORT: "19086"
         run: bash ./scripts/smoke-docker.sh --prebuilt
+
+  dependency-compatibility:
+    name: Dependency compatibility
+    needs: [build]
+    if: ${{ !cancelled() && !inputs.coverage_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful validation
+        env:
+          RESULT: ${{ needs.build.result }}
+        run: test "$RESULT" = success

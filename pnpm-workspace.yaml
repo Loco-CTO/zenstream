@@ -1,3 +1,5 @@
+strictPeerDependencies: true
+engineStrict: true
 allowBuilds:
   esbuild: true
   sharp: true

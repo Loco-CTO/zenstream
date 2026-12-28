@@ -154,6 +154,8 @@ export function DownloadsPage({
 	const [confirm, setConfirm] = useState<DownloadEntry | null>(null);
 	const [working, setWorking] = useState<string | null>(null);
 	const modal = useRef<HTMLDialogElement>(null);
+	const deleteAllModal = useRef<HTMLDialogElement>(null);
+	const deleteAllAccount = useRef<string | null>(null);
 	const snapshot = desktop?.snapshot;
 	const tab = params.get("tab");
 	const groupId = params.get("group");
@@ -302,6 +304,23 @@ export function DownloadsPage({
 			setBatch(false);
 		}
 	}
+	async function deleteAll() {
+		if (
+			!desktop?.api.removeAll ||
+			!snapshot?.accountId ||
+			snapshot.accountId !== deleteAllAccount.current ||
+			batch
+		)
+			return;
+		setBatch(true);
+		try {
+			await desktop.api.removeAll(snapshot.accountId);
+		} catch {
+			desktop.notify("downloadUpdateFailed", true);
+		} finally {
+			setBatch(false);
+		}
+	}
 	const total = snapshot.entries.reduce(
 		(sum, entry) =>
 			sum + (entry.status === "saved" ? entry.total : entry.received),
@@ -421,6 +440,22 @@ export function DownloadsPage({
 									</p>
 								)}
 							</div>
+							{snapshot.entries.length > 0 &&
+								snapshot.accountId &&
+								desktop.api.removeAll && (
+									<button
+										type="button"
+										className={action}
+										disabled={batch || snapshot.storage?.moving}
+										onClick={() => {
+											deleteAllAccount.current = snapshot.accountId ?? null;
+											deleteAllModal.current?.showModal();
+										}}
+									>
+										<Trash2 aria-hidden="true" className="size-4" />
+										{t("downloadRemoveAll")}
+									</button>
+								)}
 							<Link href={downloadSettingsHref} className={action}>
 								{t("downloadSettings")}
 							</Link>
@@ -668,6 +703,36 @@ export function DownloadsPage({
 						)}
 					</>
 				)}
+				<dialog
+					ref={deleteAllModal}
+					aria-labelledby="delete-all-downloads-title"
+					aria-describedby="delete-all-downloads-hint"
+					onClose={() => {
+						if (deleteAllModal.current?.returnValue === "delete") void deleteAll();
+						if (deleteAllModal.current) deleteAllModal.current.returnValue = "";
+					}}
+					className="m-auto w-full max-w-sm rounded-2xl border border-white/10 bg-neutral-900 p-6 text-white shadow-2xl backdrop:bg-black/70"
+				>
+					<form method="dialog">
+						<h2 id="delete-all-downloads-title" className="text-lg font-semibold">
+							{t("downloadRemoveAll")}
+						</h2>
+						<p id="delete-all-downloads-hint" className="mt-2 text-sm text-white/65">
+							{t("downloadRemoveAllHint")}
+						</p>
+						<div className="mt-5 flex justify-end gap-2">
+							<button value="keep" className={action}>
+								{t("cancel")}
+							</button>
+							<button
+								value="delete"
+								className="rounded-lg bg-red-300/12 px-3 text-sm font-semibold text-red-200 hover:bg-red-300/20"
+							>
+								{t("downloadRemoveAll")}
+							</button>
+						</div>
+					</form>
+				</dialog>
 				<dialog
 					ref={modal}
 					aria-labelledby="download-confirm-title"

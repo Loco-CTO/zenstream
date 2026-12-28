@@ -26,7 +26,6 @@ import type {
 } from "@/lib/desktop-downloads";
 import { Toggle } from "@/components/ui/toggle";
 import { AvatarEditModal } from "@/components/account/avatar-edit-modal";
-import { AccountTransfers } from "@/components/account/account-transfers";
 import { ChangePasswordModal } from "@/components/account/change-password-modal";
 import { ClearWatchHistoryModal } from "@/components/account/clear-watch-history-modal";
 import { UserAvatar } from "@/components/account/user-avatar";
@@ -308,13 +307,6 @@ export function SettingsPage({
 								onClick={() => isAvailable() && setPasswordModalOpen(true)}
 								right={<ChevronRight className="h-4 w-4 icon-muted" />}
 							/>
-							{session && accountAvailable && (
-								<AccountTransfers
-									key={session.userId}
-									session={session}
-									stage={desktopApi?.stageAccountTransfer}
-								/>
-							)}
 						</SettingsSection>
 					)}
 

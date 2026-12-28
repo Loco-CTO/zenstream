@@ -26,6 +26,7 @@ type DropdownProps = {
 	className?: string;
 	portalTarget?: HTMLElement;
 	triggerContent?: ReactNode;
+	disabled?: boolean;
 };
 
 export function Dropdown({
@@ -35,6 +36,7 @@ export function Dropdown({
 	className = "",
 	portalTarget: customPortalTarget,
 	triggerContent,
+	disabled = false,
 	...props
 }: DropdownProps) {
 	const fullscreenTarget = useFullscreenPortalTarget();
@@ -155,7 +157,7 @@ export function Dropdown({
 	}
 
 	function choose(option: DropdownOption) {
-		if (option.disabled) return;
+		if (disabled || option.disabled) return;
 		onChange(option.value);
 		closeMenu();
 		triggerRef.current?.focus();
@@ -212,6 +214,7 @@ export function Dropdown({
 				ref={triggerRef}
 				type="button"
 				role="combobox"
+				disabled={disabled}
 				aria-label={props["aria-label"]}
 				aria-expanded={open}
 				aria-controls={listboxId}
@@ -220,7 +223,7 @@ export function Dropdown({
 				onBlur={closeOnFocusLeave}
 				onClick={toggleMenu}
 				onKeyDown={handleKeyDown}
-				className={`${triggerClassName} ${className}`}
+				className={`${triggerClassName} disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
 			>
 				{triggerContent ?? (
 					<>
@@ -232,6 +235,7 @@ export function Dropdown({
 				)}
 			</button>
 			{open &&
+				!disabled &&
 				portalTarget &&
 				createPortal(
 					<div

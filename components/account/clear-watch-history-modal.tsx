@@ -5,11 +5,15 @@ import { LoaderCircle, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
 type ClearWatchHistoryModalProps = {
+	canSubmit?: () => boolean;
+	serverAvailable?: boolean;
 	onClose: () => void;
 	onConfirm: () => Promise<void>;
 };
 
 export function ClearWatchHistoryModal({
+	canSubmit = () => true,
+	serverAvailable = true,
 	onClose,
 	onConfirm,
 }: ClearWatchHistoryModalProps) {
@@ -26,7 +30,7 @@ export function ClearWatchHistoryModal({
 	}, [onClose, submitting]);
 
 	const confirm = async () => {
-		if (submitting) return;
+		if (submitting || !serverAvailable || !canSubmit()) return;
 		setError(false);
 		setSubmitting(true);
 		try {
@@ -95,7 +99,7 @@ export function ClearWatchHistoryModal({
 						<button
 							type="button"
 							onClick={() => void confirm()}
-							disabled={submitting}
+							disabled={submitting || !serverAvailable}
 							className="inline-flex min-w-36 items-center justify-center gap-2 rounded-lg bg-red-400 px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-red-300 disabled:cursor-not-allowed disabled:opacity-45"
 						>
 							{submitting && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}

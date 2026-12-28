@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { useCachedOwnAvatar } from "@/components/account/own-avatar-provider";
 import { userImageUrl, userInitial } from "@/lib/media-api";
 
 export function UserAvatar({
@@ -20,7 +21,9 @@ export function UserAvatar({
 	fallbackClassName?: string;
 }) {
 	const [failedUrl, setFailedUrl] = useState<string | null>(null);
-	const imageUrl = userImageUrl(userId, avatarVersion);
+	const cached = useCachedOwnAvatar();
+	const imageUrl =
+		cached?.userId === userId ? cached.src : userImageUrl(userId, avatarVersion);
 	const failed = imageUrl !== null && failedUrl === imageUrl;
 
 	return (

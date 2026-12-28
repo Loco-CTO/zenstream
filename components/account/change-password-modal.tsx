@@ -7,12 +7,16 @@ import { changeAccountPassword } from "@/lib/media-api";
 import type { AuthSession } from "@/lib/session";
 
 type ChangePasswordModalProps = {
+	canSubmit?: () => boolean;
+	serverAvailable?: boolean;
 	session: AuthSession;
 	onClose: () => void;
 	onContinueToLogin: () => void;
 };
 
 export function ChangePasswordModal({
+	canSubmit = () => true,
+	serverAvailable = true,
 	session,
 	onClose,
 	onContinueToLogin,
@@ -27,7 +31,7 @@ export function ChangePasswordModal({
 
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		if (submitting) return;
+		if (submitting || !serverAvailable || !canSubmit()) return;
 
 		setError(null);
 		if (newPassword.length < 8) {
@@ -141,7 +145,11 @@ export function ChangePasswordModal({
 							<button
 								type="submit"
 								disabled={
-									submitting || !currentPassword || !newPassword || !confirmNewPassword
+									!serverAvailable ||
+									submitting ||
+									!currentPassword ||
+									!newPassword ||
+									!confirmNewPassword
 								}
 								className="inline-flex min-w-28 items-center justify-center gap-2 rounded-lg bg-violet-300 px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-violet-200 disabled:cursor-not-allowed disabled:opacity-45"
 							>

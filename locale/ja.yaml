@@ -828,3 +828,4 @@ desktopUpdateStable: "安定版"
 desktopUpdatePreview: "プレビュー"
 desktopUpdateStartup: "起動時に更新を確認する"
 desktopVerifiedUpdatesUnavailable: "このビルドでは、アプリ内での更新インストールは利用できません。"
+accountServerUnavailable: アカウント設定を変更するには、ZenStreamサーバーに接続してください。

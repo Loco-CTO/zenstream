@@ -76,6 +76,7 @@ import {
 	type ViewerCommandAck,
 } from "@/lib/media-api";
 import { shouldUseHlsJs } from "@/lib/browser-device-profile";
+import { notifyVideoPlaybackStarted } from "@/lib/video-playback-events";
 import type { AuthSession } from "@/lib/session";
 import { useI18n } from "@/lib/i18n";
 import { useSubtitlePreferences } from "@/components/subtitle-preferences-provider";
@@ -3800,6 +3801,8 @@ export function VideoPlayer({
 				onPlay={(e) => {
 					setPlaying(!e.currentTarget.paused && !e.currentTarget.ended);
 					if (url && !mediaLoadActiveRef.current) return;
+					if (!e.currentTarget.paused && !e.currentTarget.ended)
+						notifyVideoPlaybackStarted();
 					const logicalTime = e.currentTarget.currentTime;
 					const syncState = syncplayStateRef.current;
 					const syncWantsPlaying = Boolean(

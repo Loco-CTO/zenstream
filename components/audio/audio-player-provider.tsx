@@ -36,6 +36,7 @@ import {
 	MUSIC_DATA_SAVER_PROFILE,
 } from "@/lib/music-data-saver";
 import { shouldUseHlsJs } from "@/lib/browser-device-profile";
+import { subscribeToVideoPlaybackStarted } from "@/lib/video-playback-events";
 import type { AuthSession } from "@/lib/session";
 import {
 	orderAudioPlaylistStart,
@@ -377,7 +378,7 @@ export function AudioPlayerProvider({
 	const attemptPlay = useCallback(
 		(entry: AudioQueueEntry) => {
 			const audio = audioRef.current;
-			if (!audio) return;
+			if (!audio || !shouldPlayRef.current) return;
 			const generation = ++playAttemptGeneration.current;
 			void audio
 				.play()
@@ -472,6 +473,11 @@ export function AudioPlayerProvider({
 			setDurationSeconds(duration || currentEntry?.track.DurationSeconds || 0);
 		};
 		const onPlay = () => {
+			// A pending play can arrive after video has taken playback ownership.
+			if (!shouldPlayRef.current) {
+				audio.pause();
+				return;
+			}
 			setIsPlaying(true);
 			onPlaybackStart?.();
 			if (currentEntry) sendPlayStart(currentEntry);
@@ -648,7 +654,7 @@ export function AudioPlayerProvider({
 					} catch {
 						// Metadata may not be ready until a later event.
 					}
-					if (shouldPlay) attemptPlay(entry);
+					if (shouldPlay && shouldPlayRef.current) attemptPlay(entry);
 				};
 				releaseHls(generation);
 				if (
@@ -849,6 +855,21 @@ export function AudioPlayerProvider({
 		pendingAudioRequest.current = null;
 		setPendingAudio(null);
 	}, []);
+
+	useEffect(
+		() =>
+			subscribeToVideoPlaybackStarted(() => {
+				// Keep the queue for an explicit resume, while cancelling any pending
+				// negotiation or play attempt that could start audio over the video.
+				cancelPendingAudio();
+				shouldPlayRef.current = false;
+				invalidatePlayAttempt();
+				audioRef.current?.pause();
+				setIsPlaying(false);
+				setAutoplayBlocked(false);
+			}),
+		[cancelPendingAudio, invalidatePlayAttempt],
+	);
 
 	const playAlbum = useCallback(
 		(

@@ -69,6 +69,7 @@ import {
 	type MediaItem,
 } from "@/lib/media-api";
 import type { SyncplayGroup } from "@/lib/syncplay";
+import { subscribeToVideoPlaybackStarted } from "@/lib/video-playback-events";
 
 vi.mock("@/lib/hls-viewer-control", () => ({
 	startHlsViewerControl: vi.fn(),
@@ -197,6 +198,24 @@ describe("video player controls", () => {
 			await Promise.resolve();
 		});
 	}
+
+	it("notifies music players when an active episode starts playing", async () => {
+		const started = vi.fn();
+		const unsubscribe = subscribeToVideoPlaybackStarted(started);
+		try {
+			const { view } = renderEpisodePlayer({ withNext: false });
+			await flushPlayerEffects();
+			const video = view.container.querySelector("video")!;
+			Object.defineProperty(video, "paused", { configurable: true, value: false });
+			fireEvent.play(video);
+			expect(started).toHaveBeenCalledOnce();
+			Object.defineProperty(video, "paused", { configurable: true, value: true });
+			fireEvent.play(video);
+			expect(started).toHaveBeenCalledOnce();
+		} finally {
+			unsubscribe();
+		}
+	});
 
 	function renderEpisodePlayer({
 		autoplayNextEpisode = true,

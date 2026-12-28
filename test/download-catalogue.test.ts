@@ -151,3 +151,35 @@ it("does not turn an old episode without parent metadata into a fake series", ()
 	expect(saved.views[0].Name).toBe("Series");
 	expect(heroImage(saved.home.latestItems[0])).toBeNull();
 });
+
+it("uses a saved episode backdrop for the series only when its own backdrop is unavailable", () => {
+	const image = (name: string) => `zenstream-local://downloads/file/${name}`;
+	const episode = {
+		...snapshot.entries[1],
+		artwork: image("episode-poster"),
+		backdrop: image("episode-backdrop"),
+	};
+	const catalogue = (entries: DownloadSnapshot["entries"]) =>
+		downloadCatalogue({ ...snapshot, entries, lists: null });
+	const fallback = catalogue([episode]);
+	expect(heroImage(fallback.home.latestItems[0])?.src).toBe(
+		image("episode-backdrop"),
+	);
+	expect(posterImage(fallback.home.continueWatching[0])?.src).toBe(
+		image("episode-poster"),
+	);
+	const parent = catalogue([
+		episode,
+		{
+			...episode,
+			id: "another",
+			itemId: "another",
+			parentBackdrop: image("series-backdrop"),
+		},
+	]);
+	expect(heroImage(parent.home.latestItems[0])?.src).toBe(
+		image("series-backdrop"),
+	);
+	const portraitOnly = catalogue([{ ...episode, backdrop: null }]);
+	expect(heroImage(portraitOnly.home.latestItems[0])).toBeNull();
+});

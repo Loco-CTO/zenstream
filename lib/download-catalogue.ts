@@ -105,7 +105,12 @@ export function downloadCatalogue(
 					row.parentArtwork ||
 					previous?.LocalArtwork ||
 					(!series ? row.artwork : undefined),
-				LocalBackdrop: row.parentBackdrop || previous?.LocalBackdrop,
+				// A saved episode backdrop can still feature its series when the
+				// series has no saved backdrop. Never use a portrait as a backdrop.
+				LocalBackdrop:
+					row.parentBackdrop ||
+					previous?.LocalBackdrop ||
+					(series ? row.backdrop : undefined),
 				ArtistId: row.artistId,
 				AlbumArtist: row.artist,
 				UserData: {

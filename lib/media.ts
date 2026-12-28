@@ -165,5 +165,5 @@ function addedWithinOneHour(a?: string, b?: string) {
 }
 
 function hasVisualImage(item: MediaItem) {
-	return Boolean(item.BackdropImageTags?.length);
+	return Boolean(item.LocalBackdrop || item.BackdropImageTags?.length);
 }

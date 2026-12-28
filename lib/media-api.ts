@@ -2150,14 +2150,33 @@ export async function getSubtitleUploadStatus(
 	sourceId: string,
 ) {
 	const query = new URLSearchParams({ sourceId });
-	return catalogRequest<{ state: SubtitleWriteState; sourceId: string }>(
+	const result = await catalogRequest<{
+		state: SubtitleWriteState;
+		sourceId: string;
+	}>(
 		session,
 		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload/status?${query}`,
 	);
+	if (
+		!result ||
+		![
+			"idle",
+			"processing",
+			"uncertain",
+			"unconfirmed",
+			"failed",
+			"busy",
+		].includes(result.state)
+	) {
+		throw new Error("Invalid subtitle upload status.");
+	}
+	return result;
 }
 
 export type SubtitleUploadOption = {
 	language: string;
+	languageTag?: string | null;
+	languageName?: string | null;
 	forced: boolean;
 	hi: boolean;
 };
@@ -2169,11 +2188,15 @@ export async function getSubtitleUploadOptions(
 	signal?: AbortSignal,
 ) {
 	const query = new URLSearchParams({ sourceId });
-	return catalogRequest<{ options: SubtitleUploadOption[] }>(
+	const result = await catalogRequest<{ options: SubtitleUploadOption[] }>(
 		session,
 		`/api/catalog/items/${encodeURIComponent(itemId)}/bazarr/upload/options?${query}`,
 		{ signal, cache: "no-store" },
 	);
+	if (!result || !Array.isArray(result.options)) {
+		throw new Error("Invalid subtitle upload options.");
+	}
+	return result;
 }
 
 export async function uploadBazarrSubtitle(

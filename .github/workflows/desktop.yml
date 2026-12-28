@@ -33,16 +33,19 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.host.outputs.sha
         with:
-          node-version: 24
+          node-version-file: zenstream/.node-version
+      - name: Set up npm
+        if: steps.host.outputs.sha
+        run: npm install --global npm@11.8.0
       - uses: pnpm/action-setup@v6
         if: steps.host.outputs.sha
         with:
           version: 11.10.0
           package_json_file: zenstream/package.json
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
         if: steps.host.outputs.sha
         working-directory: zenstream
-      - run: npm ci
+      - run: npm ci --strict-peer-deps
         if: steps.host.outputs.sha
         working-directory: zenstream-desktop
       - run: npm test

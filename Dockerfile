@@ -1,17 +1,17 @@
-FROM node:26-alpine AS deps
+FROM node:26.15.1-alpine AS deps
 WORKDIR /app
 RUN npm install --global pnpm@11.10.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile --prod=false
+RUN pnpm install --frozen-lockfile --strict-peer-dependencies --prod=false
 
-FROM node:26-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 WORKDIR /app
 RUN npm install --global pnpm@11.10.0
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build
 
-FROM node:26-alpine AS runner
+FROM node:26.15.1-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=9086

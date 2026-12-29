@@ -205,7 +205,7 @@ function SubtitleModal({
 				aria-describedby="subtitle-manage-description"
 				tabIndex={-1}
 				onKeyDown={handleDialogKey}
-				className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[var(--c-glass-border)] bg-[var(--c-glass-deep)] shadow-2xl shadow-black/50 backdrop-blur-2xl sm:max-h-[calc(100dvh-3rem)]"
+				className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[var(--c-glass-border)] bg-black/35 shadow-2xl shadow-black/50 backdrop-blur-2xl sm:max-h-[calc(100dvh-3rem)]"
 			>
 				<header className="shrink-0 px-5 pt-5 sm:px-6 sm:pt-6">
 					<div className="flex items-start justify-between gap-3">

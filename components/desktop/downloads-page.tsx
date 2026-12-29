@@ -1,6 +1,7 @@
 "use client";
 
 import { explicitDesktopLogout } from "@/lib/explicit-sign-in";
+import { WatchedIndicator } from "@/components/home/media-card";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -68,10 +69,14 @@ export function Thumb({
 	large = false,
 	entry,
 	artworkLanguage,
+	showWatched = false,
+	unwatchedCount,
 }: {
 	entry: DownloadEntry;
 	artworkLanguage?: string;
 	large?: boolean;
+	showWatched?: boolean;
+	unwatchedCount?: number;
 }) {
 	const [failed, setFailed] = useState<string[]>([]);
 	const Icon = entry.type === "Audio" ? Music2 : Film;
@@ -90,11 +95,12 @@ export function Thumb({
 	].find((source) => source && !failed.includes(source));
 
 	return (
-		<span
+		<div
 			className={
-				large
+				"relative " +
+				(large
 					? "flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-white/5"
-					: "flex h-16 w-18 shrink-0 items-center sm:h-18 sm:w-24"
+					: "flex h-16 w-18 shrink-0 items-center sm:h-18 sm:w-24")
 			}
 		>
 			{src ? (
@@ -112,7 +118,16 @@ export function Thumb({
 					<Icon aria-hidden="true" className="size-5 text-white/30" />
 				</span>
 			)}
-		</span>
+			{showWatched && (entry.type === "Movie" || entry.type === "Episode") && (
+				<WatchedIndicator
+					item={{
+						Type: unwatchedCount == null ? entry.type : "Series",
+						UserData: { Played: entry.completed },
+					}}
+					unwatchedCount={unwatchedCount}
+				/>
+			)}
+		</div>
 	);
 }
 
@@ -394,7 +409,11 @@ export function DownloadsPage({
 							<ArrowLeft aria-hidden="true" className="size-4" /> {t("downloads")}
 						</Link>
 						<div className="mt-5 flex items-center gap-5">
-							<Thumb entry={group[0]} />
+							<Thumb
+								entry={group[0]}
+								showWatched
+								unwatchedCount={group.filter((entry) => !entry.completed).length}
+							/>
 							<div>
 								<h1 className="text-3xl font-semibold tracking-tight">
 									{group[0].parentTitle || group[0].title}
@@ -642,7 +661,15 @@ export function DownloadsPage({
 															href={"/downloads?group=" + encodeURIComponent(id)}
 															className="flex min-h-20 items-center gap-4 rounded-lg py-3 pr-3 transition hover:bg-white/[0.04]"
 														>
-															<Thumb entry={entry} />
+															<Thumb
+																entry={entry}
+																showWatched
+																unwatchedCount={
+																	entry.type === "Episode"
+																		? items.filter((item) => !item.completed).length
+																		: undefined
+																}
+															/>
 															<span className="min-w-0 flex-1">
 																<span className="block truncate font-medium text-white">
 																	{entry.parentTitle || entry.title}
@@ -798,7 +825,7 @@ function SavedRow({
 				data-play-download={entry.type === "Audio" ? entry.itemId : undefined}
 				className="flex min-w-40 flex-1 items-center gap-4 hover:text-white/80"
 			>
-				<Thumb entry={entry} />
+				<Thumb entry={entry} showWatched />
 				<span className="min-w-0">
 					<span className="block truncate font-medium">{entry.title}</span>
 					<span className="mt-1 block text-sm text-white/50">

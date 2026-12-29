@@ -115,6 +115,9 @@ export function downloadCatalogue(
 				AlbumArtist: row.artist,
 				UserData: {
 					IsFollowing: snapshot.lists?.watchlist?.includes(row.parentId),
+					UnplayedItemCount: series
+						? (previous?.UserData?.UnplayedItemCount ?? 0) + (row.completed ? 0 : 1)
+						: undefined,
 				},
 			};
 			if (series && item.SeasonId) {
@@ -126,6 +129,11 @@ export function downloadCatalogue(
 					IndexNumber: row.season ?? undefined,
 					LibraryId: lib,
 					LocalArtwork: row.seasonArtwork,
+				};
+				season.UserData = {
+					...season.UserData,
+					UnplayedItemCount:
+						(season.UserData?.UnplayedItemCount ?? 0) + (row.completed ? 0 : 1),
 				};
 				insert(root.Id, season);
 				insert(season.Id, item);

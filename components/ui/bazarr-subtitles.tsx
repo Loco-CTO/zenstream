@@ -192,11 +192,15 @@ function SubtitleModal({
 	if (!portalTarget) return null;
 	return createPortal(
 		<div
-			className="zenstream-window-sticky fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-2 backdrop-blur-xl sm:p-6"
+			className="zenstream-window-sticky fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-6"
 			onPointerDown={(event) => {
 				if (event.target === event.currentTarget && !uploadDirty) close();
 			}}
 		>
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute inset-0 bg-black/65 backdrop-blur-sm"
+			/>
 			<div
 				ref={dialogRef}
 				role="dialog"
@@ -205,7 +209,7 @@ function SubtitleModal({
 				aria-describedby="subtitle-manage-description"
 				tabIndex={-1}
 				onKeyDown={handleDialogKey}
-				className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[var(--c-glass-border)] bg-[var(--c-glass-deep)] shadow-2xl shadow-black/50 backdrop-blur-2xl sm:max-h-[calc(100dvh-3rem)]"
+				className="relative flex max-h-[calc(100dvh-1rem)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[var(--c-glass-border)] bg-black/35 shadow-2xl shadow-black/50 backdrop-blur-2xl sm:max-h-[calc(100dvh-3rem)]"
 			>
 				<header className="shrink-0 px-5 pt-5 sm:px-6 sm:pt-6">
 					<div className="flex items-start justify-between gap-3">

@@ -561,6 +561,15 @@ describe("subtitle management modal", () => {
 		expect(screen.queryByRole("tab", { name: "subtitleUploadTitle" })).toBeNull();
 	});
 
+	it("closes on the backdrop while keeping clicks inside the dialog", async () => {
+		renderModal();
+		const dialog = await screen.findByRole("dialog");
+		fireEvent.pointerDown(dialog);
+		expect(onOpenChange).not.toHaveBeenCalled();
+		fireEvent.pointerDown(dialog.parentElement!);
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+	});
+
 	it("keeps a selected file when the backdrop is clicked", async () => {
 		renderModal();
 		fireEvent.click(

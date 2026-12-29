@@ -121,6 +121,28 @@ function show(entries: DownloadEntry[]) {
 		/>,
 	);
 }
+
+it("shows watched markers for saved videos and counts unwatched episodes in groups", () => {
+	desktop.search = "";
+	show([
+		{ ...transfer("one", "First", "saved"), completed: true },
+		{ ...transfer("two", "Second", "saved"), completed: false },
+		{
+			...transfer("movie", "Movie", "saved"),
+			type: "Movie",
+			parentId: "",
+			parentTitle: "",
+			completed: true,
+		},
+	]);
+	expect(screen.getByLabelText("1 unwatched")).toBeTruthy();
+	expect(screen.getByLabelText("Watched")).toBeTruthy();
+	cleanup();
+	desktop.search = "group=show-1";
+	show(desktop.snapshot!.entries);
+	expect(screen.getByLabelText("1 unwatched")).toBeTruthy();
+	expect(screen.getByLabelText("Watched")).toBeTruthy();
+});
 it("finds a full-width episode and resumes it without a server", () => {
 	desktop.search = "";
 	show([

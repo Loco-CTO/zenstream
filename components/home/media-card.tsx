@@ -370,7 +370,7 @@ export function WatchedIndicator({
 	item,
 	unwatchedCount,
 }: {
-	item: MediaItem;
+	item: Pick<MediaItem, "Type" | "UserData">;
 	unwatchedCount?: number;
 }) {
 	const { t } = useI18n();
@@ -384,7 +384,11 @@ export function WatchedIndicator({
 	return (
 		<div
 			aria-label={
-				allWatched ? t("allEpisodesWatched") : `${count} ${t("unwatchedEpisodes")}`
+				item.Type !== "Series"
+					? t("filterWatched")
+					: allWatched
+						? t("allEpisodesWatched")
+						: `${count} ${t("unwatchedEpisodes")}`
 			}
 			className={`absolute right-2 top-2 flex items-center gap-1 ${MEDIA_CARD_TAG_CLASS}`}
 		>

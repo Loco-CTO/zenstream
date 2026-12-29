@@ -65,6 +65,19 @@ const snapshot = {
 } as DownloadSnapshot;
 const downloads = downloadCatalogue(snapshot);
 const session = { token: "", userId: "test", username: "test", downloads };
+it("preserves watched status for downloaded episodes, seasons and series", () => {
+	const saved = downloadCatalogue({
+		...snapshot,
+		entries: snapshot.entries.map((row) => ({
+			...row,
+			completed: row.itemId === "s1",
+		})),
+	});
+	expect(saved.nodes.get("s1")?.UserData?.Played).toBe(true);
+	expect(saved.nodes.get("show")?.UserData?.UnplayedItemCount).toBe(1);
+	expect(saved.nodes.get("one")?.UserData?.UnplayedItemCount).toBe(0);
+	expect(saved.nodes.get("two")?.UserData?.UnplayedItemCount).toBe(1);
+});
 it("uses ordinary library and detail contracts for both hierarchies", async () => {
 	expect((await getLibraryViews(session)).map((v) => v.Name)).toEqual([
 		"Albums",

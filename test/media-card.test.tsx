@@ -285,7 +285,7 @@ describe("media card sizing", () => {
 		const { rerender } = render(
 			<PosterCard item={{ ...item, UserData: { Played: true } }} />,
 		);
-		expect(screen.getByLabelText("All episodes watched")).toHaveClass("text-xs");
+		expect(screen.getByLabelText("Watched")).toHaveClass("text-xs");
 
 		rerender(
 			<PosterCard
@@ -347,7 +347,7 @@ describe("media card sizing", () => {
 				"/show/series-1/episode/item-1",
 			);
 			expect(screen.getByText("Episode description")).toBeInTheDocument();
-			expect(screen.getByLabelText("All episodes watched")).toBeInTheDocument();
+			expect(screen.getByLabelText("Watched")).toBeInTheDocument();
 		},
 	);
 

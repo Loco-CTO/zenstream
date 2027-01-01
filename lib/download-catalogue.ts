@@ -1,4 +1,8 @@
-import type { DownloadSnapshot, DownloadEntry } from "./desktop-downloads";
+import type {
+	DownloadSnapshot,
+	DownloadEntry,
+	DesktopDownloads,
+} from "./desktop-downloads";
 import type {
 	MediaItem,
 	LibraryView,
@@ -12,6 +16,12 @@ import type {
 import type { Playlist } from "./playlists";
 import { localRows, localLists, fold } from "./local-library";
 import { translate, type Locale } from "./i18n";
+import {
+	applyDownloadNodeStates,
+	downloadEntryWithState,
+	downloadItemStateWriter,
+	downloadWatchlistIds,
+} from "./download-item-state";
 
 function leaf(e: DownloadEntry): MediaItem {
 	return {
@@ -58,8 +68,12 @@ function leaf(e: DownloadEntry): MediaItem {
 export function downloadCatalogue(
 	snapshot: DownloadSnapshot,
 	locale: Locale = "en",
+	setItemState?: DesktopDownloads["setItemState"],
 ) {
-	const saved = localRows(snapshot.entries);
+	const writeItemState = downloadItemStateWriter(setItemState);
+	const saved = localRows(snapshot.entries).map((entry) =>
+		downloadEntryWithState(entry, snapshot.itemStates),
+	);
 	const byId = new Map(saved.map((e) => [e.itemId, e]));
 	const nodes = new Map<string, MediaItem>();
 	const libraries = new Map<string, LibraryView>();
@@ -181,6 +195,7 @@ export function downloadCatalogue(
 		});
 		insert(lib, root, roots);
 	}
+	applyDownloadNodeStates(nodes, snapshot.itemStates);
 	const views = [...libraries.values()].sort(
 		(a, b) =>
 			(snapshot.lists?.libraries?.findIndex((l) => l.id === a.Id) ?? 0) -
@@ -194,10 +209,8 @@ export function downloadCatalogue(
 				(a.IndexNumber ?? 0) - (b.IndexNumber ?? 0),
 		);
 	const library = (id: string) => [...(roots.get(id)?.values() ?? [])];
-	const watchlist = (
-		snapshot.lists?.watchlist ??
-		saved.filter((e) => e.following).map((e) => e.itemId)
-	).flatMap((id) => nodes.get(id) ?? []);
+	const watchlistIds = downloadWatchlistIds(snapshot, saved);
+	const watchlist = [...watchlistIds].flatMap((id) => nodes.get(id) ?? []);
 	const favorites = all.filter((item) => item.UserData?.IsFavorite);
 	const playlists: Playlist[] = localLists(saved, snapshot.lists).playlists.map(
 		(p) => ({
@@ -329,6 +342,7 @@ export function downloadCatalogue(
 		};
 	}
 	return {
+		setItemState: writeItemState,
 		views,
 		library,
 		child,

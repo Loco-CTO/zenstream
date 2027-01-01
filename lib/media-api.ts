@@ -2841,20 +2841,35 @@ async function getChildren(
 	return items.map(toMediaItem);
 }
 
-export async function setFavorite(
+/** Save a title change through the active catalogue's storage. */
+async function setCatalogItemState(
 	session: AuthSession,
 	itemId: string,
-	favorite: boolean,
+	state: import("@/lib/desktop-downloads").DesktopItemState,
 ) {
+	if (session.downloads) {
+		if (!session.downloads.setItemState)
+			throw new Error("Offline item changes require an updated Desktop app.");
+		await session.downloads.setItemState(itemId, state);
+		return;
+	}
 	await catalogRequest(
 		session,
 		`/api/catalog/items/${encodeURIComponent(itemId)}/state`,
 		{
 			method: "PATCH",
-			body: JSON.stringify({ favorite }),
+			body: JSON.stringify(state),
 		},
 	);
 	clearMediaClientCache();
+}
+
+export async function setFavorite(
+	session: AuthSession,
+	itemId: string,
+	favorite: boolean,
+) {
+	await setCatalogItemState(session, itemId, { favorite });
 }
 
 export async function setPlayed(
@@ -2862,15 +2877,7 @@ export async function setPlayed(
 	itemId: string,
 	played: boolean,
 ) {
-	await catalogRequest(
-		session,
-		`/api/catalog/items/${encodeURIComponent(itemId)}/state`,
-		{
-			method: "PATCH",
-			body: JSON.stringify({ played }),
-		},
-	);
-	clearMediaClientCache();
+	await setCatalogItemState(session, itemId, { played });
 }
 
 export async function setFollowing(
@@ -2878,15 +2885,7 @@ export async function setFollowing(
 	itemId: string,
 	following: boolean,
 ) {
-	await catalogRequest(
-		session,
-		`/api/catalog/items/${encodeURIComponent(itemId)}/state`,
-		{
-			method: "PATCH",
-			body: JSON.stringify({ following }),
-		},
-	);
-	clearMediaClientCache();
+	await setCatalogItemState(session, itemId, { following });
 }
 
 export function landscapeImageUrl(item: MediaItem) {

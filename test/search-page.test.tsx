@@ -223,7 +223,7 @@ describe("SearchPage", () => {
 		const pending = new Promise<SearchPageData>((resolve) => {
 			resolveMore = resolve;
 		});
-		let intersect!: () => void;
+		let intersect: (() => void) | undefined;
 		vi.stubGlobal(
 			"IntersectionObserver",
 			class {
@@ -247,7 +247,11 @@ describe("SearchPage", () => {
 		expect(
 			await screen.findByRole("tab", { selected: true, name: "series 2" }),
 		).toBeVisible();
-		act(() => intersect());
+		const triggerIntersection = await waitFor(() => {
+			if (!intersect) throw new Error("Search observer has not been registered");
+			return intersect;
+		});
+		act(triggerIntersection);
 		const options = vi.mocked(getSearchPage).mock.calls[1][2];
 		expect(options).toMatchObject({ page: 2, type: "series" });
 		fireEvent.click(screen.getByRole("tab", { name: "all 2" }));

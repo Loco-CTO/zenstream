@@ -66,6 +66,11 @@ export type StoragePreferences = {
 	autoDownload: boolean;
 	ahead: number;
 };
+export type DesktopItemState = {
+	played?: boolean;
+	favorite?: boolean;
+	following?: boolean;
+};
 export interface DownloadSnapshot {
 	handoverPending?: boolean;
 	storage?: StoragePreferences & {
@@ -77,6 +82,7 @@ export interface DownloadSnapshot {
 	profile: string | null;
 	accountId?: string;
 	pendingSync?: number;
+	itemStates?: Record<string, DesktopItemState>;
 	lists?: {
 		libraries?: { id: string; name: string; type: string }[];
 		nextUp?: string[];
@@ -177,6 +183,7 @@ export interface DesktopDownloads {
 			import("@/lib/media-api").MediaItem | import("@/lib/media-api").MediaItem[],
 	): Promise<void>;
 	followSeries(id: string, enabled: boolean): Promise<void>;
+	setItemState?(id: string, state: DesktopItemState): Promise<void>;
 	action(id: string, action: "pause" | "retry" | "remove"): Promise<void>;
 	removeAll?(accountId: string): Promise<void>;
 	checkpoint(

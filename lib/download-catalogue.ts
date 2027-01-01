@@ -16,6 +16,12 @@ import type {
 import type { Playlist } from "./playlists";
 import { localRows, localLists, fold } from "./local-library";
 import { translate, type Locale } from "./i18n";
+import {
+	applyDownloadNodeStates,
+	downloadEntryWithState,
+	downloadItemStateWriter,
+	downloadWatchlistIds,
+} from "./download-item-state";
 
 function leaf(e: DownloadEntry): MediaItem {
 	return {
@@ -64,20 +70,10 @@ export function downloadCatalogue(
 	locale: Locale = "en",
 	setItemState?: DesktopDownloads["setItemState"],
 ) {
-	const bridge =
-		typeof window === "undefined" ? undefined : window.zenstreamDesktop;
-	const writeItemState = setItemState ?? bridge?.setItemState?.bind(bridge);
-	const saved = localRows(snapshot.entries).map((entry) => {
-		const state = snapshot.itemStates?.[entry.itemId];
-		return state
-			? {
-					...entry,
-					completed: state.played ?? entry.completed,
-					favorite: state.favorite ?? entry.favorite,
-					following: state.following ?? entry.following,
-				}
-			: entry;
-	});
+	const writeItemState = downloadItemStateWriter(setItemState);
+	const saved = localRows(snapshot.entries).map((entry) =>
+		downloadEntryWithState(entry, snapshot.itemStates),
+	);
 	const byId = new Map(saved.map((e) => [e.itemId, e]));
 	const nodes = new Map<string, MediaItem>();
 	const libraries = new Map<string, LibraryView>();
@@ -199,18 +195,7 @@ export function downloadCatalogue(
 		});
 		insert(lib, root, roots);
 	}
-	// Parent nodes are derived from saved children, so apply their state after
-	// constructing the hierarchy. The snapshot remains the source of truth.
-	for (const [id, state] of Object.entries(snapshot.itemStates ?? {})) {
-		const item = nodes.get(id);
-		if (!item) continue;
-		item.UserData = {
-			...item.UserData,
-			...(state.played !== undefined && { Played: state.played }),
-			...(state.favorite !== undefined && { IsFavorite: state.favorite }),
-			...(state.following !== undefined && { IsFollowing: state.following }),
-		};
-	}
+	applyDownloadNodeStates(nodes, snapshot.itemStates);
 	const views = [...libraries.values()].sort(
 		(a, b) =>
 			(snapshot.lists?.libraries?.findIndex((l) => l.id === a.Id) ?? 0) -
@@ -224,14 +209,7 @@ export function downloadCatalogue(
 				(a.IndexNumber ?? 0) - (b.IndexNumber ?? 0),
 		);
 	const library = (id: string) => [...(roots.get(id)?.values() ?? [])];
-	const watchlistIds = new Set(
-		snapshot.lists?.watchlist ??
-			saved.filter((e) => e.following).map((e) => e.itemId),
-	);
-	for (const [id, state] of Object.entries(snapshot.itemStates ?? {})) {
-		if (state.following === true) watchlistIds.add(id);
-		if (state.following === false) watchlistIds.delete(id);
-	}
+	const watchlistIds = downloadWatchlistIds(snapshot, saved);
 	const watchlist = [...watchlistIds].flatMap((id) => nodes.get(id) ?? []);
 	const favorites = all.filter((item) => item.UserData?.IsFavorite);
 	const playlists: Playlist[] = localLists(saved, snapshot.lists).playlists.map(

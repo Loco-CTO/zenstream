@@ -10,7 +10,7 @@ import { AppShell } from "@/components/app-shell";
 import { ProgressProvider } from "@/components/status/progress-indicator";
 
 const { desktop, setItemState } = vi.hoisted(() => {
-	const setItemState = vi.fn().mockResolvedValue(undefined);
+	const setItemState = vi.fn(async () => {});
 	return {
 		setItemState,
 		desktop: {

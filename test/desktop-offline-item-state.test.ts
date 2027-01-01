@@ -30,7 +30,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("offline detail state", () => {
 	it("routes each action to the desktop bridge without a network request", async () => {
 		const fetch = vi.spyOn(globalThis, "fetch");
-		const setItemState = vi.fn().mockResolvedValue(undefined);
+		const setItemState = vi.fn(async () => {});
 		const session = {
 			token: "",
 			userId: "account",

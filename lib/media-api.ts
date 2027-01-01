@@ -20,7 +20,6 @@ import {
 import { selectRandomHeroItems } from "@/lib/media";
 import { MUSIC_DATA_SAVER_PROFILE } from "@/lib/music-data-saver";
 import type { InitialVideoProfile } from "@/lib/initial-video-quality";
-import type { DesktopItemState } from "@/lib/desktop-downloads";
 
 export interface AuthResponse {
 	token?: string;
@@ -2842,10 +2841,11 @@ async function getChildren(
 	return items.map(toMediaItem);
 }
 
+/** Save a title change through the active catalogue's storage. */
 async function setCatalogItemState(
 	session: AuthSession,
 	itemId: string,
-	state: DesktopItemState,
+	state: import("@/lib/desktop-downloads").DesktopItemState,
 ) {
 	if (session.downloads) {
 		if (!session.downloads.setItemState)

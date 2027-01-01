@@ -64,6 +64,9 @@ export function downloadCatalogue(
 	locale: Locale = "en",
 	setItemState?: DesktopDownloads["setItemState"],
 ) {
+	const bridge =
+		typeof window === "undefined" ? undefined : window.zenstreamDesktop;
+	const writeItemState = setItemState ?? bridge?.setItemState?.bind(bridge);
 	const saved = localRows(snapshot.entries).map((entry) => {
 		const state = snapshot.itemStates?.[entry.itemId];
 		return state
@@ -361,7 +364,7 @@ export function downloadCatalogue(
 		};
 	}
 	return {
-		setItemState,
+		setItemState: writeItemState,
 		views,
 		library,
 		child,

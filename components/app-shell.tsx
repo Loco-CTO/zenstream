@@ -1451,19 +1451,9 @@ export function AppShell() {
 		pathname !== "/connect"
 			? desktop.snapshot
 			: null;
-	const desktopApi = desktop?.api;
 	const catalogue = useMemo(
-		() =>
-			local
-				? downloadCatalogue(
-						local,
-						effectiveLocale,
-						desktopApi?.setItemState
-							? (id, state) => desktopApi.setItemState!(id, state)
-							: undefined,
-					)
-				: null,
-		[local, effectiveLocale, desktopApi],
+		() => (local ? downloadCatalogue(local, effectiveLocale) : null),
+		[local, effectiveLocale],
 	);
 	const displaySession = useMemo(
 		() =>
